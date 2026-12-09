@@ -1,0 +1,314 @@
+// Jira Cloud's REST API with your email and an API token (Basic auth). Read-only: Workbench searches and
+// reads issues, and never changes anything in Jira.
+
+import path from 'node:path';
+import { emptyJiraState, ticketUrl, type JiraState, type JiraTicket, type StatusCategory } from '../../shared/jira.ts';
+import { inboxKeys, linkedKeys, syncItems } from '../../shared/jiraSync.ts';
+import type { Settings } from '../../shared/settings.ts';
+import { Backoff } from './google.ts';
+import type { ItemStore } from './items.ts';
+import type { SecretStore } from './secrets.ts';
+import { readJson, writeJson } from './store.ts';
+
+/** Keychain account for the Atlassian API token. */
+export const ATLASSIAN_TOKEN = 'atlassian-token';
+
+const FIELDS = ['summary', 'status', 'issuetype', 'assignee', 'updated'];
+const ASSIGNED_JQL = 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC';
+const MAX_ASSIGNED = 300;
+const BATCH = 50;
+
+export class JiraNotConfigured extends Error {}
+
+interface ApiIssue {
+  key?: string;
+  fields?: {
+    summary?: string;
+    updated?: string;
+    status?: { name?: string; statusCategory?: { key?: string } };
+    issuetype?: { name?: string };
+    assignee?: { accountId?: string; displayName?: string } | null;
+  };
+}
+
+function category(key: string | undefined): StatusCategory {
+  return key === 'done' ? 'done' : key === 'indeterminate' ? 'indeterminate' : 'new';
+}
+
+export function mapIssue(issue: ApiIssue, site: string, myAccountId: string | null): JiraTicket | null {
+  if (!issue.key) return null;
+  const f = issue.fields ?? {};
+  return {
+    key: issue.key,
+    summary: (f.summary ?? '').slice(0, 300) || issue.key,
+    status: f.status?.name ?? 'Unknown',
+    category: category(f.status?.statusCategory?.key),
+    issueType: f.issuetype?.name ?? 'Issue',
+    assignee: f.assignee?.displayName ?? null,
+    mine: myAccountId !== null && f.assignee?.accountId === myAccountId,
+    updated: f.updated ? new Date(f.updated).toISOString() : new Date(0).toISOString(),
+    url: ticketUrl(site, issue.key),
+  };
+}
+
+/** One signed-in client. Errors never include the token. */
+export class JiraClient {
+  private readonly site: string;
+  private readonly auth: string;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(site: string, email: string, token: string, fetchImpl: typeof fetch = fetch) {
+    this.site = site;
+    this.auth = `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`;
+    this.fetchImpl = fetchImpl;
+  }
+
+  private async call(method: 'GET' | 'POST', pathname: string, body?: unknown): Promise<Response> {
+    return this.fetchImpl(`${this.site}${pathname}`, {
+      method,
+      headers: { Authorization: this.auth, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30_000),
+    });
+  }
+
+  private async fail(res: Response): Promise<never> {
+    const text = await res.text().catch(() => '');
+    let detail = '';
+    try {
+      const j = JSON.parse(text) as { errorMessages?: string[]; message?: string };
+      detail = j.errorMessages?.join(' ') || j.message || '';
+    } catch {
+      // Not JSON: the status says enough.
+    }
+    if (res.status === 401) throw new Error('Jira refused the email and API token (401). Check both in Settings → Integrations.');
+    if (res.status === 429) throw Object.assign(new Error('Jira is rate-limiting Workbench.'), { retryAfter: res.headers.get('retry-after'), rateLimited: true });
+    throw Object.assign(new Error(`Jira returned ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`), { status: res.status });
+  }
+
+  async myself(): Promise<{ accountId: string; displayName: string }> {
+    const res = await this.call('GET', '/rest/api/3/myself');
+    if (!res.ok) await this.fail(res);
+    const j = (await res.json()) as { accountId?: string; displayName?: string };
+    return { accountId: j.accountId ?? '', displayName: j.displayName ?? 'you' };
+  }
+
+  /** Every issue a JQL finds, up to `max`, through the enhanced search's page tokens. */
+  async search(jql: string, me: string | null, max: number): Promise<JiraTicket[]> {
+    const out: JiraTicket[] = [];
+    let nextPageToken: string | undefined;
+    while (out.length < max) {
+      const res = await this.call('POST', '/rest/api/3/search/jql', { jql, fields: FIELDS, maxResults: Math.min(100, max - out.length), ...(nextPageToken ? { nextPageToken } : {}) });
+      if (!res.ok) await this.fail(res);
+      const j = (await res.json()) as { issues?: ApiIssue[]; nextPageToken?: string; isLast?: boolean };
+      for (const i of j.issues ?? []) {
+        const t = mapIssue(i, this.site, me);
+        if (t) out.push(t);
+      }
+      nextPageToken = j.nextPageToken;
+      if (!nextPageToken || j.isLast) break;
+    }
+    return out;
+  }
+
+  /** One issue, or null when Jira can't find it or you can't see it. */
+  async issue(key: string, me: string | null): Promise<JiraTicket | null> {
+    const res = await this.call('GET', `/rest/api/3/issue/${encodeURIComponent(key)}?fields=${FIELDS.join(',')}`);
+    if (res.status === 404) return null;
+    if (!res.ok) await this.fail(res);
+    return mapIssue((await res.json()) as ApiIssue, this.site, me);
+  }
+
+  /** Issues by key. A batch Jira refuses (one key no longer exists) is read one by one. */
+  async issues(keys: readonly string[], me: string | null): Promise<{ found: JiraTicket[]; missing: string[] }> {
+    const found: JiraTicket[] = [];
+    const missing: string[] = [];
+    for (let i = 0; i < keys.length; i += BATCH) {
+      const batch = keys.slice(i, i + BATCH);
+      try {
+        const got = await this.search(`key in (${batch.join(',')})`, me, batch.length);
+        found.push(...got);
+        const seen = new Set(got.map((t) => t.key));
+        missing.push(...batch.filter((k) => !seen.has(k)));
+      } catch (err) {
+        if ((err as { status?: number }).status !== 400) throw err;
+        for (const key of batch) {
+          const t = await this.issue(key, me);
+          if (t) found.push(t);
+          else missing.push(key);
+        }
+      }
+    }
+    return { found, missing };
+  }
+}
+
+interface Saved {
+  tickets?: unknown;
+  dismissed?: unknown;
+}
+
+/**
+ * Polls Jira: the tickets assigned to you that aren't done, and every ticket an item links. Then it
+ * moves linked items (see syncItems) and works out the inbox. Tickets and dismissals are kept in
+ * jira.json, so a reopen that happens while Workbench is off is still seen.
+ */
+export class JiraService {
+  private state: JiraState = emptyJiraState();
+  private dismissed = new Map<string, string>();
+  private timer: NodeJS.Timeout | null = null;
+  private inflight: Promise<void> | null = null;
+  private readonly backoff = new Backoff();
+  private readonly file: string;
+  private readonly deps: {
+    dataDir: string;
+    settings: () => Settings;
+    secrets: SecretStore;
+    items: ItemStore;
+    onChange: (s: JiraState) => void;
+    fetchImpl?: typeof fetch;
+    now?: () => Date;
+  };
+
+  constructor(deps: JiraService['deps']) {
+    this.deps = deps;
+    this.file = path.join(deps.dataDir, 'jira.json');
+  }
+
+  private now(): Date {
+    return this.deps.now?.() ?? new Date();
+  }
+
+  async load(): Promise<void> {
+    const saved = ((await readJson(this.file)) ?? {}) as Saved;
+    if (saved.tickets && typeof saved.tickets === 'object') {
+      this.state.tickets = saved.tickets as Record<string, JiraTicket>;
+    }
+    if (saved.dismissed && typeof saved.dismissed === 'object') {
+      for (const [k, v] of Object.entries(saved.dismissed as Record<string, unknown>)) if (typeof v === 'string') this.dismissed.set(k, v);
+    }
+    this.state.configured = await this.configured();
+    this.recomputeInbox();
+  }
+
+  get(): JiraState {
+    return this.state;
+  }
+
+  async configured(): Promise<boolean> {
+    return this.deps.settings().jira.email !== '' && (await this.deps.secrets.get(ATLASSIAN_TOKEN)) !== null;
+  }
+
+  private async client(): Promise<JiraClient> {
+    const { site, email } = this.deps.settings().jira;
+    const token = await this.deps.secrets.get(ATLASSIAN_TOKEN);
+    if (!email || !token) throw new JiraNotConfigured('Add your Jira email and API token in Settings → Integrations.');
+    return new JiraClient(site, email, token, this.deps.fetchImpl);
+  }
+
+  /** Checks the email and token without syncing. */
+  async test(): Promise<string> {
+    const me = await (await this.client()).myself();
+    const assigned = await (await this.client()).search(ASSIGNED_JQL, me.accountId, 100);
+    return `Signed in to Jira as ${me.displayName}. ${assigned.length} open ticket${assigned.length === 1 ? '' : 's'} assigned to you.`;
+  }
+
+  sync(): Promise<void> {
+    this.inflight ??= this.doSync().finally(() => {
+      this.inflight = null;
+    });
+    return this.inflight;
+  }
+
+  private async doSync(): Promise<void> {
+    if (!(await this.configured())) {
+      this.set({ configured: false, error: null, syncing: false });
+      return;
+    }
+    if (this.backoff.active()) return;
+    this.set({ configured: true, syncing: true });
+    try {
+      const client = await this.client();
+      const me = await client.myself();
+      const assigned = await client.search(ASSIGNED_JQL, me.accountId, MAX_ASSIGNED);
+      const assignedKeys = new Set(assigned.map((t) => t.key));
+      const linked = [...linkedKeys(this.deps.items.list())].filter((k) => !assignedKeys.has(k));
+      const { found, missing } = await client.issues(linked, me.accountId);
+
+      const previous = this.state.tickets;
+      const tickets: Record<string, JiraTicket> = {};
+      for (const t of [...assigned, ...found]) tickets[t.key] = t;
+      for (const key of missing) {
+        const old = previous[key];
+        tickets[key] = old ? { ...old, missing: true } : { key, summary: key, status: 'Not found', category: 'new', issueType: 'Issue', assignee: null, mine: false, updated: new Date(0).toISOString(), url: `${this.deps.settings().jira.site}/browse/${key}`, missing: true };
+      }
+      // A dismissal lasts while the ticket stays assigned to you and open; if it leaves and comes back, it's new.
+      for (const key of [...this.dismissed.keys()]) if (!assignedKeys.has(key)) this.dismissed.delete(key);
+
+      await this.deps.items.replace((items) => syncItems(items, tickets, previous, this.now()));
+      this.backoff.clear();
+      this.state = { ...this.state, tickets, user: me.displayName, lastSync: this.now().toISOString(), error: null, syncing: false };
+      this.recomputeInbox();
+      await this.save();
+    } catch (err) {
+      const e = err as Error & { rateLimited?: boolean; retryAfter?: string | null };
+      let message = e instanceof JiraNotConfigured ? e.message : e.message || String(err);
+      if (e.rateLimited) {
+        const until = this.backoff.limited(Date.now(), e.retryAfter ?? null, this.deps.settings().jira.pollSeconds * 1000);
+        message = `Jira is rate-limiting Workbench until ${new Date(until).toLocaleTimeString()}.`;
+      }
+      this.set({ error: message, syncing: false });
+    }
+  }
+
+  /** Items changed (a link added or removed): the inbox may change without asking Jira. */
+  itemsChanged(): void {
+    const before = this.state.inbox.join();
+    this.recomputeInbox();
+    if (this.state.inbox.join() !== before) this.deps.onChange(this.state);
+  }
+
+  async dismiss(key: string): Promise<void> {
+    if (!this.state.tickets[key]) throw new Error('Workbench doesn’t know that ticket.');
+    this.dismissed.set(key, this.now().toISOString());
+    this.recomputeInbox();
+    this.deps.onChange(this.state);
+    await this.save();
+  }
+
+  /** Forgets the token and the tickets. */
+  async disconnect(): Promise<void> {
+    await this.deps.secrets.delete(ATLASSIAN_TOKEN);
+    this.dismissed.clear();
+    this.state = emptyJiraState();
+    this.deps.onChange(this.state);
+    await this.save();
+  }
+
+  start(): void {
+    const loop = () => {
+      void this.sync().finally(() => {
+        this.timer = setTimeout(loop, this.deps.settings().jira.pollSeconds * 1000);
+      });
+    };
+    loop();
+  }
+
+  stop(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private recomputeInbox(): void {
+    this.state = { ...this.state, inbox: inboxKeys(this.state.tickets, this.deps.items.list(), new Set(this.dismissed.keys())) };
+  }
+
+  private set(patch: Partial<JiraState>): void {
+    this.state = { ...this.state, ...patch };
+    this.deps.onChange(this.state);
+  }
+
+  private save(): Promise<void> {
+    return writeJson(this.file, { tickets: this.state.tickets, dismissed: Object.fromEntries(this.dismissed) });
+  }
+}

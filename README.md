@@ -137,12 +137,39 @@ and later agent sessions. Open an item to edit its title, notes, due date and pa
 links, mark it done or dropped, turn a task into an initiative or back, or delete it (its items move up
 a level). Each item keeps a short history. Only an initiative can hold other items.
 
-The Tasks light turns green for tasks due today or overdue.
+The Tasks light turns green for tasks due today or overdue, for new tickets in the Jira inbox, and for
+tasks Jira reopened. The Initiatives light turns green for initiatives Jira reopened.
 
-Coming next: a Jira connection (an Atlassian API token) that shows linked tickets' live status, closes
-an item when all its tickets are done and reopens it if one comes back (unless **Keep open** is
-ticked), an inbox for tickets assigned to you that no item links yet, and **Create in Jira**
-(Initiative → Epic → children).
+### Jira
+
+Jira is a feed into Initiatives and Tasks, not a place to work. Workbench only reads Jira; it never
+changes a ticket.
+
+- **Connect:** Settings → Integrations → Jira. Give the site (default `https://seconddinner.atlassian.net`),
+  the email you sign in with and an API token from
+  [id.atlassian.com → Security → API tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
+  The token goes in the Keychain (account `atlassian-token`) and is never sent back to the page.
+  **Test** checks it, **Disconnect** deletes it.
+- **Sync:** every 3 minutes Workbench fetches the tickets assigned to you that aren't done, plus every
+  ticket an item links. It keeps them in `jira.json`, so it can still spot a reopen that happened while
+  Workbench was off.
+- **Inbox:** at the top of Tasks, a ticket assigned to you that no item links yet waits for you. You
+  can add it as a task (on its own or under an initiative), add it as an initiative, add it to an
+  existing item, or dismiss it. A dismissed ticket comes back only if it leaves your queue and then
+  returns.
+- **Titles:** an item made from a ticket takes the ticket's summary, and follows it until you rename
+  the item.
+- **Closing:** an item closes ("Closed by Jira") when every ticket it links is Done, unless you ticked
+  **Keep open**. An initiative closes only from its own links, not its children's. A ticket Jira can't
+  find doesn't count.
+- **Reopening:** if Jira closed an item and one of its tickets isn't Done any more, the item reopens. If
+  you closed it yourself, it reopens only when a ticket moves from Done back to not done. Either way it
+  gets a ⚑ flag until you click **Got it**. Dropped items stay dropped.
+- **Status:** each Jira chip shows the ticket's live status, coloured by category: To Do, In Progress
+  or Done.
+
+Still to come: **Create in Jira** (Initiative → Epic → children), and maybe a button that builds a task
+tree from a ticket hierarchy.
 
 ## Workshop
 

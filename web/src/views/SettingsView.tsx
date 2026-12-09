@@ -6,7 +6,9 @@ import { ALL_TABS, moveTabBy, TAB_LABELS } from '../../../shared/tabs.ts';
 import type { TabId } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 import { go, SECTION_LABELS, SETTINGS_SECTIONS, type SettingsSection } from '../route.ts';
+import type { JiraState } from '../../../shared/jira.ts';
 import { GoogleSettings } from './GoogleSettings.tsx';
+import { JiraSettings } from './JiraSettings.tsx';
 import { MeetingSettings } from './MeetingSettings.tsx';
 
 interface Props {
@@ -15,9 +17,10 @@ interface Props {
   save: (s: Settings) => Promise<void>;
   lights: Lights;
   health: Health | null;
+  jira: JiraState | null;
 }
 
-export function SettingsView({ section, settings, save, lights, health }: Props) {
+export function SettingsView({ section, settings, save, lights, health, jira }: Props) {
   return (
     <section className="page">
       <h1>Settings</h1>
@@ -40,6 +43,7 @@ export function SettingsView({ section, settings, save, lights, health }: Props)
       {section === 'integrations' && (
         <>
           <GoogleSettings />
+          <JiraSettings jira={jira} />
           <IntegrationsSettings />
         </>
       )}

@@ -1,0 +1,143 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp, type App } from '../src/app.ts';
+import { MemorySecrets } from '../src/secrets.ts';
+
+const PORT = 4999;
+const HOST = `localhost:${PORT}`;
+const headers = { host: HOST, origin: `http://${HOST}` };
+const SITE = 'https://example.atlassian.net';
+const TOKEN = 'secret-token-1234567890';
+
+interface FakeIssue {
+  summary: string;
+  cat: 'new' | 'indeterminate' | 'done';
+  mine: boolean;
+}
+
+/** A tiny Jira: /myself, enhanced search (assigned-to-me or key in (...)) and issue by key. */
+function fakeJira(issues: Record<string, FakeIssue>) {
+  const calls: { url: string; auth: string | null }[] = [];
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const toApi = (key: string) => {
+    const i = issues[key]!;
+    return {
+      key,
+      fields: {
+        summary: i.summary,
+        updated: '2026-12-08T00:00:00.000+0000',
+        status: { name: i.cat === 'done' ? 'Done' : i.cat === 'new' ? 'To Do' : 'In Progress', statusCategory: { key: i.cat } },
+        issuetype: { name: 'Task' },
+        assignee: i.mine ? { accountId: 'me-1', displayName: 'Me' } : null,
+      },
+    };
+  };
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get('authorization');
+    calls.push({ url, auth });
+    if (auth !== `Basic ${Buffer.from(`me@example.com:${TOKEN}`).toString('base64')}`) return json({ errorMessages: ['nope'] }, 401);
+    const u = new URL(url);
+    if (u.pathname === '/rest/api/3/myself') return json({ accountId: 'me-1', displayName: 'Me' });
+    if (u.pathname === '/rest/api/3/search/jql') {
+      const { jql } = JSON.parse(String(init?.body)) as { jql: string };
+      const keyList = /^key in \((.*)\)$/.exec(jql);
+      const keys = keyList ? keyList[1]!.split(',').filter((k) => issues[k]) : Object.keys(issues).filter((k) => issues[k]!.mine && issues[k]!.cat !== 'done');
+      return json({ issues: keys.map(toApi), isLast: true });
+    }
+    const one = /^\/rest\/api\/3\/issue\/(.+)$/.exec(u.pathname);
+    if (one) return issues[one[1]!] ? json(toApi(one[1]!)) : json({}, 404);
+    return json({}, 404);
+  }) as typeof fetch;
+  return { fetchImpl, calls };
+}
+
+let dir: string;
+let built: App;
+let jira: ReturnType<typeof fakeJira>;
+let issues: Record<string, FakeIssue>;
+const secrets = new MemorySecrets();
+const call = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'workbench-jira-'));
+  issues = {
+    'SNAP-1': { summary: 'Fix the shop', cat: 'indeterminate', mine: true },
+    'SNAP-2': { summary: 'Old bug', cat: 'new', mine: true },
+    'SNAP-9': { summary: 'Someone else’s', cat: 'new', mine: false },
+  };
+  jira = fakeJira(issues);
+  await secrets.delete('atlassian-token');
+  built = await buildApp({ port: PORT, dataDir: dir, secrets, webDist: path.join(dir, 'none'), launchd: false, fetchImpl: jira.fetchImpl });
+});
+
+afterEach(async () => {
+  await built.app.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+async function connect() {
+  const res = await call('PUT', '/api/jira/credentials', { site: SITE, email: 'me@example.com', token: TOKEN });
+  expect(res.statusCode).toBe(200);
+  return (await call('POST', '/api/jira/sync')).json();
+}
+
+describe('Jira', () => {
+  it('validates credentials and never hands the token back', async () => {
+    expect((await call('PUT', '/api/jira/credentials', { site: 'http://evil.example', email: 'me@example.com' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/jira/credentials', { site: SITE, email: 'nope' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/jira/credentials', { site: SITE, email: 'me@example.com', token: 'short' })).statusCode).toBe(400);
+    await connect();
+    const creds = await call('GET', '/api/jira/credentials');
+    expect(creds.json()).toEqual({ site: SITE, email: 'me@example.com', tokenSaved: true });
+    expect(creds.body).not.toContain(TOKEN);
+    expect((await call('GET', '/api/jira')).body).not.toContain(TOKEN);
+    expect(await readFile(path.join(dir, 'settings.json'), 'utf8')).not.toContain(TOKEN);
+    expect((await call('POST', '/api/jira/test')).json()).toMatchObject({ ok: true, message: expect.stringContaining('2 open tickets') });
+  });
+
+  it('puts assigned tickets in the inbox, and ingests or dismisses them', async () => {
+    const state = await connect();
+    expect(state).toMatchObject({ configured: true, user: 'Me', error: null });
+    expect(state.inbox.sort()).toEqual(['SNAP-1', 'SNAP-2']);
+
+    const task = (await call('POST', '/api/jira/ingest', { key: 'SNAP-1', kind: 'task' })).json();
+    expect(task).toMatchObject({ kind: 'task', title: 'Fix the shop', titleSource: 'SNAP-1', links: [{ type: 'jira', key: 'SNAP-1' }] });
+    expect((await call('GET', '/api/jira')).json().inbox).toEqual(['SNAP-2']);
+
+    await call('POST', '/api/jira/dismiss', { key: 'SNAP-2' });
+    expect((await call('GET', '/api/jira')).json().inbox).toEqual([]);
+    expect((await call('POST', '/api/jira/dismiss', { key: 'NOPE-1' })).statusCode).toBe(404);
+    expect((await call('POST', '/api/jira/ingest', { key: 'NOPE-1', kind: 'task' })).statusCode).toBe(404);
+  });
+
+  it('closes an item when its tickets are done, and reopens it with a flag', async () => {
+    await connect();
+    const task = (await call('POST', '/api/jira/ingest', { key: 'SNAP-1', kind: 'task' })).json();
+
+    issues['SNAP-1']!.cat = 'done';
+    issues['SNAP-1']!.summary = 'Fix the shop, properly';
+    await call('POST', '/api/jira/sync');
+    let got = (await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === task.id);
+    expect(got).toMatchObject({ status: 'done', closedBy: 'jira', title: 'Fix the shop, properly' });
+
+    issues['SNAP-1']!.cat = 'indeterminate';
+    await call('POST', '/api/jira/sync');
+    got = (await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === task.id);
+    expect(got).toMatchObject({ status: 'open', flag: { text: 'Reopened: SNAP-1 moved from Done to In Progress' } });
+    const cleared = (await call('POST', `/api/items/${task.id}/flag/clear`)).json();
+    expect(cleared.flag).toBeNull();
+  });
+
+  it('reports a bad token without leaking it, and disconnect forgets everything', async () => {
+    await call('PUT', '/api/jira/credentials', { site: SITE, email: 'me@example.com', token: 'wrong-token-1234567890' });
+    const state = (await call('POST', '/api/jira/sync')).json();
+    expect(state.error).toContain('401');
+    expect(JSON.stringify(state)).not.toContain('wrong-token');
+    await call('DELETE', '/api/jira/credentials');
+    expect((await call('GET', '/api/jira/credentials')).json().tokenSaved).toBe(false);
+    expect((await call('GET', '/api/jira')).json()).toMatchObject({ configured: false, tickets: {}, inbox: [] });
+  });
+});

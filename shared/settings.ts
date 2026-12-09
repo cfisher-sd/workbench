@@ -1,4 +1,5 @@
 import { isSystemSound, type SystemSound } from './calendar.ts';
+import { cleanSite, DEFAULT_JIRA_SITE, type JiraSettings } from './jira.ts';
 import { defaultLightPrefs, normalizeLightPrefs, type LightPrefs } from './lights.ts';
 import { ALL_TABS, normalizeHidden, normalizeOrder } from './tabs.ts';
 import type { TabId } from './types.ts';
@@ -26,6 +27,7 @@ export interface Settings {
   lights: LightPrefs;
   meetings: MeetingSettings;
   calendar: { pollSeconds: number };
+  jira: JiraSettings;
 }
 
 export function defaultMeetingSettings(): MeetingSettings {
@@ -48,6 +50,7 @@ export function defaultSettings(): Settings {
     lights: defaultLightPrefs(),
     meetings: defaultMeetingSettings(),
     calendar: { pollSeconds: 180 },
+    jira: { site: DEFAULT_JIRA_SITE, email: '', pollSeconds: 180 },
   };
 }
 
@@ -87,5 +90,10 @@ export function normalizeSettings(raw: unknown): Settings {
     lights: normalizeLightPrefs(r.lights),
     meetings: normalizeMeetingSettings(r.meetings),
     calendar: { pollSeconds: int(obj(r.calendar).pollSeconds, 60, 3600, 180) },
+    jira: {
+      site: cleanSite(obj(r.jira).site) ?? DEFAULT_JIRA_SITE,
+      email: typeof obj(r.jira).email === 'string' && /^[^\s@]+@[^\s@]+$/.test((obj(r.jira).email as string).trim()) ? (obj(r.jira).email as string).trim() : '',
+      pollSeconds: int(obj(r.jira).pollSeconds, 60, 3600, 180),
+    },
   };
 }

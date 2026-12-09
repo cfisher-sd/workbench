@@ -1,5 +1,6 @@
 import type { CalendarState } from './calendar.ts';
 import type { Item } from './items.ts';
+import type { JiraState } from './jira.ts';
 import type { Lights } from './lights.ts';
 import type { AlertState, MeetingWarning } from './meetings.ts';
 import type { Settings } from './settings.ts';
@@ -22,6 +23,7 @@ export type LiveEvent =
   | { type: 'settings'; settings: Settings }
   | { type: 'workItems'; items: WorkItem[] }
   | { type: 'items'; items: Item[] }
+  | { type: 'jira'; jira: JiraState }
   | { type: 'calendar'; calendar: CalendarState }
   | { type: 'alerts'; alerts: AlertState }
   /** A warning just fired (or a test): pages show its banner even if their clock disagrees. */

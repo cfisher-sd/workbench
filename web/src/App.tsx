@@ -5,6 +5,8 @@ import { bannerState, occurrenceKey, type AlertState, type Meeting } from '../..
 import { lightLevel, offLights, type Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item } from '../../shared/items.ts';
+import type { JiraState } from '../../shared/jira.ts';
+import { JiraTickets } from './jiraContext.ts';
 import type { WorkItem } from '../../shared/workItems.ts';
 import { TAB_LABELS, visibleTabs } from '../../shared/tabs.ts';
 import { api, subscribe } from './api.ts';
@@ -31,6 +33,7 @@ export function App() {
   const [help, setHelp] = useState(false);
   const [workItems, setWorkItems] = useState<WorkItem[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+  const [jira, setJira] = useState<JiraState | null>(null);
   const [quickAdd, setQuickAdd] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [calendar, setCalendar] = useState<CalendarState | null>(null);
@@ -42,8 +45,9 @@ export function App() {
   const now = useNow(1000);
 
   useEffect(() => {
-    Promise.all([api.settings(), api.lights(), api.health(), api.workItems(), api.calendar(), api.alerts(), api.items()])
-      .then(([s, l, h, w, c, a, it]) => {
+    Promise.all([api.settings(), api.lights(), api.health(), api.workItems(), api.calendar(), api.alerts(), api.items(), api.jira()])
+      .then(([s, l, h, w, c, a, it, j]) => {
+        setJira(j);
         setItems(it);
         setCalendar(c);
         setAlerts(a);
@@ -58,6 +62,7 @@ export function App() {
       if (e.type === 'settings') setSettings(e.settings);
       if (e.type === 'workItems') setWorkItems(e.items);
       if (e.type === 'items') setItems(e.items);
+      if (e.type === 'jira') setJira(e.jira);
       if (e.type === 'calendar') setCalendar(e.calendar);
       if (e.type === 'alerts') setAlerts(e.alerts);
       if (e.type === 'meetingWarning') {
@@ -137,16 +142,17 @@ export function App() {
   }
 
   return (
+    <JiraTickets.Provider value={jira?.tickets ?? {}}>
     <div className="app">
       <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} />
       <main className="main">
         {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} />}
         {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}
-        {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} />}
+        {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} jira={jira} />}
         {route.kind === 'tab' && route.tab === 'initiatives' && <InitiativesView items={items} focus={route.focus} />}
         {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives'].includes(route.tab) && <Placeholder tab={route.tab} />}
         {route.kind === 'settings' && (
-          <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} />
+          <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} jira={jira} />
         )}
       </main>
       {banner && <Banner state={banner} hide={hide} />}
@@ -158,5 +164,6 @@ export function App() {
         </div>
       )}
     </div>
+    </JiraTickets.Provider>
   );
 }

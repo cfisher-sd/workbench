@@ -356,3 +356,25 @@ input[type='range'] { max-width: 240px; padding: 0; }
   .init-body { margin-left: 8px; }
   .item-detail { margin-left: 0; }
 }
+
+/* ---------- Jira ---------- */
+.chip-status { font-family: var(--sans); font-size: 11px; margin-left: 5px; color: var(--muted); }
+.chip.cat-indeterminate { border-color: #4a6fa5; }
+.chip.cat-indeterminate .chip-status { color: #a9c4ee; }
+.chip.cat-done { border-color: #2f6b47; color: var(--green); }
+.chip.cat-done .chip-status { color: var(--green); }
+.chip.cat-missing { border-style: dashed; color: var(--muted); }
+.jira-inbox { border-color: #4a6fa5; }
+.jira-inbox .list-head { margin-top: 0; }
+.inbox-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.inbox-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.inbox-ticket { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
+.inbox-summary { overflow-wrap: anywhere; }
+a.chip { text-decoration: none; }
+.inbox-row select { max-width: 220px; }
+.flag-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin: 6px 0 2px 27px; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid var(--brass-dim); background: rgb(217 164 65 / 10%); color: var(--brass); font-size: 14px;
+}
+.initiative > .flag-note { margin-left: 28px; }

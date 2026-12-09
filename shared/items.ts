@@ -43,11 +43,17 @@ export interface Item {
   doneAt: string | null;
   /** What happened to it, newest last, capped. */
   history: HistoryEntry[];
+  /** The Jira ticket whose summary is its title, until you rename it. */
+  titleSource: string | null;
+  /** Something you should notice, like a reopen from Jira, until you acknowledge it. */
+  flag: HistoryEntry | null;
 }
 
 export interface ItemDraft {
   kind: ItemKind;
   title: string;
+  /** Title follows this Jira ticket's summary until renamed. */
+  titleSource?: string | null;
   notes?: string;
   parentId?: string | null;
   due?: string | null;
@@ -153,6 +159,8 @@ export function normalizeItem(raw: unknown): Item | null {
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
     doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,
     history,
+    titleSource: typeof r.titleSource === 'string' && parseJiraRef(r.titleSource) ? r.titleSource : null,
+    flag: typeof (r.flag as HistoryEntry | null)?.at === 'string' && typeof (r.flag as HistoryEntry | null)?.text === 'string' ? (r.flag as HistoryEntry) : null,
   };
 }
 

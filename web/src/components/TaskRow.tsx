@@ -1,6 +1,7 @@
 import { dueLabel, pathOf, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
+import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { LinkChips } from './LinkChips.tsx';
 
@@ -57,6 +58,7 @@ export function TaskRow({ task, items, now, open, toggle, onError, showParent = 
           </span>
         )}
       </div>
+      <FlagNote item={task} />
       {open && <ItemDetail key={task.id} item={task} items={items} onError={onError} />}
     </li>
   );

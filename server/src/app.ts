@@ -3,11 +3,13 @@ import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Health } from '../../shared/api.ts';
+import { cleanSite, ticketUrl } from '../../shared/jira.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { CalendarService, calendarGreen } from './calendar.ts';
 import { EventHub } from './events.ts';
-import { ItemError, ItemStore, tasksGreen } from './items.ts';
+import { flagsGreen, ItemError, ItemStore, tasksGreen } from './items.ts';
+import { ATLASSIAN_TOKEN, JiraService } from './jira.ts';
 import { GoogleAuth, googleRedirectUri } from './google.ts';
 import { MeetingWatcher } from './meetingWatcher.ts';
 import type { Notifier } from './notify.ts';
@@ -47,6 +49,7 @@ export interface App {
   hub: EventHub;
   workItems: WorkItemStore;
   items: ItemStore;
+  jira: JiraService;
   calendar: CalendarService;
   watcher: MeetingWatcher;
   google: GoogleAuth;
@@ -71,11 +74,31 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     (l) => hub.publish({ type: 'lights', lights: l }),
   );
   const workItems = await WorkItemStore.load(opts.dataDir, (items) => hub.publish({ type: 'workItems', items }));
-  const updateTasksLight = () => lights.setSignal('tasks', { green: tasksGreen(items.list(), new Date()), red: null });
+  // The Tasks light: due tasks, flagged tasks, and new tickets in the Jira inbox. Initiatives: flagged ones.
+  let jira: JiraService | null = null;
+  const updateTasksLight = () => {
+    const inbox = (jira?.get().inbox ?? []).map((key) => ({ key: `jira:${key}`, text: `${key} is new from Jira` }));
+    lights.setSignal('tasks', { green: [...tasksGreen(items.list(), new Date()), ...flagsGreen(items.list(), 'task'), ...inbox], red: null });
+    lights.setSignal('initiatives', { green: flagsGreen(items.list(), 'initiative'), red: null });
+  };
   const items = await ItemStore.load(opts.dataDir, (list) => {
     hub.publish({ type: 'items', items: list });
+    jira?.itemsChanged();
     updateTasksLight();
   });
+  jira = new JiraService({
+    dataDir: opts.dataDir,
+    settings: () => settings.get(),
+    secrets: opts.secrets,
+    items,
+    fetchImpl: opts.fetchImpl,
+    onChange: (state) => {
+      hub.publish({ type: 'jira', jira: state });
+      updateTasksLight();
+    },
+  });
+  await jira.load();
+  const jiraSvc = jira;
   updateTasksLight();
   const google = new GoogleAuth({ secrets: opts.secrets, redirectUri: googleRedirectUri(opts.port), fetchImpl: opts.fetchImpl });
   const updateCalendarLight = () => lights.setSignal('calendar', { green: calendarGreen(calendar.live(), Date.now()), red: null });
@@ -102,6 +125,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   if (opts.background) {
     calendar.start();
     watcher.start();
+    jiraSvc.start();
     lightTimer = setInterval(() => {
       updateCalendarLight();
       updateTasksLight();
@@ -110,6 +134,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.addHook('onClose', async () => {
     calendar.stop();
     watcher.stop();
+    jiraSvc.stop();
     if (lightTimer) clearInterval(lightTimer);
   });
   const startedAt = new Date().toISOString();
@@ -323,7 +348,71 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     await items.remove(req.params.id);
     return { ok: true };
   });
-  app.post<{ Params: { id: string }; Body: unknown }>('/api/items/:id/links', async (req) => items.addLink(req.params.id, req.body));
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/items/:id/links', async (req) => {
+    const body = { ...(req.body ?? {}) };
+    if (body.type === 'jira' && typeof body.key === 'string' && !body.url) {
+      body.url = ticketUrl(settings.get().jira.site, body.key.toUpperCase());
+    }
+    const item = await items.addLink(req.params.id, body);
+    if (body.type === 'jira') void jiraSvc.sync();
+    return item;
+  });
+  app.post<{ Params: { id: string } }>('/api/items/:id/flag/clear', async (req) => items.clearFlag(req.params.id));
+
+  // ---------- Jira: a feed into initiatives and tasks ----------
+  app.get('/api/jira', async () => jiraSvc.get());
+  app.post('/api/jira/sync', async () => {
+    await jiraSvc.sync();
+    return jiraSvc.get();
+  });
+  app.put<{ Body: { site?: unknown; email?: unknown; token?: unknown } }>('/api/jira/credentials', async (req, reply) => {
+    const { site, email, token } = req.body ?? {};
+    const cleanedSite = cleanSite(site);
+    if (!cleanedSite) return reply.code(400).send({ error: 'The site must look like https://yourcompany.atlassian.net.' });
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(email.trim())) return reply.code(400).send({ error: 'Enter the email you sign in to Jira with.' });
+    if (token !== undefined && (typeof token !== 'string' || token.trim().length < 10)) return reply.code(400).send({ error: 'That doesn’t look like an API token.' });
+    const saved = await settings.save({ ...settings.get(), jira: { ...settings.get().jira, site: cleanedSite, email: email.trim() } });
+    hub.publish({ type: 'settings', settings: saved });
+    if (typeof token === 'string') await opts.secrets.set(ATLASSIAN_TOKEN, token.trim());
+    void jiraSvc.sync();
+    return { ok: true, tokenSaved: (await opts.secrets.get(ATLASSIAN_TOKEN)) !== null };
+  });
+  app.get('/api/jira/credentials', async () => ({
+    site: settings.get().jira.site,
+    email: settings.get().jira.email,
+    tokenSaved: (await opts.secrets.get(ATLASSIAN_TOKEN)) !== null,
+  }));
+  app.delete('/api/jira/credentials', async () => {
+    await jiraSvc.disconnect();
+    return { ok: true };
+  });
+  app.post('/api/jira/test', async () => {
+    try {
+      return { ok: true, message: await jiraSvc.test() };
+    } catch (err) {
+      return { ok: false, message: (err as Error).message };
+    }
+  });
+  app.post<{ Body: { key?: unknown } }>('/api/jira/dismiss', async (req, reply) => {
+    if (typeof req.body?.key !== 'string') return reply.code(400).send({ error: 'Need a ticket key.' });
+    try {
+      await jiraSvc.dismiss(req.body.key);
+    } catch (err) {
+      return reply.code(404).send({ error: (err as Error).message });
+    }
+    return jiraSvc.get();
+  });
+  // Ingest: a ticket from the inbox becomes a task or initiative (its title follows Jira), or joins an item.
+  app.post<{ Body: { key?: unknown; kind?: unknown; parentId?: unknown; itemId?: unknown } }>('/api/jira/ingest', async (req, reply) => {
+    const { key, kind, parentId, itemId } = req.body ?? {};
+    const ticket = typeof key === 'string' ? jiraSvc.get().tickets[key] : undefined;
+    if (!ticket) return reply.code(404).send({ error: 'Workbench doesn’t know that ticket. Sync Jira and try again.' });
+    const link = { type: 'jira' as const, key: ticket.key, url: ticket.url };
+    if (typeof itemId === 'string') return items.addLink(itemId, link);
+    if (kind !== 'task' && kind !== 'initiative') return reply.code(400).send({ error: 'Kind must be task or initiative.' });
+    return items.add({ kind, title: ticket.summary, titleSource: ticket.key, parentId: typeof parentId === 'string' && parentId ? parentId : null, links: [link] });
+  });
+
   app.delete<{ Params: { id: string; linkId: string } }>('/api/items/:id/links/:linkId', async (req) => items.removeLink(req.params.id, req.params.linkId));
 
   app.post('/api/secrets/check', async () => checkSecrets(opts.secrets));
@@ -364,7 +453,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return reply.code(404).send({ error: `Not found: ${req.method} ${req.url}` });
   });
 
-  return { app, lights, hub, workItems, items, calendar, watcher, google };
+  return { app, lights, hub, workItems, items, jira: jiraSvc, calendar, watcher, google };
 }
 
 function escapeHtml(s: string): string {

@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { taskSections, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
+import type { JiraState } from '../../../shared/jira.ts';
+import { JiraInbox } from '../components/JiraInbox.tsx';
 import { TaskRow } from '../components/TaskRow.tsx';
 import { useNow } from '../useNow.ts';
 
 const SECTION_TITLES = { due: 'Due now', upcoming: 'Upcoming', nodate: 'No date' } as const;
 
 /** Short-term tasks, grouped by when they're due. */
-export function TasksView({ items, focus }: { items: Item[]; focus?: string }) {
+export function TasksView({ items, focus, jira }: { items: Item[]; focus?: string; jira: JiraState | null }) {
   const now = new Date(useNow(60_000));
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(focus ?? null);
@@ -21,6 +23,7 @@ export function TasksView({ items, focus }: { items: Item[]; focus?: string }) {
       <p className="muted lead">Short-term work. Put a task under an initiative to group it; link it to Jira tickets.</p>
       <AddTask items={items} onError={setError} />
       {error && <p className="error">{error}</p>}
+      {jira && <JiraInbox jira={jira} items={items} onError={setError} />}
       {openCount === 0 && <p className="muted">No open tasks.</p>}
       {(['due', 'upcoming', 'nodate'] as const).map((key) =>
         sections[key].length === 0 ? null : (

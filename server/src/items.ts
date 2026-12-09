@@ -79,7 +79,9 @@ export class ItemStore {
       createdAt: at,
       updatedAt: at,
       doneAt: null,
-      history: [{ at, text: 'Created' }],
+      history: [{ at, text: draft.titleSource ? `Added from Jira ${draft.titleSource}` : 'Created' }],
+      titleSource: draft.titleSource ?? null,
+      flag: null,
     };
     for (const l of draft.links ?? []) {
       const link = makeLink(l, randomUUID());
@@ -97,6 +99,8 @@ export class ItemStore {
     if (patch.title !== undefined) {
       next.title = cleanTitle(patch.title);
       if (!next.title) throw new ItemError(400, 'An item needs a title.');
+      // Renamed by you: the title stops following Jira.
+      if (next.title !== item.title) next.titleSource = null;
     }
     if (patch.notes !== undefined) next.notes = cleanNotes(patch.notes);
     if (patch.due !== undefined) {
@@ -121,11 +125,27 @@ export class ItemStore {
       next.status = patch.status;
       next.doneAt = patch.status === 'open' ? null : at;
       next.closedBy = patch.status === 'open' ? null : 'you';
+      next.flag = null;
       log.push(patch.status === 'open' ? 'Reopened by you' : patch.status === 'done' ? 'Marked done' : 'Dropped');
     }
     next.history = [...item.history, ...log.map((text) => ({ at, text }))].slice(-HISTORY_MAX);
     await this.save(this.items.map((i) => (i.id === id ? next : i)));
     return next;
+  }
+
+  /** You've seen the flag. */
+  async clearFlag(id: string): Promise<Item> {
+    const item = this.get(id);
+    const next: Item = { ...item, flag: null };
+    await this.save(this.items.map((i) => (i.id === id ? next : i)));
+    return next;
+  }
+
+  /** Applies a whole-list change worked out elsewhere (the Jira sync). */
+  async replace(fn: (items: Item[]) => { items: Item[]; changed: boolean }): Promise<boolean> {
+    const r = fn(this.items);
+    if (r.changed) await this.save(r.items);
+    return r.changed;
   }
 
   async move(id: string, delta: number): Promise<void> {
@@ -184,4 +204,9 @@ export function tasksGreen(items: readonly Item[], now: Date): GreenItem[] {
   return items
     .filter((i) => i.kind === 'task' && i.status === 'open' && i.due !== null && i.due <= today)
     .map((i) => ({ key: `${i.id}@${i.due}`, text: i.due === today ? `${i.title} is due today` : `${i.title} is overdue` }));
+}
+
+/** Green for each flagged item of a kind, keyed by the flag, so a new flag lights again. */
+export function flagsGreen(items: readonly Item[], kind: 'initiative' | 'task'): GreenItem[] {
+  return items.filter((i) => i.kind === kind && i.flag).map((i) => ({ key: `flag:${i.id}@${i.flag!.at}`, text: `${i.title}: ${i.flag!.text}` }));
 }

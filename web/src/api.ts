@@ -4,6 +4,7 @@ import type { AlertState } from '../../shared/meetings.ts';
 import type { Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
+import type { JiraState } from '../../shared/jira.ts';
 import type { TabId } from '../../shared/types.ts';
 import type { WorkItem, WorkItemDraft, WorkItemPatch } from '../../shared/workItems.ts';
 
@@ -55,6 +56,15 @@ export const api = {
   deleteItem: (id: string) => request<{ ok: true }>('DELETE', `/api/items/${encodeURIComponent(id)}`),
   addLink: (id: string, link: LinkDraft) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/links`, link),
   removeLink: (id: string, linkId: string) => request<Item>('DELETE', `/api/items/${encodeURIComponent(id)}/links/${encodeURIComponent(linkId)}`),
+  clearFlag: (id: string) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/flag/clear`, {}),
+  jira: () => request<JiraState>('GET', '/api/jira'),
+  syncJira: () => request<JiraState>('POST', '/api/jira/sync', {}),
+  jiraCredentials: () => request<{ site: string; email: string; tokenSaved: boolean }>('GET', '/api/jira/credentials'),
+  saveJiraCredentials: (c: { site: string; email: string; token?: string }) => request<{ ok: true; tokenSaved: boolean }>('PUT', '/api/jira/credentials', c),
+  disconnectJira: () => request<{ ok: true }>('DELETE', '/api/jira/credentials'),
+  testJira: () => request<{ ok: boolean; message: string }>('POST', '/api/jira/test', {}),
+  dismissTicket: (key: string) => request<JiraState>('POST', '/api/jira/dismiss', { key }),
+  ingestTicket: (key: string, to: { kind: 'task' | 'initiative'; parentId?: string | null } | { itemId: string }) => request<Item>('POST', '/api/jira/ingest', { key, ...to }),
   restart: () => request<{ ok: true }>('POST', '/api/restart', {}),
 };
 

@@ -77,7 +77,7 @@ describe('items API', () => {
 
 describe('Tasks light', () => {
   it('lights for open tasks due today or overdue', () => {
-    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, createdAt: '', updatedAt: '', doneAt: null, history: [] };
+    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
     const green = tasksGreen(
       [
         { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },

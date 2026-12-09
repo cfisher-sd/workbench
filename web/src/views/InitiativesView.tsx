@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { childrenOf, dueLabel, pathOf, progress, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
+import { FlagNote } from '../components/FlagNote.tsx';
 import { ItemDetail } from '../components/ItemDetail.tsx';
 import { LinkChips } from '../components/LinkChips.tsx';
 import { TaskRow } from '../components/TaskRow.tsx';
@@ -126,6 +127,7 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
           </button>
         </span>
       </div>
+      <FlagNote item={item} />
       {editing === item.id && <ItemDetail key={item.id} item={item} items={items} onError={onError} />}
       {isOpen && (
         <div className="init-body">
