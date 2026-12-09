@@ -66,20 +66,22 @@ which never warns or lights anything. Declined events are struck through, maybe 
 a dashed edge, focus time is blue, and past events fade. Each event has **Join** when it has a video
 link, and ↗ to open it in Google Calendar.
 
-The sidebar shows **On now** and **Next up** from live data. The Calendar light turns green when an
-accepted meeting starts within 15 minutes.
+The sidebar's notice, under the logo, shows **On now** and **Next up** from live data. The Calendar light
+turns green when an accepted meeting starts within 15 minutes.
 
 ### Meeting warnings
 
-- A banner floats over every page **10 minutes** and **2 minutes** before each meeting you've accepted
-  (your own events count), then **On now** for 5 minutes after it starts. Maybe, no reply, declined and
-  all-day events never warn. The 10-minute banner hides itself after 8 seconds; the 2-minute one stays.
-- **Join** opens the meeting and acknowledges it: that banner and the meeting's later warnings go.
-  **Snooze 1 min** hides it for a minute, then it (and its sound) come back. ✕ dismisses that level
+- The sidebar's notice lights up **10 minutes** (brass) and **2 minutes** (red) before each meeting
+  you've accepted (your own events count), then shows **On now** (green) for 5 minutes after it starts,
+  with a countdown. It stays until you act on it; nothing floats over the page. Maybe, no reply,
+  declined and all-day events never warn. In a narrow window it shrinks to its colour, Join and ✕.
+- **Join** opens the meeting and acknowledges it: that warning and the meeting's later ones go.
+  **Snooze** hides it for a minute, then it (and its sound) come back. ✕ dismisses that level
   only, so dismissing the 10-minute warning still lets the 2-minute one through.
 - The server also sends a silent macOS notification and plays an alert sound with `afplay`, so you
   get them with no Workbench window open. One sound per moment, however many meetings start together.
-  macOS lists the notifications under **Script Editor** in System Settings → Notifications.
+  macOS lists the notifications under **Script Editor** in System Settings → Notifications. Turn them
+  (or the sound) off in Settings → Meetings.
 - **Quiet hours:** by default, meetings that start outside Mon–Fri 8 am–7 pm, or during out-of-office
   time, warn on screen only, with no sound or notification.
 - Settings → **Meetings** sets the minutes, notifications, the two sounds (macOS's own), the volume
@@ -180,6 +182,49 @@ changes a ticket.
 
 Still to come: **Create in Jira** (Initiative → Epic → children).
 
+## Agents
+
+A session is a Claude Code session in its own git worktree, on its own branch, so your checkouts are
+never touched. Start one with **Start session** on a task, initiative or Workshop item, or **New
+session** on the Agents tab.
+
+- **Repos** (Settings → Agents): each is a full checkout. One that **makes worktrees** hosts new
+  sessions; one that doesn't is only listed on the Worktrees page. Per repo: the worktree folder
+  (default `<checkout>-worktrees/`), base branch (`main`, so branches start from `origin/main`), branch
+  prefix (`cfish/`), and **sparse**: check out only some folders, with default folders and presets.
+- **Making a session:** Workbench fetches `origin/<base>`, makes branch
+  `<prefix><ticket>-<slug>` (lowercase; the ticket is the item's first Jira link) with no upstream, and a
+  worktree at `<worktree folder>/<ticket>-<slug>`. A sparse one is made with
+  `worktree add --no-checkout`, `sparse-checkout set --cone <folders>`, then `checkout`; the repo's
+  hooks folder (`core.hooksPath`, cube's `Tools/Git/GitHooks`) is always included, so git-lfs doesn't
+  write stubs into it and the repo's own hooks run. If a step fails, the branch and worktree it made are
+  taken away again. A big repo's checkout takes minutes; the session shows its step meanwhile.
+- **Claude runs inside Workbench.** Once the worktree is ready, Workbench starts Claude Code itself, in a
+  pseudo-terminal it owns (`node-pty`), with the first prompt: the item's title, notes, Jira tickets and
+  links, where it is and which folders it has, and to commit only on its branch, not push, and start
+  with a plan. The session's page draws that terminal with xterm.js: watch it and type into it there.
+  Leaving the page, or closing the browser tab, only detaches; the next page that opens it gets the
+  screen as it is. A Workbench restart ends every terminal (Claude saves its conversation).
+- **What Claude is doing** comes from Claude Code's hooks. Each session's Claude gets a settings file
+  (`--settings`) whose hooks `curl` its events back to Workbench with a token only that terminal has:
+  **working** (a prompt went in, or a tool ran), **needs you** (an approval or question; the Agents
+  light goes red and the page says what), **finished its turn** (the light goes green) and **not
+  running**.
+- **Stop** interrupts Claude (Esc) and leaves it running. **Close** ends it as closing a window would:
+  the conversation is saved, and **Resume** carries on with `claude --resume`. The launcher is a script
+  in the data folder, `sessions/<id>/open.sh`, which picks start or resume by whether Claude Code has the
+  conversation; you can run it from any terminal too.
+- **Removing a session** needs Claude closed first. It optionally removes its worktree (refused with uncommitted changes) and its
+  branch (only if merged). The item's link to it goes.
+- **Worktrees** lists every worktree of every repo: branch, uncommitted changes, ahead/behind the
+  base, sparse, merged (no commits beyond the base, or its remote branch was deleted, which is what a
+  squash merge on GitHub leaves after **Fetch**), and the session working there. **Safe to remove**
+  filters to merged, clean ones with no session; **Prune** tidies worktrees whose folder is gone.
+  Removing always asks first, never touches a checkout itself, a locked worktree or one with changes,
+  and deletes a branch only if it's merged.
+
+Coming next: finish: the diff, merge or pull request, then clean up.
+
 ## Workshop
 
 A list of improvements to Workbench itself, so the tool can be built from the tool. Add one on the
@@ -187,8 +232,8 @@ Workshop tab, or from any page with the ✎ button at the bottom of the sidebar 
 box notes which page you were on (untick to leave it out). Open items keep the order you give them
 (↑ ↓); edit, mark done, reopen or delete them. Done items fold away at the bottom, newest first.
 
-They're kept in the database's `work_items` table. **Start session** is there but off: with the
-Agents tab (phase 4), it starts an Agents session on the workbench repo for the item.
+They're kept in the database's `work_items` table. **Start session** opens a new Agents session for
+the item, on the Workbench repo.
 
 ## Sidebar lights
 
@@ -226,7 +271,9 @@ Each is a complete copy, made safely while Workbench runs. To restore, quit Work
 
 - The server binds `127.0.0.1` only.
 - Requests whose `Host` isn't `localhost:<port>` or `127.0.0.1:<port>` get 421 (blocks DNS rebinding).
-- Writes whose `Origin` isn't Workbench's own get 403 (blocks CSRF). No CORS headers are sent.
+- Writes and WebSocket upgrades whose `Origin` isn't Workbench's own get 403 (blocks CSRF and
+  cross-site WebSocket hijacking of a session's terminal). No CORS headers are sent.
+- Claude Code's hooks also need the session's token, made fresh each time its terminal starts.
 - Request bodies must be JSON; `text/plain` gets 415.
 - Secrets live only in the macOS Keychain, service `workbench`. Settings → Integrations → **Test the
   Keychain** writes, reads back and deletes a throwaway one.

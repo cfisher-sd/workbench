@@ -8,7 +8,12 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import type { Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
+import { sessionPrompt } from '../../shared/agents.ts';
+import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { BackupService } from './backup.ts';
+import { Git } from './git.ts';
+import { TerminalHost } from './pty.ts';
+import fastifyWebsocket from '@fastify/websocket';
 import { CalendarService, calendarGreen } from './calendar.ts';
 import { Db } from './db.ts';
 import { EventHub } from './events.ts';
@@ -43,6 +48,8 @@ export interface AppOptions {
   play?: SoundPlayer;
   /** Talks to Google. Tests pass a fake. */
   fetchImpl?: typeof fetch;
+  /** What runs as `claude` in a session's terminal. Tests pass a stand-in script. */
+  claudeBin?: string;
   /** Polls the calendar and watches for meetings. Off in tests, which drive them by hand. */
   background?: boolean;
 }
@@ -59,6 +66,7 @@ export interface App {
   google: GoogleAuth;
   db: Db;
   backups: BackupService;
+  agents: AgentService;
 }
 
 /** Test lights' keys and reason, so clearing them leaves real sources' alone. */
@@ -71,6 +79,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     logger: opts.logger ? { serializers: { req: (req) => ({ method: req.method, url: req.url.split('?')[0] }) } } : false,
   });
   registerGuards(app, opts.port);
+  await app.register(fastifyWebsocket, { options: { maxPayload: 1024 * 1024 } });
 
   const hub = new EventHub();
   const db = Db.open(opts.dataDir);
@@ -129,6 +138,21 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     play: opts.play ?? (async () => {}),
   });
   await watcher.load();
+  const agents = new AgentService({
+    db,
+    dataDir: opts.dataDir,
+    git: new Git(),
+    terms: new TerminalHost(),
+    port: opts.port,
+    claudeBin: opts.claudeBin,
+    settings: () => settings.get().agents,
+    onChange: (sessions) => {
+      hub.publish({ type: 'agents', sessions });
+      lights.setSignal('agents', agentsSignal(sessions));
+    },
+  });
+  agents.load();
+  lights.setSignal('agents', agentsSignal(agents.list()));
   let lightTimer: NodeJS.Timeout | null = null;
   if (opts.background) {
     calendar.start();
@@ -151,7 +175,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   let testCount = 0;
 
   app.addHook('onClose', async () => hub.closeAll());
-  // Last: everything above has stopped writing.
+  // Claude's terminals end (each saves its conversation), then the database closes: nothing writes after.
+  app.addHook('onClose', async () => agents.shutdown());
   app.addHook('onClose', async () => db.close());
 
   app.get('/api/health', async (): Promise<Health> => ({
@@ -210,7 +235,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // Workshop: work items for improving Workbench itself.
   app.setErrorHandler(async (err, _req, reply) => {
-    if (err instanceof WorkItemError || err instanceof ItemError) {
+    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError) {
       return reply.code(err.status).send({ error: err.message });
     }
     const e = err as { statusCode?: number; message?: string };
@@ -482,6 +507,119 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   app.delete<{ Params: { id: string; linkId: string } }>('/api/items/:id/links/:linkId', async (req) => items.removeLink(req.params.id, req.params.linkId));
 
+  // ---------- Agents: sessions in worktrees ----------
+  app.get('/api/agents', async () => agents.list());
+  // A session for an initiative or task, a Workshop item, or on its own. Its prompt is written here,
+  // from the item's notes and linked tickets.
+  app.post<{ Body: { repoId?: unknown; title?: unknown; ticket?: unknown; branch?: unknown; dirs?: unknown; itemId?: unknown; workItemId?: unknown; notes?: unknown } }>(
+    '/api/agents/sessions',
+    async (req, reply) => {
+      const b = req.body ?? {};
+      if (typeof b.repoId !== 'string') return reply.code(400).send({ error: 'Pick a repo.' });
+      const repo = agents.repo(b.repoId);
+      const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
+      const work = typeof b.workItemId === 'string' ? workItems.list().find((w) => w.id === b.workItemId) : null;
+      if (typeof b.workItemId === 'string' && !work) return reply.code(404).send({ error: 'No such Workshop item.' });
+      const title = (typeof b.title === 'string' && b.title.trim()) || item?.title || work?.title || '';
+      const tickets = (item?.links ?? []).flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: jiraSvc.get().tickets[l.key]?.summary, url: l.url }] : []));
+      const ticket = typeof b.ticket === 'string' ? b.ticket.toUpperCase() : (tickets[0]?.key ?? null);
+      const notes = [typeof b.notes === 'string' ? b.notes : '', item?.notes ?? '', work ? [work.details, work.page ? `Noted on: ${work.page}` : ''].filter(Boolean).join('\n') : ''].filter((s) => s.trim()).join('\n\n');
+      const links = (item?.links ?? []).flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : []));
+      const session = agents.create({
+        repoId: repo.id,
+        title,
+        ticket,
+        branch: typeof b.branch === 'string' ? b.branch : undefined,
+        dirs: Array.isArray(b.dirs) ? (b.dirs as string[]) : undefined,
+        itemId: item?.id ?? null,
+        workItemId: work?.id ?? null,
+        prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, links, repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs }),
+      });
+      if (item) await items.addLink(item.id, { type: 'session', sessionId: session.id });
+      return session;
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/agents/sessions/:id/start', async (req) => {
+    const { cols, rows } = req.body ?? {};
+    return agents.startTerminal(req.params.id, typeof cols === 'number' && typeof rows === 'number' ? { cols, rows } : undefined);
+  });
+  app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/interrupt', async (req) => {
+    agents.interrupt(req.params.id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/close', async (req) => {
+    agents.closeTerminal(req.params.id);
+    return { ok: true };
+  });
+  // Claude Code's hooks, from curl in the session's terminal, with that terminal's token.
+  app.post<{ Params: { id: string; event: string } }>('/api/agents/hooks/:id/:event', async (req) => {
+    const token = req.headers['x-workbench-token'];
+    agents.hook(req.params.id, req.params.event, typeof token === 'string' ? token : '', req.body);
+    return { ok: true };
+  });
+  // The session's terminal: the screen as it is, then live output; keystrokes and resizes back.
+  app.get<{ Params: { id: string } }>('/api/agents/sessions/:id/term', { websocket: true }, (socket, req) => {
+    const id = req.params.id;
+    const send = (m: object) => {
+      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(m));
+    };
+    let attached: ReturnType<AgentService['attach']> = null;
+    try {
+      attached = agents.attach(id, (e) => send(e.type === 'data' ? { t: 'data', d: e.data } : { t: 'exit', code: e.code }));
+    } catch {
+      socket.close(4404, 'No such session');
+      return;
+    }
+    if (!attached) {
+      send({ t: 'closed' });
+      socket.close(1000);
+      return;
+    }
+    send({ t: 'snapshot', d: attached.snapshot });
+    socket.on('message', (raw: Buffer) => {
+      let m: { t?: unknown; d?: unknown; cols?: unknown; rows?: unknown };
+      try {
+        m = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (m.t === 'in' && typeof m.d === 'string' && m.d.length <= 65536) agents.type(id, m.d);
+      if (m.t === 'resize' && typeof m.cols === 'number' && typeof m.rows === 'number') agents.resize(id, m.cols, m.rows);
+    });
+    socket.on('close', () => attached?.detach());
+  });
+  app.post<{ Params: { id: string }; Body: { worktree?: unknown; branch?: unknown } }>('/api/agents/sessions/:id/remove', async (req) => {
+    const { note } = await agents.remove(req.params.id, { worktree: req.body?.worktree === true, branch: req.body?.branch === true });
+    for (const item of items.list()) {
+      const link = item.links.find((l) => l.type === 'session' && l.sessionId === req.params.id);
+      if (link) await items.removeLink(item.id, link.id);
+    }
+    return { ok: true, note };
+  });
+  app.get('/api/agents/worktrees', async () => agents.worktrees());
+  app.post<{ Body: { repoId?: unknown; path?: unknown; deleteBranch?: unknown } }>('/api/agents/worktrees/remove', async (req, reply) => {
+    const { repoId, path: dest, deleteBranch } = req.body ?? {};
+    if (typeof repoId !== 'string' || typeof dest !== 'string') return reply.code(400).send({ error: 'Need a repo and a worktree path.' });
+    return { ok: true, ...(await agents.removeWorktree(repoId, dest, deleteBranch === true)) };
+  });
+  app.post<{ Params: { id: string } }>('/api/agents/repos/:id/prune', async (req) => {
+    await agents.prune(req.params.id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>('/api/agents/repos/:id/fetch', async (req) => {
+    await agents.fetch(req.params.id);
+    return { ok: true };
+  });
+  // Settings checks a folder before you add it as a repo.
+  app.post<{ Body: { path?: unknown } }>('/api/agents/check-repo', async (req) => {
+    const dir = typeof req.body?.path === 'string' ? req.body.path.trim().replace(/\/+$/, '') : '';
+    if (!dir.startsWith('/')) return { ok: false, message: 'Give the folder’s full path, starting with /.' };
+    const git = new Git();
+    if (!(await git.isRepo(dir))) return { ok: false, message: 'That folder isn’t a git checkout.' };
+    const origin = (await git.git(dir, ['remote', 'get-url', 'origin']).catch(() => '')).trim();
+    return { ok: true, message: origin ? `A checkout of ${origin}.` : 'A git checkout with no origin remote.' };
+  });
+
   // ---------- Data: the database and its backups ----------
   const dataInfo = () => {
     const size = (f: string) => {
@@ -537,7 +675,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return reply.code(404).send({ error: `Not found: ${req.method} ${req.url}` });
   });
 
-  return { app, lights, hub, workItems, items, jira: jiraSvc, calendar, watcher, google, db, backups };
+  return { app, lights, hub, workItems, items, jira: jiraSvc, calendar, watcher, google, db, backups, agents };
 }
 
 function escapeHtml(s: string): string {

@@ -70,6 +70,28 @@ const MIGRATIONS: string[] = [
     at TEXT NOT NULL
   );
   `,
+  // 2: Agents sessions.
+  `
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    claude_id TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    repo_id TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    worktree TEXT NOT NULL,
+    dirs TEXT NOT NULL DEFAULT '[]',
+    item_id TEXT,
+    work_item_id TEXT,
+    ticket TEXT,
+    prompt TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('creating', 'ready', 'failed')),
+    note TEXT,
+    started_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX sessions_item ON sessions(item_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

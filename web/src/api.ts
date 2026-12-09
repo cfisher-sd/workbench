@@ -4,6 +4,7 @@ import type { AlertState } from '../../shared/meetings.ts';
 import type { Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
+import type { Session, WorktreeInfo } from '../../shared/agents.ts';
 import type { JiraState } from '../../shared/jira.ts';
 
 export interface DataInfo {
@@ -76,6 +77,18 @@ export const api = {
   sortTickets: (keys: string[]) => request<{ filed: number; errors: string[] }>('POST', '/api/jira/sort', { keys }),
   dataInfo: () => request<DataInfo>('GET', '/api/data'),
   backUp: () => request<DataInfo>('POST', '/api/data/backup', {}),
+  sessions: () => request<Session[]>('GET', '/api/agents'),
+  startSession: (b: { repoId: string; title?: string; ticket?: string | null; branch?: string; dirs?: string[]; itemId?: string; workItemId?: string; notes?: string }) =>
+    request<Session>('POST', '/api/agents/sessions', b),
+  startClaude: (id: string, size?: { cols: number; rows: number }) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/start`, size ?? {}),
+  interruptClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/interrupt`, {}),
+  closeClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/close`, {}),
+  removeSession: (id: string, o: { worktree: boolean; branch: boolean }) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/remove`, o),
+  worktrees: () => request<{ repoId: string; error: string | null; worktrees: WorktreeInfo[] }[]>('GET', '/api/agents/worktrees'),
+  removeWorktree: (repoId: string, path: string, deleteBranch: boolean) => request<{ ok: true; note: string | null }>('POST', '/api/agents/worktrees/remove', { repoId, path, deleteBranch }),
+  pruneRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/prune`, {}),
+  fetchRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/fetch`, {}),
+  checkRepo: (path: string) => request<{ ok: boolean; message: string }>('POST', '/api/agents/check-repo', { path }),
   restart: () => request<{ ok: true }>('POST', '/api/restart', {}),
 };
 

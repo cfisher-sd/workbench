@@ -16,7 +16,7 @@ export function LinkChips({ links, onRemove }: { links: readonly ItemLink[]; onR
 function Chip({ link: l, onRemove }: { link: ItemLink; onRemove?: (id: string) => void }) {
   const ticket = useTicket(l.type === 'jira' ? l.key : '');
   const text = l.type === 'jira' ? l.key : l.type === 'url' ? l.label : 'Agent session';
-  const href = l.type === 'jira' ? (ticket?.url ?? l.url) : l.type === 'url' ? l.url : null;
+  const href = l.type === 'jira' ? (ticket?.url ?? l.url) : l.type === 'url' ? l.url : '#/agents';
   const title =
     l.type === 'jira' && ticket
       ? ticket.missing
@@ -26,7 +26,7 @@ function Chip({ link: l, onRemove }: { link: ItemLink; onRemove?: (id: string) =
   return (
     <span className={`chip chip-${l.type}${ticket ? ` cat-${ticket.missing ? 'missing' : ticket.category}` : ''}`} title={title}>
       {href ? (
-        <a href={href} target="_blank" rel="noreferrer noopener">
+        <a href={href} {...(l.type === 'session' ? {} : { target: '_blank', rel: 'noreferrer noopener' })}>
           {text}
         </a>
       ) : (

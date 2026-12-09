@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { lightLevel, type Lights } from '../../../shared/lights.ts';
-import type { Meeting } from '../../../shared/meetings.ts';
+import type { BannerState, Meeting } from '../../../shared/meetings.ts';
 import { TAB_LABELS } from '../../../shared/tabs.ts';
 import type { TabId } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 import { go, type Route } from '../route.ts';
-import { MeetingCard } from './MeetingCard.tsx';
+import { MeetingNotice } from './MeetingNotice.tsx';
 
 interface Props {
   tabs: readonly TabId[];
@@ -15,15 +15,18 @@ interface Props {
   quickAdd: () => void;
   live: readonly Meeting[];
   now: number;
+  warning: BannerState | null;
+  hideWarning: (key: string) => void;
 }
 
-export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now }: Props) {
+export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, warning, hideWarning }: Props) {
   return (
     <nav className="sidebar" aria-label="Tabs">
       <div className="brand">
         <img src="/icon.svg" alt="" width={28} height={28} />
         <span className="brand-name">Workbench</span>
       </div>
+      <MeetingNotice warning={warning} live={live} now={now} hide={hideWarning} />
       <ul className="tabs">
         {tabs.map((tab, i) => {
           const light = lights[tab];
@@ -54,7 +57,6 @@ export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now }: P
           );
         })}
       </ul>
-      <MeetingCard live={live} now={now} />
       <div className="sidebar-foot">
         <button type="button" className="icon-btn" title="Improve Workbench (⌘I)" aria-label="Improve Workbench" onClick={quickAdd}>
           ✎

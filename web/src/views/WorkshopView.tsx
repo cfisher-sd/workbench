@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { splitItems, type WorkItem } from '../../../shared/workItems.ts';
 import { api } from '../api.ts';
 
-const START_LATER = 'Starting work arrives with the Agents tab (phase 4): each item becomes an Agents session on the workbench repo.';
+import { go } from '../route.ts';
 
 /** Work items for improving Workbench itself. */
 export function WorkshopView({ items }: { items: WorkItem[] }) {
@@ -130,7 +130,7 @@ function ItemRow({ item, first, last, act }: { item: WorkItem; first: boolean; l
       </p>
       <div className="row-actions wrap">
         {isOpen && (
-          <button type="button" className="btn small" disabled title={START_LATER}>
+          <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'agents', focus: `new:work:${item.id}` })}>
             Start session
           </button>
         )}

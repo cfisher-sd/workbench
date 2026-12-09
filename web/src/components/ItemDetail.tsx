@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { descendantsOf, parseJiraRef, type Item, type LinkDraft } from '../../../shared/items.ts';
 import { api } from '../api.ts';
+import { go } from '../route.ts';
 import { LinkChips } from './LinkChips.tsx';
 
 /** Turns what you typed into a link: a Jira key or Jira URL, or any web link. */
@@ -87,6 +88,11 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
         Keep open even when all its Jira tickets are done
       </label>
       <div className="row-actions wrap detail-actions">
+        {item.status === 'open' && (
+          <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'agents', focus: `new:item:${item.id}` })}>
+            Start session
+          </button>
+        )}
         {item.status === 'open' ? (
           <>
             <button type="button" className="btn small" onClick={() => act(api.updateItem(item.id, { status: 'done' }))}>

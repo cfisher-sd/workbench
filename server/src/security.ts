@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 
-// Later phases run Claude with shell access in the user's repos, so a page on another site must never
+// Agents run Claude with shell access in the user's repos, so a page on another site must never
 // be able to drive this server. Two guards:
 //  1. Host allowlist: defeats DNS rebinding (evil.com resolving to 127.0.0.1 sends Host: evil.com).
-//  2. Origin check on every state-changing request: defeats CSRF from any other origin.
+//  2. Origin check on every state-changing request and WebSocket upgrade: defeats CSRF (and
+//     cross-site WebSocket hijacking) from any other origin.
 // No CORS headers are ever sent, so other origins cannot read responses either.
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -27,7 +28,9 @@ export function registerGuards(app: FastifyInstance, port: number): void {
     if (!hostAllowed(req.headers.host, port)) {
       return reply.code(421).send({ error: 'Host not allowed' });
     }
-    if (!SAFE_METHODS.has(req.method)) {
+    // A WebSocket upgrade is a GET, but it opens a terminal: it needs our own Origin too.
+    const upgrading = typeof req.headers.upgrade === 'string' && req.headers.upgrade.toLowerCase() === 'websocket';
+    if (!SAFE_METHODS.has(req.method) || upgrading) {
       const origin = req.headers.origin;
       if (!originAllowed(typeof origin === 'string' ? origin : undefined, port)) {
         return reply.code(403).send({ error: 'Cross-origin request refused' });

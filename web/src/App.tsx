@@ -6,11 +6,12 @@ import { lightLevel, offLights, type Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item } from '../../shared/items.ts';
 import type { JiraState } from '../../shared/jira.ts';
+import type { Session } from '../../shared/agents.ts';
+import { AgentsView } from './views/AgentsView.tsx';
 import { JiraTickets } from './jiraContext.ts';
 import type { WorkItem } from '../../shared/workItems.ts';
 import { TAB_LABELS, visibleTabs } from '../../shared/tabs.ts';
 import { api, subscribe } from './api.ts';
-import { Banner } from './components/Banner.tsx';
 import { QuickAdd } from './components/QuickAdd.tsx';
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -34,19 +35,21 @@ export function App() {
   const [workItems, setWorkItems] = useState<WorkItem[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [jira, setJira] = useState<JiraState | null>(null);
+  const [sessions, setSessions] = useState<Session[]>([]);
   const [quickAdd, setQuickAdd] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [calendar, setCalendar] = useState<CalendarState | null>(null);
   const [alerts, setAlerts] = useState<AlertState>({ dismissed: [], snoozed: {} });
   /** Meetings a pushed warning named that the calendar may not have (a test warning). */
   const [pushed, setPushed] = useState<Meeting[]>([]);
-  /** Banners this page hid by itself: the first warning hides after a few seconds. */
+  /** Warnings this page hid as you acted on them (Join, ✕), before the server's answer arrives. */
   const [hidden, setHidden] = useState<string[]>([]);
   const now = useNow(1000);
 
   useEffect(() => {
-    Promise.all([api.settings(), api.lights(), api.health(), api.workItems(), api.calendar(), api.alerts(), api.items(), api.jira()])
-      .then(([s, l, h, w, c, a, it, j]) => {
+    Promise.all([api.settings(), api.lights(), api.health(), api.workItems(), api.calendar(), api.alerts(), api.items(), api.jira(), api.sessions()])
+      .then(([s, l, h, w, c, a, it, j, ss]) => {
+        setSessions(ss);
         setJira(j);
         setItems(it);
         setCalendar(c);
@@ -63,6 +66,7 @@ export function App() {
       if (e.type === 'workItems') setWorkItems(e.items);
       if (e.type === 'items') setItems(e.items);
       if (e.type === 'jira') setJira(e.jira);
+      if (e.type === 'agents') setSessions(e.sessions);
       if (e.type === 'calendar') setCalendar(e.calendar);
       if (e.type === 'alerts') setAlerts(e.alerts);
       if (e.type === 'meetingWarning') {
@@ -106,14 +110,6 @@ export function App() {
   }, [settings, live, pushed, now, alerts, hidden]);
   const hide = useCallback((key: string) => setHidden((h) => [...h, key]), []);
 
-  // The first warning hides itself after 8 seconds; the final one stays until you act.
-  const bannerKey = banner?.dismissKey;
-  const bannerLevel = banner?.level;
-  useEffect(() => {
-    if (!bannerKey || bannerLevel !== 'first') return;
-    const t = setTimeout(() => hide(bannerKey), 8000);
-    return () => clearTimeout(t);
-  }, [bannerKey, bannerLevel, hide]);
 
   const toggleHelp = useCallback(() => setHelp((h) => !h), []);
   const closeHelp = useCallback(() => setHelp(false), []);
@@ -144,18 +140,18 @@ export function App() {
   return (
     <JiraTickets.Provider value={jira?.tickets ?? {}}>
     <div className="app">
-      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} />
+      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} warning={banner} hideWarning={hide} />
       <main className="main">
         {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} />}
         {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}
         {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} jira={jira} />}
         {route.kind === 'tab' && route.tab === 'initiatives' && <InitiativesView items={items} focus={route.focus} />}
-        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives'].includes(route.tab) && <Placeholder tab={route.tab} />}
+        {route.kind === 'tab' && route.tab === 'agents' && settings && <AgentsView sessions={sessions} settings={settings} items={items} workItems={workItems} focus={route.focus} />}
+        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives', 'agents'].includes(route.tab) && <Placeholder tab={route.tab} />}
         {route.kind === 'settings' && (
           <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} jira={jira} />
         )}
       </main>
-      {banner && <Banner state={banner} hide={hide} />}
       {help && <ShortcutsHelp shortcuts={shortcutList(tabs, TAB_LABELS)} close={closeHelp} />}
       {quickAdd && <QuickAdd page={routeLabel(route, TAB_LABELS)} close={() => setQuickAdd(false)} added={(t) => setToast(`Added to Workshop: ${t}`)} />}
       {toast && (
