@@ -1,0 +1,30 @@
+import { mkdir } from 'node:fs/promises';
+import { buildApp } from './app.ts';
+import { run } from './exec.ts';
+import { dataDir, port, webDistDir } from './paths.ts';
+import { KeychainSecrets } from './secrets.ts';
+
+const PORT = port();
+const DATA = dataDir();
+await mkdir(DATA, { recursive: true });
+
+const { app } = await buildApp({
+  port: PORT,
+  dataDir: DATA,
+  secrets: new KeychainSecrets(run),
+  webDist: webDistDir(),
+  launchd: process.env.WORKBENCH_LAUNCHD === '1',
+  // A non-zero exit, so the LaunchAgent (KeepAlive on failure) starts it again.
+  exit: () => process.exit(75),
+  logger: true,
+});
+
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => {
+    void app.close().then(() => process.exit(0));
+  });
+}
+
+// Loopback only: nothing on the network can reach it.
+await app.listen({ host: '127.0.0.1', port: PORT });
+console.log(`Workbench is running: http://localhost:${PORT}`);

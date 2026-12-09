@@ -1,0 +1,28 @@
+{
+  "name": "workbench",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Personal local work console: calendar, Slack, to-dos, an assistant and Claude Code agent sessions.",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "npm run build -w web",
+    "start": "npm run build && node server/src/index.ts",
+    "serve": "node server/src/index.ts",
+    "dev:web": "npm run dev -w web",
+    "test": "vitest run",
+    "typecheck": "tsc -p server && tsc -p web",
+    "open": "scripts/open-app-window.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
