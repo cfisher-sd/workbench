@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { cleanDay, dueLabel, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
+
+const NOW = new Date(2026, 11, 9, 12, 0);
+
+function item(id: string, extra: Partial<Item> = {}): Item {
+  return {
+    id,
+    kind: 'task',
+    title: id,
+    notes: '',
+    status: 'open',
+    parentId: null,
+    due: null,
+    links: [],
+    closedBy: null,
+    pinned: false,
+    createdAt: '2026-12-01T00:00:00Z',
+    updatedAt: '2026-12-01T00:00:00Z',
+    doneAt: null,
+    history: [],
+    ...extra,
+  };
+}
+
+describe('links', () => {
+  it('reads Jira keys and links', () => {
+    expect(parseJiraRef('snap-123')).toEqual({ key: 'SNAP-123', url: null });
+    expect(parseJiraRef('https://x.atlassian.net/browse/SNAP-9')).toEqual({ key: 'SNAP-9', url: 'https://x.atlassian.net/browse/SNAP-9' });
+    expect(parseJiraRef('not a ticket')).toBeNull();
+  });
+
+  it('makes valid links only', () => {
+    expect(makeLink({ type: 'jira', key: 'snap-1' }, 'l')).toEqual({ id: 'l', type: 'jira', key: 'SNAP-1', url: null });
+    expect(makeLink({ type: 'url', url: 'https://example.com/doc' }, 'l')).toMatchObject({ label: 'example.com' });
+    expect(makeLink({ type: 'url', url: 'javascript:alert(1)' }, 'l')).toBeNull();
+    expect(makeLink({ type: 'jira', key: 'nope' }, 'l')).toBeNull();
+  });
+});
+
+describe('cleaning', () => {
+  it('accepts only real dates', () => {
+    expect(cleanDay('2026-12-09')).toBe('2026-12-09');
+    expect(cleanDay('2026-02-30')).toBeNull();
+    expect(cleanDay('tomorrow')).toBeNull();
+  });
+
+  it('drops broken items, and parents that are missing, tasks, or loops', () => {
+    const items = normalizeItems([
+      item('a', { kind: 'initiative' }),
+      item('b', { parentId: 'a' }),
+      item('c', { parentId: 'b' }),
+      item('d', { parentId: 'gone' }),
+      { id: 'x' },
+      item('l1', { kind: 'initiative', parentId: 'l2' }),
+      item('l2', { kind: 'initiative', parentId: 'l1' }),
+    ]);
+    const byId = Object.fromEntries(items.map((i) => [i.id, i.parentId]));
+    expect(byId).toMatchObject({ b: 'a', c: null, d: null });
+    expect(byId.l1 === null || byId.l2 === null).toBe(true);
+    expect(items.some((i) => i.id === 'x')).toBe(false);
+  });
+});
+
+describe('the tree', () => {
+  const items = [
+    item('shop', { kind: 'initiative' }),
+    item('checkout', { kind: 'initiative', parentId: 'shop' }),
+    item('t1', { parentId: 'shop', status: 'done', doneAt: '2026-12-08T00:00:00Z' }),
+    item('t2', { parentId: 'checkout' }),
+    item('t3', { parentId: 'checkout', status: 'dropped', doneAt: '2026-12-08T00:00:00Z' }),
+  ];
+
+  it('counts progress over tasks at any depth, leaving out dropped ones', () => {
+    expect(progress(items, 'shop')).toEqual({ done: 1, total: 2 });
+  });
+
+  it('names the path above an item', () => {
+    expect(pathOf(items, 't2').map((i) => i.id)).toEqual(['shop', 'checkout']);
+  });
+
+  it('moves among siblings only', () => {
+    const list = [item('a'), item('x', { parentId: 'p' }), item('b'), item('c')];
+    expect(moveAmongSiblings(list, 'c', -1).map((i) => i.id)).toEqual(['a', 'x', 'c', 'b']);
+    expect(moveAmongSiblings(list, 'a', 1).map((i) => i.id)).toEqual(['x', 'b', 'a', 'c']);
+  });
+});
+
+describe('the Tasks view', () => {
+  it('groups by due day and keeps two weeks of done', () => {
+    const s = taskSections(
+      [
+        item('overdue', { due: '2026-12-01' }),
+        item('today', { due: '2026-12-09' }),
+        item('later', { due: '2026-12-20' }),
+        item('soon', { due: '2026-12-10' }),
+        item('nodate'),
+        item('init', { kind: 'initiative', due: '2026-12-01' }),
+        item('recent', { status: 'done', doneAt: '2026-12-08T00:00:00Z' }),
+        item('old', { status: 'done', doneAt: '2026-11-01T00:00:00Z' }),
+      ],
+      NOW,
+    );
+    expect(s.due.map((i) => i.id)).toEqual(['overdue', 'today']);
+    expect(s.upcoming.map((i) => i.id)).toEqual(['soon', 'later']);
+    expect(s.nodate.map((i) => i.id)).toEqual(['nodate']);
+    expect(s.done.map((i) => i.id)).toEqual(['recent']);
+  });
+
+  it('labels due days', () => {
+    expect(dueLabel('2026-12-06', NOW)).toBe('overdue 3 days');
+    expect(dueLabel('2026-12-08', NOW)).toBe('overdue 1 day');
+    expect(dueLabel('2026-12-09', NOW)).toBe('today');
+    expect(dueLabel('2026-12-10', NOW)).toBe('tomorrow');
+  });
+});

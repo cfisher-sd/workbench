@@ -1,15 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Health } from '../../shared/api.ts';
+import type { CalendarState } from '../../shared/calendar.ts';
+import { bannerState, occurrenceKey, type AlertState, type Meeting } from '../../shared/meetings.ts';
 import { lightLevel, offLights, type Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
+import type { Item } from '../../shared/items.ts';
+import type { WorkItem } from '../../shared/workItems.ts';
 import { TAB_LABELS, visibleTabs } from '../../shared/tabs.ts';
 import { api, subscribe } from './api.ts';
+import { Banner } from './components/Banner.tsx';
+import { QuickAdd } from './components/QuickAdd.tsx';
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
-import { go, useRoute } from './route.ts';
+import { go, routeLabel, useRoute } from './route.ts';
 import { shortcutList, useShortcuts } from './shortcuts.ts';
+import { useNow } from './useNow.ts';
+import { CalendarView } from './views/CalendarView.tsx';
+import { InitiativesView } from './views/InitiativesView.tsx';
+import { TasksView } from './views/TasksView.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
 import { SettingsView } from './views/SettingsView.tsx';
+import { WorkshopView } from './views/WorkshopView.tsx';
 
 export function App() {
   const route = useRoute();
@@ -18,10 +29,25 @@ export function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [help, setHelp] = useState(false);
+  const [workItems, setWorkItems] = useState<WorkItem[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [quickAdd, setQuickAdd] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [calendar, setCalendar] = useState<CalendarState | null>(null);
+  const [alerts, setAlerts] = useState<AlertState>({ dismissed: [], snoozed: {} });
+  /** Meetings a pushed warning named that the calendar may not have (a test warning). */
+  const [pushed, setPushed] = useState<Meeting[]>([]);
+  /** Banners this page hid by itself: the first warning hides after a few seconds. */
+  const [hidden, setHidden] = useState<string[]>([]);
+  const now = useNow(1000);
 
   useEffect(() => {
-    Promise.all([api.settings(), api.lights(), api.health()])
-      .then(([s, l, h]) => {
+    Promise.all([api.settings(), api.lights(), api.health(), api.workItems(), api.calendar(), api.alerts(), api.items()])
+      .then(([s, l, h, w, c, a, it]) => {
+        setItems(it);
+        setCalendar(c);
+        setAlerts(a);
+        setWorkItems(w);
         setSettings(s);
         setLights(l);
         setHealth(h);
@@ -30,6 +56,15 @@ export function App() {
     return subscribe((e) => {
       if (e.type === 'lights') setLights(e.lights);
       if (e.type === 'settings') setSettings(e.settings);
+      if (e.type === 'workItems') setWorkItems(e.items);
+      if (e.type === 'items') setItems(e.items);
+      if (e.type === 'calendar') setCalendar(e.calendar);
+      if (e.type === 'alerts') setAlerts(e.alerts);
+      if (e.type === 'meetingWarning') {
+        const m = e.warning.meeting;
+        setPushed((p) => [...p.filter((x) => occurrenceKey(x) !== occurrenceKey(m) && Date.parse(x.end) > Date.now()), m]);
+        setHidden((h) => h.filter((k) => !k.startsWith(occurrenceKey(m))));
+      }
     });
   }, []);
 
@@ -57,9 +92,37 @@ export function App() {
     document.title = red ? '● Workbench' : 'Workbench';
   }, [lights, tabs]);
 
+  const live = useMemo(() => (calendar?.kind === 'live' ? calendar.items : []), [calendar]);
+  const banner = useMemo(() => {
+    if (!settings) return null;
+    const known = new Set(live.map(occurrenceKey));
+    const meetings = [...live, ...pushed.filter((m) => !known.has(occurrenceKey(m)))];
+    return bannerState(meetings, now, settings.meetings, { ...alerts, dismissed: [...alerts.dismissed, ...hidden] });
+  }, [settings, live, pushed, now, alerts, hidden]);
+  const hide = useCallback((key: string) => setHidden((h) => [...h, key]), []);
+
+  // The first warning hides itself after 8 seconds; the final one stays until you act.
+  const bannerKey = banner?.dismissKey;
+  const bannerLevel = banner?.level;
+  useEffect(() => {
+    if (!bannerKey || bannerLevel !== 'first') return;
+    const t = setTimeout(() => hide(bannerKey), 8000);
+    return () => clearTimeout(t);
+  }, [bannerKey, bannerLevel, hide]);
+
   const toggleHelp = useCallback(() => setHelp((h) => !h), []);
   const closeHelp = useCallback(() => setHelp(false), []);
-  useShortcuts(tabs, toggleHelp, closeHelp);
+  const openQuickAdd = useCallback(() => {
+    setHelp(false);
+    setQuickAdd(true);
+  }, []);
+  useShortcuts(tabs, toggleHelp, closeHelp, openQuickAdd);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const save = useCallback(async (next: Settings) => {
     setSettings(next);
@@ -75,14 +138,25 @@ export function App() {
 
   return (
     <div className="app">
-      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} />
+      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} />
       <main className="main">
-        {route.kind === 'tab' && <Placeholder tab={route.tab} />}
+        {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} />}
+        {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}
+        {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} />}
+        {route.kind === 'tab' && route.tab === 'initiatives' && <InitiativesView items={items} focus={route.focus} />}
+        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives'].includes(route.tab) && <Placeholder tab={route.tab} />}
         {route.kind === 'settings' && (
           <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} />
         )}
       </main>
+      {banner && <Banner state={banner} hide={hide} />}
       {help && <ShortcutsHelp shortcuts={shortcutList(tabs, TAB_LABELS)} close={closeHelp} />}
+      {quickAdd && <QuickAdd page={routeLabel(route, TAB_LABELS)} close={() => setQuickAdd(false)} added={(t) => setToast(`Added to Workshop: ${t}`)} />}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

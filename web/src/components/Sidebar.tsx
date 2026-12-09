@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { lightLevel, type Lights } from '../../../shared/lights.ts';
+import type { Meeting } from '../../../shared/meetings.ts';
 import { TAB_LABELS } from '../../../shared/tabs.ts';
 import type { TabId } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 import { go, type Route } from '../route.ts';
+import { MeetingCard } from './MeetingCard.tsx';
 
 interface Props {
   tabs: readonly TabId[];
   lights: Lights;
   route: Route;
   launchd: boolean;
+  quickAdd: () => void;
+  live: readonly Meeting[];
+  now: number;
 }
 
-export function Sidebar({ tabs, lights, route, launchd }: Props) {
+export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now }: Props) {
   return (
     <nav className="sidebar" aria-label="Tabs">
       <div className="brand">
@@ -49,7 +54,11 @@ export function Sidebar({ tabs, lights, route, launchd }: Props) {
           );
         })}
       </ul>
+      <MeetingCard live={live} now={now} />
       <div className="sidebar-foot">
+        <button type="button" className="icon-btn" title="Improve Workbench (⌘I)" aria-label="Improve Workbench" onClick={quickAdd}>
+          ✎
+        </button>
         <button
           type="button"
           className={`icon-btn${route.kind === 'settings' ? ' current' : ''}`}

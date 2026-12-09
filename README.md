@@ -9,12 +9,14 @@ shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
 
 | Tab | Phase |
 | --- | --- |
-| Calendar, with meeting warnings | 2 |
+| Calendar, with meeting warnings | 2 ✅ |
 | Slack | 2b |
-| TODO | 3 |
+| Initiatives and Tasks | 3 ✅ (local; Jira sync next) |
 | Agents: sessions in worktrees, terminal view, decisions and artifacts, finishing | 4–7 |
 | Assistant | 8 |
 | Local PR review, Conductor, Bakery | 9–10 |
+
+The **Workshop**, **Calendar**, **Initiatives** and **Tasks** tabs are built: see below.
 
 ## Requirements
 
@@ -37,7 +39,8 @@ npm test           # vitest: shared logic and the API
 npm run typecheck
 ```
 
-Data lives in `~/Library/Application Support/Workbench/` (`settings.json`, `lights.json`). Set
+Data lives in `~/Library/Application Support/Workbench/` (`settings.json`, `lights.json`,
+`work-items.json`, `meeting-alerts.json`). Set
 `WORKBENCH_DATA_DIR` to use another folder and `WORKBENCH_PORT` to change the port.
 
 ## Start at login
@@ -55,6 +58,102 @@ The power button at the bottom of the sidebar restarts Workbench: the server exi
 the LaunchAgent starts it again, and the page reloads. It only works under the LaunchAgent. Restart
 doesn't rebuild the UI yet: run `npm run build` first after web changes.
 
+## Calendar
+
+Today and the next 7 days from your primary Google Calendar, read through the Calendar API every 3
+minutes (Refresh reads it now). Until you connect it, the tab shows made-up **sample data**, labelled,
+which never warns or lights anything. Declined events are struck through, maybe and no-reply ones get
+a dashed edge, focus time is blue, and past events fade. Each event has **Join** when it has a video
+link, and ↗ to open it in Google Calendar.
+
+The sidebar shows **On now** and **Next up** from live data. The Calendar light turns green when an
+accepted meeting starts within 15 minutes.
+
+### Meeting warnings
+
+- A banner floats over every page **10 minutes** and **2 minutes** before each meeting you've accepted
+  (your own events count), then **On now** for 5 minutes after it starts. Maybe, no reply, declined and
+  all-day events never warn. The 10-minute banner hides itself after 8 seconds; the 2-minute one stays.
+- **Join** opens the meeting and acknowledges it: that banner and the meeting's later warnings go.
+  **Snooze 1 min** hides it for a minute, then it (and its sound) come back. ✕ dismisses that level
+  only, so dismissing the 10-minute warning still lets the 2-minute one through.
+- The server also sends a silent macOS notification and plays an alert sound with `afplay`, so you
+  get them with no Workbench window open. One sound per moment, however many meetings start together.
+  macOS lists the notifications under **Script Editor** in System Settings → Notifications.
+- **Quiet hours:** by default, meetings that start outside Mon–Fri 8 am–7 pm, or during out-of-office
+  time, warn on screen only, with no sound or notification.
+- Settings → **Meetings** sets the minutes, notifications, the two sounds (macOS's own), the volume
+  and quiet hours, and has **Play** buttons and **Send a test warning**.
+- What has warned, been dismissed or snoozed is kept in `meeting-alerts.json`, so a restart doesn't
+  warn twice.
+
+### Google Calendar setup
+
+One-time setup in Google Cloud, then two clicks in Workbench. The Calendar API is free.
+
+1. **Create a project inside your company's organization.** In the
+   [Google Cloud console](https://console.cloud.google.com), pick your Workspace organization in the
+   project picker and create a project (say, "Workbench"). Avoid "No organization": such a project can
+   only be External, and an External app in testing loses its sign-in every 7 days.
+2. **Set up Google Auth Platform.** Open [Google Auth Platform](https://console.cloud.google.com/auth/overview)
+   and click **Get started**. Name the app "Workbench", pick your email as the support email, set
+   **Audience** to **Internal**, add your contact email, and create it. If **Internal** is missing or
+   greyed out, the project isn't inside your organization.
+3. **Enable the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)**
+   for the project.
+4. **Create a Desktop app client.** Under [Clients](https://console.cloud.google.com/auth/clients),
+   click **Create client**, choose **Desktop app**, name it "Workbench" and create it. **Download the
+   JSON** from the dialog straight away; Google may not show the secret again.
+5. **Import it.** Workbench → Settings → Integrations → Google Calendar → **Import client file**, and
+   pick the JSON. The client goes into the Keychain, so delete the downloaded file afterwards.
+6. **Sign in.** Click **Sign in with Google**. Google's consent page opens in a new tab and asks for
+   read-only calendar access. When it says "Signed in to Google", come back and click **Test**.
+
+How it works and what can go wrong:
+
+- Sign-in is Google's loopback flow for installed apps, with PKCE and a one-time `state`. Google sends
+  the browser back to `http://127.0.0.1:4646/oauth/google/callback`.
+- Workbench asks for `calendar.readonly` with offline access, keeps the refresh token in the Keychain
+  and renews access tokens in memory. It reads your primary calendar from yesterday through the next 8
+  days. Cancelled and working-location entries are dropped.
+- **"Sign in again"**: Google rejected the stored sign-in, for example after you revoked access.
+- **`admin_policy_enforced` or `access_denied`**: your Workspace admin blocks apps they haven't
+  approved. Ask them to allow the OAuth client.
+- Rate limits back off: Workbench waits as long as Google asks, or doubles its wait.
+- **Sign out** revokes the token at Google and deletes it. **Remove client** deletes the client too.
+
+## Initiatives and Tasks
+
+One store of items (`items.json`), shown two ways:
+
+- **Initiatives** are long-term. Each is a card you expand into a tree of tasks and sub-initiatives,
+  with progress ("3/8": done tasks at any depth, dropped ones left out), a target date, notes and links.
+- **Tasks** are short-term, grouped **Due now** (today or overdue), **Upcoming** and **No date**
+  (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks. Each shows the initiative
+  it sits under; click that to open it on Initiatives.
+
+Any item can link to **any number** of Jira tickets (a key like `SNAP-123` or a Jira link), web links,
+and later agent sessions. Open an item to edit its title, notes, due date and parent, add or remove
+links, mark it done or dropped, turn a task into an initiative or back, or delete it (its items move up
+a level). Each item keeps a short history. Only an initiative can hold other items.
+
+The Tasks light turns green for tasks due today or overdue.
+
+Coming next: a Jira connection (an Atlassian API token) that shows linked tickets' live status, closes
+an item when all its tickets are done and reopens it if one comes back (unless **Keep open** is
+ticked), an inbox for tickets assigned to you that no item links yet, and **Create in Jira**
+(Initiative → Epic → children).
+
+## Workshop
+
+A list of improvements to Workbench itself, so the tool can be built from the tool. Add one on the
+Workshop tab, or from any page with the ✎ button at the bottom of the sidebar or **⌘I**: the quick-add
+box notes which page you were on (untick to leave it out). Open items keep the order you give them
+(↑ ↓); edit, mark done, reopen or delete them. Done items fold away at the bottom, newest first.
+
+They're kept in `work-items.json` in the data folder. **Start session** is there but off: with the
+Agents tab (phase 4), it starts an Agents session on the workbench repo for the item.
+
 ## Sidebar lights
 
 Each tab has a light: steady green when there's something new there (opening the tab puts it out), and
@@ -67,7 +166,8 @@ test buttons until the tabs have real sources.
 
 ## Keyboard shortcuts
 
-**⌘1** to **⌘9** open the sidebar's tabs in order, **⌘,** opens Settings, and **⌘/** lists them all.
+**⌘1** to **⌘9** open the sidebar's tabs in order, **⌘I** adds a Workshop item, **⌘,** opens Settings,
+and **⌘/** lists them all.
 A normal Chrome tab keeps ⌘1–⌘9 for itself, so use the app window (`npm run open`).
 
 ## Security

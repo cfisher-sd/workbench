@@ -1,0 +1,92 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp, type App } from '../src/app.ts';
+import { tasksGreen } from '../src/items.ts';
+import { MemorySecrets } from '../src/secrets.ts';
+
+const PORT = 4999;
+const HOST = `localhost:${PORT}`;
+const headers = { host: HOST, origin: `http://${HOST}` };
+let dir: string;
+let built: App;
+const make = () => buildApp({ port: PORT, dataDir: dir, secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false });
+const call = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'workbench-items2-'));
+  built = await make();
+});
+
+afterEach(async () => {
+  await built.app.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('items API', () => {
+  it('builds an initiative with tasks, links tickets, and keeps it across restarts', async () => {
+    const shop = (await call('POST', '/api/items', { kind: 'initiative', title: 'Shop revamp' })).json();
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'Fix prices', parentId: shop.id, due: '2026-12-10' })).json();
+    expect(task).toMatchObject({ parentId: shop.id, due: '2026-12-10', status: 'open' });
+
+    const linked = (await call('POST', `/api/items/${task.id}/links`, { type: 'jira', key: 'snap-1' })).json();
+    expect(linked.links[0]).toMatchObject({ type: 'jira', key: 'SNAP-1' });
+    await call('POST', `/api/items/${task.id}/links`, { type: 'jira', key: 'SNAP-2' });
+    expect((await call('POST', `/api/items/${task.id}/links`, { type: 'jira', key: 'SNAP-1' })).statusCode).toBe(409);
+
+    const done = (await call('PUT', `/api/items/${task.id}`, { status: 'done' })).json();
+    expect(done).toMatchObject({ status: 'done', closedBy: 'you' });
+    expect(done.history.map((h: { text: string }) => h.text)).toEqual(['Created', 'Linked SNAP-1', 'Linked SNAP-2', 'Marked done']);
+
+    const onDisk = JSON.parse(await readFile(path.join(dir, 'items.json'), 'utf8'));
+    expect(onDisk.items).toHaveLength(2);
+    await built.app.close();
+    built = await make();
+    const items = (await call('GET', '/api/items')).json();
+    expect(items.find((i: { id: string }) => i.id === task.id).links).toHaveLength(2);
+  });
+
+  it('only lets initiatives hold items, and refuses loops', async () => {
+    const a = (await call('POST', '/api/items', { kind: 'initiative', title: 'A' })).json();
+    const b = (await call('POST', '/api/items', { kind: 'initiative', title: 'B', parentId: a.id })).json();
+    const t = (await call('POST', '/api/items', { kind: 'task', title: 'T' })).json();
+    expect((await call('POST', '/api/items', { kind: 'task', title: 'X', parentId: t.id })).statusCode).toBe(400);
+    expect((await call('PUT', `/api/items/${a.id}`, { parentId: b.id })).statusCode).toBe(400);
+    expect((await call('PUT', `/api/items/${a.id}`, { kind: 'task' })).statusCode).toBe(400);
+  });
+
+  it('moves children up a level when their initiative is deleted', async () => {
+    const a = (await call('POST', '/api/items', { kind: 'initiative', title: 'A' })).json();
+    const b = (await call('POST', '/api/items', { kind: 'initiative', title: 'B', parentId: a.id })).json();
+    const t = (await call('POST', '/api/items', { kind: 'task', title: 'T', parentId: b.id })).json();
+    await call('DELETE', `/api/items/${b.id}`);
+    const items = (await call('GET', '/api/items')).json();
+    expect(items.find((i: { id: string }) => i.id === t.id).parentId).toBe(a.id);
+  });
+
+  it('refuses bad input', async () => {
+    expect((await call('POST', '/api/items', { kind: 'task', title: ' ' })).statusCode).toBe(400);
+    expect((await call('POST', '/api/items', { kind: 'epic', title: 'X' })).statusCode).toBe(400);
+    const t = (await call('POST', '/api/items', { kind: 'task', title: 'T' })).json();
+    expect((await call('PUT', `/api/items/${t.id}`, { due: '2026-13-01' })).statusCode).toBe(400);
+    expect((await call('POST', `/api/items/${t.id}/links`, { type: 'url', url: 'javascript:x' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/items/nope', { title: 'x' })).statusCode).toBe(404);
+  });
+});
+
+describe('Tasks light', () => {
+  it('lights for open tasks due today or overdue', () => {
+    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, createdAt: '', updatedAt: '', doneAt: null, history: [] };
+    const green = tasksGreen(
+      [
+        { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },
+        { ...base, id: 'b', kind: 'task', title: 'Later', status: 'open', due: '2026-12-12' },
+        { ...base, id: 'c', kind: 'task', title: 'Done', status: 'done', due: '2026-12-01' },
+        { ...base, id: 'd', kind: 'initiative', title: 'Init', status: 'open', due: '2026-12-01' },
+      ],
+      new Date(2026, 11, 9, 12),
+    );
+    expect(green.map((g) => g.text)).toEqual(['Today is due today']);
+  });
+});

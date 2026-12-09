@@ -1,0 +1,291 @@
+// Initiatives and tasks: one kind of item, two views. Initiatives are long-term and can hold tasks and
+// sub-initiatives; tasks are short-term. Both link to Jira tickets, agent sessions and URLs the same way.
+// Kept in items.json, in your order.
+
+export const TITLE_MAX = 300;
+export const NOTES_MAX = 50_000;
+export const MAX_LINKS = 50;
+/** Done and dropped tasks stay listed this long. */
+export const DONE_WINDOW_DAYS = 14;
+
+export type ItemKind = 'initiative' | 'task';
+export type ItemStatus = 'open' | 'done' | 'dropped';
+
+export type ItemLink =
+  | { id: string; type: 'jira'; key: string; url: string | null }
+  | { id: string; type: 'session'; sessionId: string }
+  | { id: string; type: 'url'; url: string; label: string };
+
+export type LinkDraft = { type: 'jira'; key: string; url?: string | null } | { type: 'session'; sessionId: string } | { type: 'url'; url: string; label?: string };
+
+export interface HistoryEntry {
+  at: string;
+  text: string;
+}
+
+export interface Item {
+  id: string;
+  kind: ItemKind;
+  title: string;
+  notes: string;
+  status: ItemStatus;
+  /** The initiative this sits under, or null at the top. */
+  parentId: string | null;
+  /** A local date, YYYY-MM-DD: a task's due day, an initiative's target. */
+  due: string | null;
+  links: ItemLink[];
+  /** Who closed it: you, or Jira when all its tickets were done. */
+  closedBy: 'you' | 'jira' | null;
+  /** Never closes itself from Jira. */
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+  doneAt: string | null;
+  /** What happened to it, newest last, capped. */
+  history: HistoryEntry[];
+}
+
+export interface ItemDraft {
+  kind: ItemKind;
+  title: string;
+  notes?: string;
+  parentId?: string | null;
+  due?: string | null;
+  links?: LinkDraft[];
+}
+
+export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned'>>;
+
+// ---------- cleaning ----------
+
+export function cleanTitle(v: unknown): string {
+  return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX) : '';
+}
+
+export function cleanNotes(v: unknown): string {
+  return typeof v === 'string' ? v.replace(/\s+$/, '').slice(0, NOTES_MAX) : '';
+}
+
+/** A real calendar date as YYYY-MM-DD, or null. */
+export function cleanDay(v: unknown): string | null {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const [y, m, d] = v.split('-').map(Number);
+  const date = new Date(y!, m! - 1, d!);
+  return date.getFullYear() === y && date.getMonth() === m! - 1 && date.getDate() === d ? v : null;
+}
+
+const JIRA_KEY = /\b([A-Z][A-Z0-9]{1,9}-\d{1,7})\b/;
+
+/** "SNAP-123", "snap-123" or a Jira URL → { key, url }. */
+export function parseJiraRef(text: string): { key: string; url: string | null } | null {
+  const t = text.trim();
+  const url = /^https?:\/\//i.test(t) ? t : null;
+  const match = (url ? t : t.toUpperCase()).match(JIRA_KEY);
+  return match ? { key: match[1]!, url } : null;
+}
+
+function isHttpUrl(v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+/** A link draft made whole with `id`, or null when it isn't a valid link. */
+export function makeLink(raw: unknown, id: string): ItemLink | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (r.type === 'jira' && typeof r.key === 'string') {
+    const ref = parseJiraRef(r.key);
+    if (!ref) return null;
+    return { id, type: 'jira', key: ref.key, url: isHttpUrl(r.url) ? r.url : ref.url };
+  }
+  if (r.type === 'session' && typeof r.sessionId === 'string' && r.sessionId.trim()) {
+    return { id, type: 'session', sessionId: r.sessionId.trim().slice(0, 100) };
+  }
+  if (r.type === 'url' && isHttpUrl(r.url)) {
+    const label = cleanTitle(r.label) || new URL(r.url).host;
+    return { id, type: 'url', url: r.url, label };
+  }
+  return null;
+}
+
+/** Two links point at the same thing. */
+export function sameTarget(a: ItemLink | LinkDraft, b: ItemLink | LinkDraft): boolean {
+  if (a.type === 'jira' && b.type === 'jira') return a.key.toUpperCase() === b.key.toUpperCase();
+  if (a.type === 'session' && b.type === 'session') return a.sessionId === b.sessionId;
+  if (a.type === 'url' && b.type === 'url') return a.url === b.url;
+  return false;
+}
+
+export function normalizeItem(raw: unknown): Item | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const title = cleanTitle(r.title);
+  if (typeof r.id !== 'string' || !r.id || !title || typeof r.createdAt !== 'string') return null;
+  const status: ItemStatus = r.status === 'done' || r.status === 'dropped' ? r.status : 'open';
+  const links: ItemLink[] = [];
+  if (Array.isArray(r.links)) {
+    for (const l of r.links) {
+      const id = typeof (l as { id?: unknown })?.id === 'string' ? (l as { id: string }).id : '';
+      const link = id ? makeLink(l, id) : null;
+      if (link && !links.some((x) => sameTarget(x, link))) links.push(link);
+    }
+  }
+  const history = Array.isArray(r.history)
+    ? r.history.filter((h): h is HistoryEntry => typeof h?.at === 'string' && typeof h?.text === 'string').slice(-100)
+    : [];
+  return {
+    id: r.id,
+    kind: r.kind === 'initiative' ? 'initiative' : 'task',
+    title,
+    notes: cleanNotes(r.notes),
+    status,
+    parentId: typeof r.parentId === 'string' && r.parentId ? r.parentId : null,
+    due: cleanDay(r.due),
+    links: links.slice(0, MAX_LINKS),
+    closedBy: status === 'open' ? null : r.closedBy === 'jira' ? 'jira' : 'you',
+    pinned: r.pinned === true,
+    createdAt: r.createdAt,
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
+    doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,
+    history,
+  };
+}
+
+/** Saved items made whole: broken and repeated ones dropped, and parents that aren't initiatives cleared. */
+export function normalizeItems(raw: unknown): Item[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: Item[] = [];
+  for (const r of raw) {
+    const item = normalizeItem(r);
+    if (item && !seen.has(item.id)) {
+      seen.add(item.id);
+      out.push(item);
+    }
+  }
+  const byId = new Map(out.map((i) => [i.id, i]));
+  for (const item of out) {
+    if (item.parentId && (byId.get(item.parentId)?.kind !== 'initiative' || isAncestor(out, item.id, item.parentId))) {
+      item.parentId = null;
+    }
+  }
+  return out;
+}
+
+// ---------- the tree ----------
+
+/** The item's children, in your order. */
+export function childrenOf(items: readonly Item[], parentId: string | null): Item[] {
+  return items.filter((i) => i.parentId === parentId);
+}
+
+/** Whether `ancestorId` is `id` itself or above it. Guards against loops. */
+export function isAncestor(items: readonly Item[], ancestorId: string, id: string): boolean {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  let cur: string | null = id;
+  for (let depth = 0; cur && depth < 100; depth++) {
+    if (cur === ancestorId) return true;
+    cur = byId.get(cur)?.parentId ?? null;
+  }
+  return false;
+}
+
+/** Everything under an item, any depth. */
+export function descendantsOf(items: readonly Item[], id: string): Item[] {
+  const out: Item[] = [];
+  const walk = (pid: string) => {
+    for (const c of childrenOf(items, pid)) {
+      out.push(c);
+      walk(c.id);
+    }
+  };
+  walk(id);
+  return out;
+}
+
+/** Tasks under an initiative, any depth: how many are done, out of those not dropped. */
+export function progress(items: readonly Item[], id: string): { done: number; total: number } {
+  const tasks = descendantsOf(items, id).filter((i) => i.kind === 'task' && i.status !== 'dropped');
+  return { done: tasks.filter((t) => t.status === 'done').length, total: tasks.length };
+}
+
+/** "Shop revamp › Checkout": the initiatives above an item, top first. */
+export function pathOf(items: readonly Item[], id: string): Item[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const out: Item[] = [];
+  let cur = byId.get(id)?.parentId ?? null;
+  for (let depth = 0; cur && depth < 100; depth++) {
+    const p = byId.get(cur);
+    if (!p) break;
+    out.unshift(p);
+    cur = p.parentId;
+  }
+  return out;
+}
+
+/** Moves `id` up (negative) or down (positive) among its siblings, keeping everything else in place. */
+export function moveAmongSiblings(items: readonly Item[], id: string, delta: number): Item[] {
+  const item = items.find((i) => i.id === id);
+  if (!item) return [...items];
+  const siblings = items.filter((i) => i.parentId === item.parentId && i.kind === item.kind && i.status === item.status);
+  const from = siblings.indexOf(item);
+  const to = Math.max(0, Math.min(siblings.length - 1, from + delta));
+  if (to === from) return [...items];
+  const target = siblings[to]!;
+  const out = items.filter((i) => i.id !== id);
+  const at = out.indexOf(target);
+  out.splice(delta > 0 ? at + 1 : at, 0, item);
+  return out;
+}
+
+// ---------- the Tasks view ----------
+
+/** Today's local date as YYYY-MM-DD. */
+export function localDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export interface TaskSections {
+  due: Task[];
+  upcoming: Task[];
+  nodate: Task[];
+  done: Task[];
+}
+type Task = Item;
+
+/**
+ * Open tasks by when: due today or overdue (soonest first), upcoming (soonest first), no date (your
+ * order); then tasks done or dropped in the last 14 days, newest first.
+ */
+export function taskSections(items: readonly Item[], now: Date): TaskSections {
+  const today = localDay(now);
+  const tasks = items.filter((i) => i.kind === 'task');
+  const open = tasks.filter((t) => t.status === 'open');
+  const byDue = (a: Item, b: Item) => (a.due ?? '').localeCompare(b.due ?? '');
+  const cutoff = now.getTime() - DONE_WINDOW_DAYS * 86_400_000;
+  return {
+    due: open.filter((t) => t.due !== null && t.due <= today).sort(byDue),
+    upcoming: open.filter((t) => t.due !== null && t.due > today).sort(byDue),
+    nodate: open.filter((t) => t.due === null),
+    done: tasks
+      .filter((t) => t.status !== 'open' && t.doneAt !== null && Date.parse(t.doneAt) >= cutoff)
+      .sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '')),
+  };
+}
+
+/** "overdue 3 days", "today", "tomorrow", "Thu Dec 11". */
+export function dueLabel(due: string, now: Date): string {
+  const [y, m, d] = due.split('-').map(Number);
+  const day = new Date(y!, m! - 1, d!);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((day.getTime() - today.getTime()) / 86_400_000);
+  if (diff < 0) return `overdue ${-diff} day${diff === -1 ? '' : 's'}`;
+  if (diff === 0) return 'today';
+  if (diff === 1) return 'tomorrow';
+  return day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}

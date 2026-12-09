@@ -4,21 +4,21 @@ import { acknowledge, computeLights, defaultLightPrefs, emptyAcked, emptySignals
 describe('lights', () => {
   it('lights green for unseen items and counts the rest', () => {
     const signals = emptySignals();
-    signals.todo = { green: [{ key: 'a', text: 'Pay rent' }, { key: 'b', text: 'Call Sam' }], red: null };
+    signals.tasks = { green: [{ key: 'a', text: 'Pay rent' }, { key: 'b', text: 'Call Sam' }], red: null };
     const lights = computeLights(signals, emptyAcked(), defaultLightPrefs());
-    expect(lights.todo).toEqual({ green: 'Pay rent and 1 more', red: null });
-    expect(lightLevel(lights.todo)).toBe('green');
+    expect(lights.tasks).toEqual({ green: 'Pay rent and 1 more', red: null });
+    expect(lightLevel(lights.tasks)).toBe('green');
     expect(lightLevel(lights.calendar)).toBe('off');
   });
 
   it('puts green out once acknowledged, and lights again for a new item', () => {
     const signals = emptySignals();
-    signals.todo = { green: [{ key: 'a', text: 'Pay rent' }], red: null };
+    signals.tasks = { green: [{ key: 'a', text: 'Pay rent' }], red: null };
     const acked = emptyAcked();
-    acked.todo = acknowledge(acked.todo, signals.todo);
-    expect(computeLights(signals, acked, defaultLightPrefs()).todo.green).toBeNull();
-    signals.todo = { green: [...signals.todo.green, { key: 'b', text: 'Call Sam' }], red: null };
-    expect(computeLights(signals, acked, defaultLightPrefs()).todo.green).toBe('Call Sam');
+    acked.tasks = acknowledge(acked.tasks, signals.tasks);
+    expect(computeLights(signals, acked, defaultLightPrefs()).tasks.green).toBeNull();
+    signals.tasks = { green: [...signals.tasks.green, { key: 'b', text: 'Call Sam' }], red: null };
+    expect(computeLights(signals, acked, defaultLightPrefs()).tasks.green).toBe('Call Sam');
   });
 
   it('red wins over green and is not acknowledged away', () => {

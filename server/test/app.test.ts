@@ -92,10 +92,10 @@ describe('lights', () => {
   const post = (url: string, payload: unknown = {}) => built.app.inject({ method: 'POST', url, headers: { host: HOST, origin: ORIGIN }, payload: payload as object });
 
   it('lights a test green, puts it out on ack, and remembers the ack across restarts', async () => {
-    expect((await post('/api/lights/test', { tab: 'todo', level: 'green' })).json().todo.green).toMatch(/Test light/);
-    expect((await post('/api/lights/todo/ack')).json().todo.green).toBeNull();
+    expect((await post('/api/lights/test', { tab: 'tasks', level: 'green' })).json().tasks.green).toMatch(/Test light/);
+    expect((await post('/api/lights/tasks/ack')).json().tasks.green).toBeNull();
     const acked = JSON.parse(await readFile(path.join(dir, 'lights.json'), 'utf8'));
-    expect(acked.acked.todo).toHaveLength(1);
+    expect(acked.acked.tasks).toHaveLength(1);
   });
 
   it('clears test lights', async () => {
@@ -125,5 +125,32 @@ describe('secrets and restart', () => {
     expect(ok.statusCode).toBe(200);
     await new Promise((res) => setTimeout(res, 200));
     expect(exits).toBe(1);
+  });
+});
+
+describe('calendar and meetings routes', () => {
+  const post = (url: string, payload: object = {}) => built.app.inject({ method: 'POST', url, headers: { host: HOST, origin: ORIGIN }, payload });
+
+  it('serves sample data before Google is set up', async () => {
+    const r = await built.app.inject({ method: 'GET', url: '/api/calendar', headers: { host: HOST } });
+    expect(r.json().kind).toBe('sample');
+  });
+
+  it('refuses bad alert input with 400', async () => {
+    expect((await post('/api/meetings/dismiss', { key: 'junk' })).statusCode).toBe(400);
+    expect((await post('/api/meetings/snooze', { occurrence: 'x', minutes: 1 })).statusCode).toBe(400);
+    expect((await post('/api/meetings/test-sound', { level: 'loud' })).statusCode).toBe(400);
+  });
+
+  it('refuses a Google callback it did not start, as a page', async () => {
+    const r = await built.app.inject({ method: 'GET', url: '/oauth/google/callback?code=c&state=forged', headers: { host: `127.0.0.1:${PORT}` } });
+    expect(r.statusCode).toBe(400);
+    expect(r.headers['content-type']).toMatch(/html/);
+    expect(r.body).toMatch(/unknown or has expired/);
+  });
+
+  it('refuses a bad client file and sign-in without one', async () => {
+    expect((await post('/api/google/client', { fileText: '{}' })).statusCode).toBe(400);
+    expect((await post('/api/google/signin')).statusCode).toBe(400);
   });
 });

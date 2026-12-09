@@ -1,5 +1,9 @@
+import type { CalendarState } from './calendar.ts';
+import type { Item } from './items.ts';
 import type { Lights } from './lights.ts';
+import type { AlertState, MeetingWarning } from './meetings.ts';
 import type { Settings } from './settings.ts';
+import type { WorkItem } from './workItems.ts';
 
 /** What GET /api/health answers. */
 export interface Health {
@@ -13,4 +17,12 @@ export interface Health {
 }
 
 /** Messages on the /api/events stream. */
-export type LiveEvent = { type: 'lights'; lights: Lights } | { type: 'settings'; settings: Settings };
+export type LiveEvent =
+  | { type: 'lights'; lights: Lights }
+  | { type: 'settings'; settings: Settings }
+  | { type: 'workItems'; items: WorkItem[] }
+  | { type: 'items'; items: Item[] }
+  | { type: 'calendar'; calendar: CalendarState }
+  | { type: 'alerts'; alerts: AlertState }
+  /** A warning just fired (or a test): pages show its banner even if their clock disagrees. */
+  | { type: 'meetingWarning'; warning: MeetingWarning };

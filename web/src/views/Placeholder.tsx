@@ -2,7 +2,7 @@ import { TAB_LABELS, TAB_PLANS } from '../../../shared/tabs.ts';
 import type { TabId } from '../../../shared/types.ts';
 
 export function Placeholder({ tab }: { tab: TabId }) {
-  const plan = TAB_PLANS[tab];
+  const plan = TAB_PLANS[tab] ?? { phase: 'Later', does: 'Not planned yet.' };
   return (
     <section className="page">
       <h1>{TAB_LABELS[tab]}</h1>

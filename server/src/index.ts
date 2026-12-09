@@ -2,7 +2,9 @@ import { mkdir } from 'node:fs/promises';
 import { buildApp } from './app.ts';
 import { run } from './exec.ts';
 import { dataDir, port, webDistDir } from './paths.ts';
+import { osascriptNotifier } from './notify.ts';
 import { KeychainSecrets } from './secrets.ts';
+import { afplayPlayer } from './sound.ts';
 
 const PORT = port();
 const DATA = dataDir();
@@ -17,6 +19,9 @@ const { app } = await buildApp({
   // A non-zero exit, so the LaunchAgent (KeepAlive on failure) starts it again.
   exit: () => process.exit(75),
   logger: true,
+  notify: osascriptNotifier(run),
+  play: afplayPlayer(run),
+  background: true,
 });
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {

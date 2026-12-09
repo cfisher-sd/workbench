@@ -3,7 +3,7 @@ import { ALL_TABS, moveTabBy, normalizeHidden, normalizeOrder, visibleTabs } fro
 
 describe('tabs', () => {
   it('keeps a saved order, drops unknown and repeated ids, and appends missing tabs', () => {
-    expect(normalizeOrder(['agents', 'nope', 'agents', 'todo'])).toEqual(['agents', 'todo', 'calendar', 'slack', 'assistant']);
+    expect(normalizeOrder(['agents', 'nope', 'agents', 'tasks'])).toEqual(['agents', 'tasks', 'calendar', 'slack', 'initiatives', 'assistant', 'workshop']);
     expect(normalizeOrder(undefined)).toEqual(ALL_TABS);
   });
 
@@ -17,7 +17,7 @@ describe('tabs', () => {
   });
 
   it('moves a tab and clamps at the ends', () => {
-    expect(moveTabBy(['calendar', 'slack', 'todo'], 'todo', -1)).toEqual(['calendar', 'todo', 'slack']);
-    expect(moveTabBy(['calendar', 'slack', 'todo'], 'calendar', -5)).toEqual(['calendar', 'slack', 'todo']);
+    expect(moveTabBy(['calendar', 'slack', 'tasks'], 'tasks', -1)).toEqual(['calendar', 'tasks', 'slack']);
+    expect(moveTabBy(['calendar', 'slack', 'tasks'], 'calendar', -5)).toEqual(['calendar', 'slack', 'tasks']);
   });
 });

@@ -1,20 +1,20 @@
 import type { TabId } from './types.ts';
 
-export const ALL_TABS: readonly TabId[] = ['calendar', 'slack', 'todo', 'agents', 'assistant'];
+export const ALL_TABS: readonly TabId[] = ['calendar', 'slack', 'initiatives', 'tasks', 'agents', 'assistant', 'workshop'];
 
 export const TAB_LABELS: Record<TabId, string> = {
   calendar: 'Calendar',
   slack: 'Slack',
-  todo: 'TODO',
+  initiatives: 'Initiatives',
+  tasks: 'Tasks',
   agents: 'Agents',
   assistant: 'Assistant',
+  workshop: 'Workshop',
 };
 
-/** What each tab will do, and the build phase it lands in. Shown on its placeholder until then. */
-export const TAB_PLANS: Record<TabId, { phase: string; does: string }> = {
-  calendar: { phase: 'Phase 2', does: 'Today and the next 7 days from Google Calendar, with meeting warnings 10 and 2 minutes before.' },
+/** What each tab not built yet will do, and the build phase it lands in. Shown on its placeholder. */
+export const TAB_PLANS: Partial<Record<TabId, { phase: string; does: string }>> = {
   slack: { phase: 'Phase 2b', does: 'Mentions and DMs from the last 48 hours, plus saved items, read through the Claude bridge.' },
-  todo: { phase: 'Phase 3', does: 'Your to-do list, with due dates, that can feed agent sessions.' },
   agents: { phase: 'Phases 4–7', does: 'Claude Code sessions in worktrees: terminal view, decisions, artifacts, and finishing the work.' },
   assistant: { phase: 'Phase 8', does: 'One Claude thread per day, with a morning update on weekdays.' },
 };

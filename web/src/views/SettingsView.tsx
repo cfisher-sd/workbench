@@ -6,6 +6,8 @@ import { ALL_TABS, moveTabBy, TAB_LABELS } from '../../../shared/tabs.ts';
 import type { TabId } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 import { go, SECTION_LABELS, SETTINGS_SECTIONS, type SettingsSection } from '../route.ts';
+import { GoogleSettings } from './GoogleSettings.tsx';
+import { MeetingSettings } from './MeetingSettings.tsx';
 
 interface Props {
   section: SettingsSection;
@@ -35,7 +37,13 @@ export function SettingsView({ section, settings, save, lights, health }: Props)
       </div>
       {section === 'tabs' && <TabsSettings settings={settings} save={save} />}
       {section === 'lights' && <LightsSettings settings={settings} save={save} lights={lights} />}
-      {section === 'integrations' && <IntegrationsSettings />}
+      {section === 'integrations' && (
+        <>
+          <GoogleSettings />
+          <IntegrationsSettings />
+        </>
+      )}
+      {section === 'meetings' && <MeetingSettings settings={settings} save={save} />}
       {section === 'general' && <GeneralSettings health={health} />}
     </section>
   );
@@ -142,8 +150,7 @@ function IntegrationsSettings() {
     <div className="card">
       <h2>macOS Keychain</h2>
       <p className="muted">
-        Secrets (tokens, private calendar links) are kept in the Keychain under the service <code>workbench</code>, never in a file. The
-        calendar and Slack connections arrive in phase 2.
+        Secrets (like Google’s client and sign-in) are kept in the Keychain under the service <code>workbench</code>, never in a file.
       </p>
       <button
         type="button"
