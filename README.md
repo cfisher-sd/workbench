@@ -128,9 +128,10 @@ One store of items (`items.json`), shown two ways:
 
 - **Initiatives** are long-term. Each is a card you expand into a tree of tasks and sub-initiatives,
   with progress ("3/8": done tasks at any depth, dropped ones left out), a target date, notes and links.
-- **Tasks** are short-term, grouped **Due now** (today or overdue), **Upcoming** and **No date**
-  (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks. Each shows the initiative
-  it sits under; click that to open it on Initiatives.
+- **Tasks** are short-term: tasks not under any initiative, grouped **Due now** (today or overdue),
+  **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
+  A task under an initiative lives on Initiatives, and shows on Tasks too only when it's due today or
+  overdue, or Jira reopened it; then it names its initiative (click to open it there).
 
 Any item can link to **any number** of Jira tickets (a key like `SNAP-123` or a Jira link), web links,
 and later agent sessions. Open an item to edit its title, notes, due date and parent, add or remove
@@ -151,12 +152,21 @@ changes a ticket.
   The token goes in the Keychain (account `atlassian-token`) and is never sent back to the page.
   **Test** checks it, **Disconnect** deletes it.
 - **Sync:** every 3 minutes Workbench fetches the tickets assigned to you that aren't done, plus every
-  ticket an item links. It keeps them in `jira.json`, so it can still spot a reopen that happened while
+  ticket an item links. **Sync Jira** at the top of Tasks (or **Sync now** in Settings) fetches now; next to
+  it is when it last synced, or that the sync failed. It keeps them in `jira.json`, so it can still spot a reopen that happened while
   Workbench was off.
 - **Inbox:** at the top of Tasks, a ticket assigned to you that no item links yet waits for you. You
   can add it as a task (on its own or under an initiative), add it as an initiative, add it to an
   existing item, or dismiss it. A dismissed ticket comes back only if it leaves your queue and then
   returns.
+- **Auto-sort:** the button on the inbox suggests a home for every ticket from Jira's hierarchy
+  (Initiative → Epic → Story → Sub-task), with the reason; accept each or **Accept all**, or skip one to
+  file it yourself. Going up from the ticket, the first parent that's on one of your open items decides:
+  on an initiative, it becomes a task under it (an initiative, if it's an epic); on a task, it's added
+  to that task. A new sub-task whose parent is also new joins whatever the parent becomes. With
+  nothing above it on an item, tickets sharing an epic (two or more, or with the epic itself new) go
+  under a new initiative made from the epic; a lone epic becomes an initiative; anything else becomes a
+  task on its own. Jira sub-tasks become links on their parent's task, not separate tasks.
 - **Titles:** an item made from a ticket takes the ticket's summary, and follows it until you rename
   the item.
 - **Closing:** an item closes ("Closed by Jira") when every ticket it links is Done, unless you ticked
@@ -168,8 +178,7 @@ changes a ticket.
 - **Status:** each Jira chip shows the ticket's live status, coloured by category: To Do, In Progress
   or Done.
 
-Still to come: **Create in Jira** (Initiative → Epic → children), and maybe a button that builds a task
-tree from a ticket hierarchy.
+Still to come: **Create in Jira** (Initiative → Epic → children).
 
 ## Workshop
 

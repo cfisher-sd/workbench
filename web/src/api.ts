@@ -65,6 +65,7 @@ export const api = {
   testJira: () => request<{ ok: boolean; message: string }>('POST', '/api/jira/test', {}),
   dismissTicket: (key: string) => request<JiraState>('POST', '/api/jira/dismiss', { key }),
   ingestTicket: (key: string, to: { kind: 'task' | 'initiative'; parentId?: string | null } | { itemId: string }) => request<Item>('POST', '/api/jira/ingest', { key, ...to }),
+  sortTickets: (keys: string[]) => request<{ filed: number; errors: string[] }>('POST', '/api/jira/sort', { keys }),
   restart: () => request<{ ok: true }>('POST', '/api/restart', {}),
 };
 

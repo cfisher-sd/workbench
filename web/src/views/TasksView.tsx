@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { taskSections, type Item } from '../../../shared/items.ts';
+import { localDay, taskSections, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import type { JiraState } from '../../../shared/jira.ts';
 import { JiraInbox } from '../components/JiraInbox.tsx';
 import { TaskRow } from '../components/TaskRow.tsx';
+import { ago } from '../time.ts';
 import { useNow } from '../useNow.ts';
 
 const SECTION_TITLES = { due: 'Due now', upcoming: 'Upcoming', nodate: 'No date' } as const;
@@ -19,8 +20,14 @@ export function TasksView({ items, focus, jira }: { items: Item[]; focus?: strin
 
   return (
     <section className="page">
-      <h1>Tasks</h1>
-      <p className="muted lead">Short-term work. Put a task under an initiative to group it; link it to Jira tickets.</p>
+      <div className="page-head">
+        <h1>Tasks</h1>
+        {jira?.configured && <JiraSyncButton jira={jira} now={now.getTime()} onError={setError} />}
+      </div>
+      <p className="muted lead">
+        Loose tasks, and anything due now. Tasks under an initiative live on <a href="#/initiatives">Initiatives</a>, and show here when they’re due or
+        Jira reopened them.
+      </p>
       <AddTask items={items} onError={setError} />
       {error && <p className="error">{error}</p>}
       {jira && <JiraInbox jira={jira} items={items} onError={setError} />}
@@ -48,6 +55,11 @@ export function TasksView({ items, focus, jira }: { items: Item[]; focus?: strin
           </div>
         ),
       )}
+      {sections.elsewhere > 0 && (
+        <p className="muted small">
+          {sections.elsewhere} more task{sections.elsewhere === 1 ? '' : 's'} under initiatives, not due yet. <a href="#/initiatives">See Initiatives</a>
+        </p>
+      )}
       {sections.done.length > 0 && (
         <details className="done-list">
           <summary>
@@ -68,12 +80,15 @@ function AddTask({ items, onError }: { items: readonly Item[]; onError: (m: stri
   const [title, setTitle] = useState('');
   const [due, setDue] = useState('');
   const [parentId, setParentId] = useState('');
+  const [note, setNote] = useState<string | null>(null);
   const initiatives = items.filter((i) => i.kind === 'initiative' && i.status === 'open');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     try {
-      await api.addItem({ kind: 'task', title, due: due || null, parentId: parentId || null });
+      const added = await api.addItem({ kind: 'task', title, due: due || null, parentId: parentId || null });
+      const shownHere = !added.parentId || (added.due !== null && added.due <= localDay(new Date()));
+      setNote(shownHere ? null : `Added under ${initiatives.find((i) => i.id === added.parentId)?.title ?? 'its initiative'}. It’s on Initiatives until it’s due.`);
       setTitle('');
       setDue('');
       onError(null);
@@ -98,6 +113,37 @@ function AddTask({ items, onError }: { items: readonly Item[]; onError: (m: stri
           Add
         </button>
       </div>
+      {note && <p className="muted small">{note}</p>}
     </form>
+  );
+}
+
+/** Fetch from Jira now: new tickets for the inbox, and the status of every linked ticket. */
+function JiraSyncButton({ jira, now, onError }: { jira: JiraState; now: number; onError: (m: string | null) => void }) {
+  const [busy, setBusy] = useState(false);
+  const syncing = busy || jira.syncing;
+  return (
+    <div className="source">
+      <span className={jira.error ? 'error small' : 'muted small'} title={jira.error ?? undefined}>
+        {jira.error ? 'Jira sync failed' : jira.lastSync ? `Jira synced ${ago(jira.lastSync, now)}` : 'Jira not synced yet'}
+      </span>
+      <button
+        type="button"
+        className="btn small"
+        disabled={syncing}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            const state = await api.syncJira();
+            onError(state.error);
+          } catch (e) {
+            onError((e as Error).message);
+          }
+          setBusy(false);
+        }}
+      >
+        {syncing ? 'Syncing…' : 'Sync Jira'}
+      </button>
+    </div>
   );
 }

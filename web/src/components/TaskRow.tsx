@@ -32,6 +32,7 @@ export function TaskRow({ task, items, now, open, toggle, onError, showParent = 
           checked={done}
           onChange={() => act(api.updateItem(task.id, { status: done ? 'open' : 'done' }))}
         />
+        <div className="task-main">
         <button type="button" className="task-title" aria-expanded={open} onClick={toggle}>
           {task.title}
         </button>
@@ -47,6 +48,7 @@ export function TaskRow({ task, items, now, open, toggle, onError, showParent = 
           <LinkChips links={task.links} />
           {task.notes && <span className="muted small" title={task.notes}>✎</span>}
         </span>
+        </div>
         {move && (
           <span className="row-actions">
             <button type="button" className="btn small" disabled={!move.up} aria-label={`Move “${task.title}” up`} onClick={() => act(api.moveItem(task.id, -1))}>

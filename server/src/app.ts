@@ -4,6 +4,8 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Health } from '../../shared/api.ts';
 import { cleanSite, ticketUrl } from '../../shared/jira.ts';
+import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
+import type { Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { CalendarService, calendarGreen } from './calendar.ts';
@@ -411,6 +413,60 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (typeof itemId === 'string') return items.addLink(itemId, link);
     if (kind !== 'task' && kind !== 'initiative') return reply.code(400).send({ error: 'Kind must be task or initiative.' });
     return items.add({ kind, title: ticket.summary, titleSource: ticket.key, parentId: typeof parentId === 'string' && parentId ? parentId : null, links: [link] });
+  });
+
+  // Auto-sort: apply the suggested homes for these inbox tickets (worked out again here, from the
+  // current state, so a stale page can't file a ticket somewhere that no longer exists).
+  app.post<{ Body: { keys?: unknown } }>('/api/jira/sort', async (req, reply) => {
+    const keys = req.body?.keys;
+    if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string')) return reply.code(400).send({ error: 'Need a list of ticket keys.' });
+    const state = jiraSvc.get();
+    const plan = new Map(suggestPlacements(state.inbox, state.tickets, items.list()).map((s) => [s.key, s]));
+    const done = new Map<string, Item>();
+    const linkFor = (key: string) => ({ type: 'jira' as const, key, url: state.tickets[key]?.url ?? ticketUrl(settings.get().jira.site, key) });
+    const fromTicket = (key: string, kind: 'task' | 'initiative', parentId: string | null) => {
+      const t = state.tickets[key]!;
+      return items.add({ kind, title: t.summary, titleSource: key, parentId, links: [linkFor(key)] });
+    };
+    // The item a ticket lives on now, filing it first if it's in this plan.
+    const itemFor = async (key: string, depth: number): Promise<Item> => {
+      const home = homeOf(items.list(), key);
+      if (home) return home;
+      if (plan.has(key)) return apply(plan.get(key)!, depth + 1);
+      return fromTicket(key, 'initiative', null);
+    };
+    const apply = async (s: Suggestion, depth = 0): Promise<Item> => {
+      const already = done.get(s.key);
+      if (already) return already;
+      if (depth > 6) throw new Error(`Couldn’t place ${s.key}: its parents loop.`);
+      const p = s.placement;
+      let item: Item;
+      if (p.type === 'task') item = await fromTicket(s.key, 'task', null);
+      else if (p.type === 'initiative') item = await fromTicket(s.key, 'initiative', p.parentId);
+      else if (p.type === 'under') item = await fromTicket(s.key, 'task', p.parentId);
+      else if (p.type === 'join') item = await items.addLink(p.itemId, linkFor(s.key));
+      else if (p.type === 'withTicket') item = await items.addLink((await itemFor(p.ticket, depth)).id, linkFor(s.key));
+      else {
+        const epic = await itemFor(p.epic, depth);
+        item = epic.kind === 'initiative' ? await fromTicket(s.key, 'task', epic.id) : await items.addLink(epic.id, linkFor(s.key));
+      }
+      done.set(s.key, item);
+      return item;
+    };
+    const errors: string[] = [];
+    for (const key of keys as string[]) {
+      const s = plan.get(key);
+      if (!s) {
+        errors.push(`${key} isn’t in the inbox any more.`);
+        continue;
+      }
+      try {
+        await apply(s);
+      } catch (err) {
+        errors.push(`${key}: ${(err as Error).message}`);
+      }
+    }
+    return { filed: done.size, errors };
   });
 
   app.delete<{ Params: { id: string; linkId: string } }>('/api/items/:id/links/:linkId', async (req) => items.removeLink(req.params.id, req.params.linkId));

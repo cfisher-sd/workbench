@@ -9,6 +9,10 @@ export interface JiraTicket {
   status: string;
   category: StatusCategory;
   issueType: string;
+  /** Where the type sits in Jira's hierarchy: -1 sub-task, 0 story/task/bug, 1 epic, 2+ above (initiative). */
+  level: number;
+  /** The parent ticket's key: a sub-task's story, a story's epic, an epic's initiative. */
+  parent: string | null;
   assignee: string | null;
   /** Assigned to the signed-in user. */
   mine: boolean;
@@ -48,6 +52,11 @@ export function cleanSite(v: unknown): string | null {
 
 export function ticketUrl(site: string, key: string): string {
   return `${site}/browse/${key}`;
+}
+
+/** Fills fields added since a ticket was saved. */
+export function normalizeTicket(t: JiraTicket): JiraTicket {
+  return { ...t, level: typeof t.level === 'number' ? t.level : 0, parent: typeof t.parent === 'string' ? t.parent : null };
 }
 
 export function emptyJiraState(): JiraState {

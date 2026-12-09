@@ -29,7 +29,7 @@ function item(id: string, keys: string[], extra: Partial<Item> = {}): Item {
 
 function t(key: string, category: StatusCategory, extra: Partial<JiraTicket> = {}): JiraTicket {
   const status = category === 'done' ? 'Done' : category === 'indeterminate' ? 'In Progress' : 'To Do';
-  return { key, summary: `${key} summary`, status, category, issueType: 'Task', assignee: 'Me', mine: true, updated: '2026-12-08T00:00:00Z', url: `https://x.atlassian.net/browse/${key}`, ...extra };
+  return { key, summary: `${key} summary`, status, category, issueType: 'Task', level: 0, parent: null, assignee: 'Me', mine: true, updated: '2026-12-08T00:00:00Z', url: `https://x.atlassian.net/browse/${key}`, ...extra };
 }
 
 const map = (...ts: JiraTicket[]) => Object.fromEntries(ts.map((x) => [x.key, x]));

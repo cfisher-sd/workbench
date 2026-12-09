@@ -2,7 +2,7 @@
 // reads issues, and never changes anything in Jira.
 
 import path from 'node:path';
-import { emptyJiraState, ticketUrl, type JiraState, type JiraTicket, type StatusCategory } from '../../shared/jira.ts';
+import { emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type StatusCategory } from '../../shared/jira.ts';
 import { inboxKeys, linkedKeys, syncItems } from '../../shared/jiraSync.ts';
 import type { Settings } from '../../shared/settings.ts';
 import { Backoff } from './google.ts';
@@ -13,7 +13,9 @@ import { readJson, writeJson } from './store.ts';
 /** Keychain account for the Atlassian API token. */
 export const ATLASSIAN_TOKEN = 'atlassian-token';
 
-const FIELDS = ['summary', 'status', 'issuetype', 'assignee', 'updated'];
+const FIELDS = ['summary', 'status', 'issuetype', 'assignee', 'updated', 'parent'];
+/** How far up the hierarchy to fetch parents: sub-task → story → epic → initiative. */
+const ANCESTOR_DEPTH = 3;
 const ASSIGNED_JQL = 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC';
 const MAX_ASSIGNED = 300;
 const BATCH = 50;
@@ -26,7 +28,8 @@ interface ApiIssue {
     summary?: string;
     updated?: string;
     status?: { name?: string; statusCategory?: { key?: string } };
-    issuetype?: { name?: string };
+    issuetype?: { name?: string; subtask?: boolean; hierarchyLevel?: number };
+    parent?: { key?: string };
     assignee?: { accountId?: string; displayName?: string } | null;
   };
 }
@@ -44,6 +47,8 @@ export function mapIssue(issue: ApiIssue, site: string, myAccountId: string | nu
     status: f.status?.name ?? 'Unknown',
     category: category(f.status?.statusCategory?.key),
     issueType: f.issuetype?.name ?? 'Issue',
+    level: typeof f.issuetype?.hierarchyLevel === 'number' ? f.issuetype.hierarchyLevel : f.issuetype?.subtask ? -1 : 0,
+    parent: f.parent?.key ?? null,
     assignee: f.assignee?.displayName ?? null,
     mine: myAccountId !== null && f.assignee?.accountId === myAccountId,
     updated: f.updated ? new Date(f.updated).toISOString() : new Date(0).toISOString(),
@@ -182,7 +187,7 @@ export class JiraService {
   async load(): Promise<void> {
     const saved = ((await readJson(this.file)) ?? {}) as Saved;
     if (saved.tickets && typeof saved.tickets === 'object') {
-      this.state.tickets = saved.tickets as Record<string, JiraTicket>;
+      this.state.tickets = Object.fromEntries(Object.entries(saved.tickets as Record<string, JiraTicket>).map(([k, t]) => [k, normalizeTicket(t)]));
     }
     if (saved.dismissed && typeof saved.dismissed === 'object') {
       for (const [k, v] of Object.entries(saved.dismissed as Record<string, unknown>)) if (typeof v === 'string') this.dismissed.set(k, v);
@@ -240,7 +245,13 @@ export class JiraService {
       for (const t of [...assigned, ...found]) tickets[t.key] = t;
       for (const key of missing) {
         const old = previous[key];
-        tickets[key] = old ? { ...old, missing: true } : { key, summary: key, status: 'Not found', category: 'new', issueType: 'Issue', assignee: null, mine: false, updated: new Date(0).toISOString(), url: `${this.deps.settings().jira.site}/browse/${key}`, missing: true };
+        tickets[key] = old ? { ...old, missing: true } : { key, summary: key, status: 'Not found', category: 'new', issueType: 'Issue', level: 0, parent: null, assignee: null, mine: false, updated: new Date(0).toISOString(), url: `${this.deps.settings().jira.site}/browse/${key}`, missing: true };
+      }
+      // Parents up the hierarchy, so Auto-sort can place a ticket by its story, epic or initiative.
+      for (let depth = 0; depth < ANCESTOR_DEPTH; depth++) {
+        const need = [...new Set(Object.values(tickets).flatMap((t) => (t.parent && !tickets[t.parent] ? [t.parent] : [])))];
+        if (need.length === 0) break;
+        for (const t of (await client.issues(need, me.accountId)).found) tickets[t.key] = t;
       }
       // A dismissal lasts while the ticket stays assigned to you and open; if it leaves and comes back, it's new.
       for (const key of [...this.dismissed.keys()]) if (!assignedKeys.has(key)) this.dismissed.delete(key);

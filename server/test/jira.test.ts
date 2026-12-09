@@ -15,6 +15,8 @@ interface FakeIssue {
   summary: string;
   cat: 'new' | 'indeterminate' | 'done';
   mine: boolean;
+  level?: number;
+  parent?: string;
 }
 
 /** A tiny Jira: /myself, enhanced search (assigned-to-me or key in (...)) and issue by key. */
@@ -29,7 +31,8 @@ function fakeJira(issues: Record<string, FakeIssue>) {
         summary: i.summary,
         updated: '2026-12-08T00:00:00.000+0000',
         status: { name: i.cat === 'done' ? 'Done' : i.cat === 'new' ? 'To Do' : 'In Progress', statusCategory: { key: i.cat } },
-        issuetype: { name: 'Task' },
+        issuetype: { name: (i.level ?? 0) >= 1 ? 'Epic' : (i.level ?? 0) < 0 ? 'Sub-task' : 'Task', hierarchyLevel: i.level ?? 0 },
+        ...(i.parent ? { parent: { key: i.parent } } : {}),
         assignee: i.mine ? { accountId: 'me-1', displayName: 'Me' } : null,
       },
     };
@@ -139,5 +142,28 @@ describe('Jira', () => {
     await call('DELETE', '/api/jira/credentials');
     expect((await call('GET', '/api/jira/credentials')).json().tokenSaved).toBe(false);
     expect((await call('GET', '/api/jira')).json()).toMatchObject({ configured: false, tickets: {}, inbox: [] });
+  });
+
+  it('auto-sorts by epic: makes the epic an initiative, files stories under it, and sub-tasks onto their story', async () => {
+    issues['EPIC-1'] = { summary: 'Checkout', cat: 'indeterminate', mine: false, level: 1 };
+    issues['SNAP-1']!.parent = 'EPIC-1';
+    issues['SNAP-2']!.parent = 'EPIC-1';
+    issues['SNAP-3'] = { summary: 'Write tests', cat: 'new', mine: true, level: -1, parent: 'SNAP-1' };
+    const state = await connect();
+    expect(state.tickets['EPIC-1']).toMatchObject({ level: 1, mine: false });
+    expect(state.inbox.sort()).toEqual(['SNAP-1', 'SNAP-2', 'SNAP-3']);
+
+    const r = (await call('POST', '/api/jira/sort', { keys: ['SNAP-3', 'SNAP-2', 'SNAP-1'] })).json();
+    expect(r.errors).toEqual([]);
+    const items = (await call('GET', '/api/items')).json() as { id: string; kind: string; title: string; parentId: string | null; links: { key: string }[] }[];
+    const epic = items.find((i) => i.title === 'Checkout')!;
+    expect(epic.kind).toBe('initiative');
+    const story = items.find((i) => i.title === 'Fix the shop')!;
+    expect(story).toMatchObject({ kind: 'task', parentId: epic.id });
+    expect(story.links.map((l) => l.key)).toEqual(['SNAP-1', 'SNAP-3']);
+    expect(items.find((i) => i.title === 'Old bug')).toMatchObject({ parentId: epic.id });
+    expect(items).toHaveLength(3);
+    expect((await call('GET', '/api/jira')).json().inbox).toEqual([]);
+    expect((await call('POST', '/api/jira/sort', { keys: ['SNAP-1'] })).json().errors).toHaveLength(1);
   });
 });

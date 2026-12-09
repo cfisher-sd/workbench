@@ -263,6 +263,8 @@ export interface TaskSections {
   upcoming: Task[];
   nodate: Task[];
   done: Task[];
+  /** Open tasks under an initiative that the Tasks view leaves to Initiatives. */
+  elsewhere: number;
 }
 type Task = Item;
 
@@ -273,15 +275,19 @@ type Task = Item;
 export function taskSections(items: readonly Item[], now: Date): TaskSections {
   const today = localDay(now);
   const tasks = items.filter((i) => i.kind === 'task');
-  const open = tasks.filter((t) => t.status === 'open');
+  // Tasks under an initiative live on Initiatives; they show here only when due now or flagged.
+  const shown = (t: Item) => t.parentId === null || t.flag !== null || (t.due !== null && t.due <= today);
+  const allOpen = tasks.filter((t) => t.status === 'open');
+  const open = allOpen.filter(shown);
   const byDue = (a: Item, b: Item) => (a.due ?? '').localeCompare(b.due ?? '');
   const cutoff = now.getTime() - DONE_WINDOW_DAYS * 86_400_000;
   return {
     due: open.filter((t) => t.due !== null && t.due <= today).sort(byDue),
     upcoming: open.filter((t) => t.due !== null && t.due > today).sort(byDue),
     nodate: open.filter((t) => t.due === null),
+    elsewhere: allOpen.length - open.length,
     done: tasks
-      .filter((t) => t.status !== 'open' && t.doneAt !== null && Date.parse(t.doneAt) >= cutoff)
+      .filter((t) => t.parentId === null && t.status !== 'open' && t.doneAt !== null && Date.parse(t.doneAt) >= cutoff)
       .sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '')),
   };
 }

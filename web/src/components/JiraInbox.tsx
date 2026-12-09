@@ -1,32 +1,107 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Item } from '../../../shared/items.ts';
 import type { JiraState, JiraTicket } from '../../../shared/jira.ts';
+import { suggestPlacements, type Suggestion } from '../../../shared/jiraSort.ts';
 import { api } from '../api.ts';
 
-/** New tickets assigned to you that no item covers. Each one: make it a task or initiative, add it to an item, or dismiss it. */
+/**
+ * New tickets assigned to you that no item covers. Each one: make it a task or initiative, add it to an
+ * item, or dismiss it. Auto-sort suggests a home for each from Jira's hierarchy; you accept them.
+ */
 export function JiraInbox({ jira, items, onError }: { jira: JiraState; items: readonly Item[]; onError: (m: string | null) => void }) {
+  const [sorting, setSorting] = useState(false);
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const suggestions = useMemo(() => {
+    if (!sorting) return new Map<string, Suggestion>();
+    return new Map(suggestPlacements(jira.inbox, jira.tickets, items).filter((s) => !skipped.has(s.key)).map((s) => [s.key, s]));
+  }, [sorting, skipped, jira.inbox, jira.tickets, items]);
+
   if (jira.inbox.length === 0) return null;
+
+  const accept = async (keys: string[]) => {
+    setBusy(true);
+    try {
+      const r = await api.sortTickets(keys);
+      onError(r.errors.length > 0 ? r.errors.join(' ') : null);
+    } catch (e) {
+      onError((e as Error).message);
+    }
+    setBusy(false);
+  };
+
   return (
     <div className="card jira-inbox">
-      <h2 className="list-head">
-        New from Jira <span className="count">{jira.inbox.length}</span>
-      </h2>
-      <p className="muted small">Assigned to you, and not on any task or initiative yet. Its title follows Jira until you rename it.</p>
+      <div className="inbox-head">
+        <h2 className="list-head">
+          New from Jira <span className="count">{jira.inbox.length}</span>
+        </h2>
+        <span className="row-actions">
+          {sorting ? (
+            <>
+              <button type="button" className="btn small primary" disabled={busy || suggestions.size === 0} onClick={() => void accept([...suggestions.keys()])}>
+                Accept all ({suggestions.size})
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  setSorting(false);
+                  setSkipped(new Set());
+                }}
+              >
+                Done sorting
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn small" title="Suggest a home for each ticket from Jira’s hierarchy" onClick={() => setSorting(true)}>
+              Auto-sort
+            </button>
+          )}
+        </span>
+      </div>
+      <p className="muted small">
+        {sorting
+          ? 'Suggested from each ticket’s parents in Jira and what you’ve already linked. Accept, or skip to file it yourself.'
+          : 'Assigned to you, and not on any task or initiative yet. Its title follows Jira until you rename it.'}
+      </p>
       <ul className="inbox-list">
         {jira.inbox.map((key) => {
           const t = jira.tickets[key];
-          return t ? <InboxRow key={key} ticket={t} items={items} onError={onError} /> : null;
+          if (!t) return null;
+          const s = suggestions.get(key);
+          return (
+            <InboxRow key={key} ticket={t} items={items} onError={onError}>
+              {s && (
+                <div className="suggestion">
+                  <div>
+                    <span className="suggestion-label">→ {s.label}</span>
+                    <span className="muted small"> · {s.reason}</span>
+                  </div>
+                  <span className="row-actions">
+                    <button type="button" className="btn small primary" disabled={busy} onClick={() => void accept([key])}>
+                      Accept
+                    </button>
+                    <button type="button" className="btn small" disabled={busy} onClick={() => setSkipped(new Set([...skipped, key]))}>
+                      Skip
+                    </button>
+                  </span>
+                </div>
+              )}
+            </InboxRow>
+          );
         })}
       </ul>
     </div>
   );
 }
 
-function InboxRow({ ticket, items, onError }: { ticket: JiraTicket; items: readonly Item[]; onError: (m: string | null) => void }) {
+function InboxRow({ ticket, items, onError, children }: { ticket: JiraTicket; items: readonly Item[]; onError: (m: string | null) => void; children?: React.ReactNode }) {
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const initiatives = items.filter((i) => i.kind === 'initiative' && i.status === 'open');
   const openItems = items.filter((i) => i.status === 'open');
+  const parent = ticket.parent;
   const run = async (p: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -51,41 +126,44 @@ function InboxRow({ ticket, items, onError }: { ticket: JiraTicket; items: reado
         <span className="inbox-summary">{ticket.summary}</span>
         <span className="muted small">
           {ticket.issueType} · {ticket.status}
+          {parent ? ` · in ${parent}` : ''}
         </span>
       </div>
-      <div className="row-actions wrap">
-        <select aria-label={`Where ${ticket.key} goes`} value={target} onChange={(e) => setTarget(e.target.value)} disabled={busy}>
-          <option value="">New task</option>
-          {initiatives.length > 0 && (
-            <optgroup label="New task under">
-              {initiatives.map((i) => (
-                <option key={i.id} value={`under:${i.id}`}>
-                  {i.title}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {openItems.length > 0 && (
-            <optgroup label="Add to an existing item">
-              {openItems.map((i) => (
-                <option key={i.id} value={`join:${i.id}`}>
-                  {i.kind === 'initiative' ? '◆ ' : ''}
-                  {i.title}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-        <button type="button" className="btn small primary" disabled={busy} onClick={addTask}>
-          Add
-        </button>
-        <button type="button" className="btn small" disabled={busy} onClick={() => run(() => api.ingestTicket(ticket.key, { kind: 'initiative' }))}>
-          As initiative
-        </button>
-        <button type="button" className="btn small" disabled={busy} onClick={() => run(() => api.dismissTicket(ticket.key))}>
-          Dismiss
-        </button>
-      </div>
+      {children ?? (
+        <div className="row-actions wrap">
+          <select aria-label={`Where ${ticket.key} goes`} value={target} onChange={(e) => setTarget(e.target.value)} disabled={busy}>
+            <option value="">New task</option>
+            {initiatives.length > 0 && (
+              <optgroup label="New task under">
+                {initiatives.map((i) => (
+                  <option key={i.id} value={`under:${i.id}`}>
+                    {i.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {openItems.length > 0 && (
+              <optgroup label="Add to an existing item">
+                {openItems.map((i) => (
+                  <option key={i.id} value={`join:${i.id}`}>
+                    {i.kind === 'initiative' ? '◆ ' : ''}
+                    {i.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <button type="button" className="btn small primary" disabled={busy} onClick={addTask}>
+            Add
+          </button>
+          <button type="button" className="btn small" disabled={busy} onClick={() => run(() => api.ingestTicket(ticket.key, { kind: 'initiative' }))}>
+            As initiative
+          </button>
+          <button type="button" className="btn small" disabled={busy} onClick={() => run(() => api.dismissTicket(ticket.key))}>
+            Dismiss
+          </button>
+        </div>
+      )}
     </li>
   );
 }

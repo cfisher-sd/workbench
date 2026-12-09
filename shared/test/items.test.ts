@@ -100,13 +100,19 @@ describe('the Tasks view', () => {
         item('init', { kind: 'initiative', due: '2026-12-01' }),
         item('recent', { status: 'done', doneAt: '2026-12-08T00:00:00Z' }),
         item('old', { status: 'done', doneAt: '2026-11-01T00:00:00Z' }),
+        item('inner-due', { parentId: 'init', due: '2026-12-09' }),
+        item('inner-later', { parentId: 'init', due: '2026-12-20' }),
+        item('inner', { parentId: 'init' }),
+        item('inner-flagged', { parentId: 'init', flag: { at: '', text: 'Reopened' } }),
+        item('inner-done', { parentId: 'init', status: 'done', doneAt: '2026-12-08T00:00:00Z' }),
       ],
       NOW,
     );
-    expect(s.due.map((i) => i.id)).toEqual(['overdue', 'today']);
+    expect(s.due.map((i) => i.id)).toEqual(['overdue', 'today', 'inner-due']);
     expect(s.upcoming.map((i) => i.id)).toEqual(['soon', 'later']);
-    expect(s.nodate.map((i) => i.id)).toEqual(['nodate']);
+    expect(s.nodate.map((i) => i.id)).toEqual(['nodate', 'inner-flagged']);
     expect(s.done.map((i) => i.id)).toEqual(['recent']);
+    expect(s.elsewhere).toBe(2);
   });
 
   it('labels due days', () => {
