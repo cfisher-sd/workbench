@@ -5,6 +5,14 @@ import type { Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
 import type { JiraState } from '../../shared/jira.ts';
+
+export interface DataInfo {
+  file: string;
+  size: number;
+  schema: number;
+  backupDir: string;
+  backups: { name: string; size: number; at: string }[];
+}
 import type { TabId } from '../../shared/types.ts';
 import type { WorkItem, WorkItemDraft, WorkItemPatch } from '../../shared/workItems.ts';
 
@@ -66,6 +74,8 @@ export const api = {
   dismissTicket: (key: string) => request<JiraState>('POST', '/api/jira/dismiss', { key }),
   ingestTicket: (key: string, to: { kind: 'task' | 'initiative'; parentId?: string | null } | { itemId: string }) => request<Item>('POST', '/api/jira/ingest', { key, ...to }),
   sortTickets: (keys: string[]) => request<{ filed: number; errors: string[] }>('POST', '/api/jira/sort', { keys }),
+  dataInfo: () => request<DataInfo>('GET', '/api/data'),
+  backUp: () => request<DataInfo>('POST', '/api/data/backup', {}),
   restart: () => request<{ ok: true }>('POST', '/api/restart', {}),
 };
 

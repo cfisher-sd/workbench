@@ -1,0 +1,228 @@
+// workbench.db: one SQLite file in the data folder, through Node's built-in node:sqlite. Tables for what
+// grows and gets queried (items, Workshop, Jira); a `docs` table of JSON for small config. The schema is
+// versioned with PRAGMA user_version: add a migration to the end of MIGRATIONS, never edit one.
+
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
+
+const MIGRATIONS: string[] = [
+  // 1: the first schema.
+  `
+  CREATE TABLE docs (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  CREATE TABLE items (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('initiative', 'task')),
+    title TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('open', 'done', 'dropped')),
+    parent_id TEXT REFERENCES items(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED,
+    due TEXT,
+    closed_by TEXT CHECK (closed_by IN ('you', 'jira')),
+    pinned INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    done_at TEXT,
+    title_source TEXT,
+    flag_at TEXT,
+    flag_text TEXT,
+    history TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX items_parent ON items(parent_id);
+
+  CREATE TABLE item_links (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    position INTEGER NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('jira', 'url', 'session')),
+    jira_key TEXT,
+    url TEXT,
+    label TEXT,
+    session_id TEXT
+  );
+  CREATE INDEX item_links_item ON item_links(item_id);
+  CREATE INDEX item_links_jira ON item_links(jira_key) WHERE jira_key IS NOT NULL;
+
+  CREATE TABLE work_items (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    page TEXT,
+    status TEXT NOT NULL CHECK (status IN ('open', 'done')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    done_at TEXT
+  );
+
+  CREATE TABLE jira_tickets (
+    key TEXT PRIMARY KEY,
+    data TEXT NOT NULL
+  );
+
+  CREATE TABLE jira_dismissed (
+    key TEXT PRIMARY KEY,
+    at TEXT NOT NULL
+  );
+  `,
+];
+
+export const SCHEMA_VERSION = MIGRATIONS.length;
+export const DB_FILE = 'workbench.db';
+
+export class Db {
+  readonly file: string;
+  private readonly db: DatabaseSync;
+  private readonly statements = new Map<string, StatementSync>();
+  private depth = 0;
+
+  private constructor(file: string, db: DatabaseSync) {
+    this.file = file;
+    this.db = db;
+  }
+
+  /** Opens (or creates) the database in the data folder and brings its schema up to date. */
+  static open(dataDir: string): Db {
+    mkdirSync(dataDir, { recursive: true });
+    const file = path.join(dataDir, DB_FILE);
+    const db = new Db(file, new DatabaseSync(file));
+    db.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000;');
+    db.migrate();
+    return db;
+  }
+
+  version(): number {
+    return Number((this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+  }
+
+  private migrate(): void {
+    const from = this.version();
+    if (from > SCHEMA_VERSION) throw new Error(`workbench.db is schema ${from}, newer than this Workbench (${SCHEMA_VERSION}). Update Workbench.`);
+    for (let v = from; v < SCHEMA_VERSION; v++) {
+      this.tx(() => {
+        this.db.exec(MIGRATIONS[v]!);
+        this.db.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
+  }
+
+  /** A prepared statement, cached by its SQL. */
+  sql(text: string): StatementSync {
+    let s = this.statements.get(text);
+    if (!s) {
+      s = this.db.prepare(text);
+      this.statements.set(text, s);
+    }
+    return s;
+  }
+
+  run(text: string, ...params: SQLInputValue[]): void {
+    this.sql(text).run(...params);
+  }
+
+  all<T>(text: string, ...params: SQLInputValue[]): T[] {
+    return this.sql(text).all(...params) as T[];
+  }
+
+  /** Runs `fn` in a transaction: all of it is written, or none. Nests (inner calls join the outer one). */
+  tx<T>(fn: () => T): T {
+    if (this.depth > 0) {
+      this.depth++;
+      try {
+        return fn();
+      } finally {
+        this.depth--;
+      }
+    }
+    this.db.exec('BEGIN IMMEDIATE');
+    this.depth = 1;
+    try {
+      const out = fn();
+      this.db.exec('COMMIT');
+      return out;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    } finally {
+      this.depth = 0;
+    }
+  }
+
+  /**
+   * Like tx, for an async `fn`. Only for work that awaits nothing but these stores (which write
+   * synchronously): an await on real I/O would let another request's writes join this transaction.
+   */
+  async txAsync<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.depth > 0) {
+      this.depth++;
+      try {
+        return await fn();
+      } finally {
+        this.depth--;
+      }
+    }
+    this.db.exec('BEGIN IMMEDIATE');
+    this.depth = 1;
+    try {
+      const out = await fn();
+      this.db.exec('COMMIT');
+      return out;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    } finally {
+      this.depth = 0;
+    }
+  }
+
+  /** A JSON document from `docs`, or undefined. */
+  getDoc(key: string): unknown {
+    const row = this.sql('SELECT value FROM docs WHERE key = ?').get(key) as { value: string } | undefined;
+    if (!row) return undefined;
+    try {
+      return JSON.parse(row.value);
+    } catch {
+      return undefined;
+    }
+  }
+
+  setDoc(key: string, value: unknown): void {
+    this.run('INSERT INTO docs (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
+  }
+
+  /** A consistent copy of the whole database, safe while it's in use. `dest` must not exist. */
+  copyTo(dest: string): void {
+    this.db.prepare('VACUUM INTO ?').run(dest);
+  }
+
+  close(): void {
+    if (this.db.isOpen) this.db.close();
+  }
+}
+
+/**
+ * Writes the difference between two versions of an ordered list as row changes: new rows inserted,
+ * changed ones (a new object) updated, moved ones repositioned, missing ones deleted. Stores keep
+ * immutable lists, so an unchanged item is the same object.
+ */
+export function syncRows<T extends { id: string }>(
+  prev: readonly T[],
+  next: readonly T[],
+  ops: { insert: (item: T, position: number) => void; update: (item: T, before: T, position: number) => void; position: (id: string, position: number) => void; remove: (id: string) => void },
+): void {
+  const before = new Map(prev.map((item, i) => [item.id, { item, i }]));
+  const kept = new Set<string>();
+  next.forEach((item, i) => {
+    kept.add(item.id);
+    const old = before.get(item.id);
+    if (!old) ops.insert(item, i);
+    else if (old.item !== item) ops.update(item, old.item, i);
+    else if (old.i !== i) ops.position(item.id, i);
+  });
+  for (const id of before.keys()) if (!kept.has(id)) ops.remove(id);
+}

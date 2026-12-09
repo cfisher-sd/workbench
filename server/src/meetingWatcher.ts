@@ -1,4 +1,3 @@
-import path from 'node:path';
 import {
   bannerState,
   dueWarnings,
@@ -14,7 +13,7 @@ import {
 import type { MeetingSettings } from '../../shared/settings.ts';
 import type { Notifier } from './notify.ts';
 import type { SoundPlayer } from './sound.ts';
-import { readJson, writeJson } from './store.ts';
+import type { Db } from './db.ts';
 
 /** Keys are kept a little past their meeting's start, then forgotten. */
 const KEEP_AFTER_START_MS = 60 * 60_000;
@@ -42,10 +41,8 @@ export class MeetingWatcher {
   private timer: NodeJS.Timeout | null = null;
   private readonly wakeups = new Set<NodeJS.Timeout>();
   private running = false;
-  private saving: Promise<void> = Promise.resolve();
-  private readonly file: string;
   private readonly deps: {
-    dataDir: string;
+    db: Db;
     meetings: () => Meeting[];
     settings: () => MeetingSettings;
     publishWarning: (w: MeetingWarning) => void;
@@ -57,7 +54,6 @@ export class MeetingWatcher {
 
   constructor(deps: MeetingWatcher['deps']) {
     this.deps = deps;
-    this.file = path.join(deps.dataDir, 'meeting-alerts.json');
   }
 
   private now(): number {
@@ -69,7 +65,7 @@ export class MeetingWatcher {
   }
 
   async load(): Promise<void> {
-    const saved = ((await readJson(this.file)) ?? {}) as { fired?: unknown; dismissed?: unknown; snoozed?: unknown };
+    const saved = (this.deps.db.getDoc('meeting-alerts') ?? {}) as { fired?: unknown; dismissed?: unknown; snoozed?: unknown };
     const now = this.now();
     const fresh = (k: unknown): k is string => typeof k === 'string' && now < keyStart(k) + KEEP_AFTER_START_MS;
     for (const [list, set] of [
@@ -234,10 +230,11 @@ export class MeetingWatcher {
 
   private save(): Promise<void> {
     const state = { fired: [...this.fired], dismissed: [...this.dismissed], snoozed: Object.fromEntries(this.snoozed) };
-    this.saving = this.saving.then(
-      () => writeJson(this.file, state),
-      () => writeJson(this.file, state),
-    );
-    return this.saving.catch(() => undefined);
+    try {
+      this.deps.db.setDoc('meeting-alerts', state);
+    } catch {
+      // Losing which warnings fired only risks one repeat warning.
+    }
+    return Promise.resolve();
   }
 }

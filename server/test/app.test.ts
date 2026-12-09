@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -70,7 +70,7 @@ describe('security guards', () => {
 });
 
 describe('settings', () => {
-  it('saves to settings.json and survives a restart', async () => {
+  it('saves to the database and survives a restart', async () => {
     const r = await built.app.inject({
       method: 'PUT',
       url: '/api/settings',
@@ -79,7 +79,7 @@ describe('settings', () => {
     });
     expect(r.statusCode).toBe(200);
     expect(r.json().tabs.order[0]).toBe('agents');
-    const onDisk = JSON.parse(await readFile(path.join(dir, 'settings.json'), 'utf8'));
+    const onDisk = built.db.getDoc('settings') as { tabs: { hidden: string[] } };
     expect(onDisk.tabs.hidden).toEqual(['slack']);
     await built.app.close();
     built = await make();
@@ -94,7 +94,7 @@ describe('lights', () => {
   it('lights a test green, puts it out on ack, and remembers the ack across restarts', async () => {
     expect((await post('/api/lights/test', { tab: 'tasks', level: 'green' })).json().tasks.green).toMatch(/Test light/);
     expect((await post('/api/lights/tasks/ack')).json().tasks.green).toBeNull();
-    const acked = JSON.parse(await readFile(path.join(dir, 'lights.json'), 'utf8'));
+    const acked = built.db.getDoc('lights') as { acked: Record<string, unknown[]> };
     expect(acked.acked.tasks).toHaveLength(1);
   });
 

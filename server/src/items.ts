@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
 import {
   cleanDay,
   cleanNotes,
@@ -11,12 +10,14 @@ import {
   moveAmongSiblings,
   normalizeItems,
   sameTarget,
+  type HistoryEntry,
   type Item,
   type ItemDraft,
+  type ItemLink,
   type ItemPatch,
 } from '../../shared/items.ts';
 import type { GreenItem } from '../../shared/lights.ts';
-import { readJson, writeJson } from './store.ts';
+import { syncRows, type Db } from './db.ts';
 
 export class ItemError extends Error {
   readonly status: number;
@@ -28,24 +29,82 @@ export class ItemError extends Error {
 
 const HISTORY_MAX = 100;
 
-/** items.json: initiatives and tasks. Calls `onChange` with the list after every change. */
+interface ItemRow {
+  id: string;
+  kind: string;
+  title: string;
+  notes: string;
+  status: string;
+  parent_id: string | null;
+  due: string | null;
+  closed_by: string | null;
+  pinned: number;
+  created_at: string;
+  updated_at: string;
+  done_at: string | null;
+  title_source: string | null;
+  flag_at: string | null;
+  flag_text: string | null;
+  history: string;
+}
+
+interface LinkRow {
+  id: string;
+  item_id: string;
+  type: string;
+  jira_key: string | null;
+  url: string | null;
+  label: string | null;
+  session_id: string | null;
+}
+
+function parseHistory(text: string): HistoryEntry[] {
+  try {
+    return JSON.parse(text) as HistoryEntry[];
+  } catch {
+    return [];
+  }
+}
+
+/** Initiatives and tasks, in the items and item_links tables. Calls `onChange` with the list after every change. */
 export class ItemStore {
   private items: Item[];
-  private readonly file: string;
+  private readonly db: Db;
   private readonly onChange: (items: Item[]) => void;
   private readonly now: () => Date;
 
-  private constructor(file: string, items: Item[], onChange: (items: Item[]) => void, now: () => Date) {
-    this.file = file;
+  private constructor(db: Db, items: Item[], onChange: (items: Item[]) => void, now: () => Date) {
+    this.db = db;
     this.items = items;
     this.onChange = onChange;
     this.now = now;
   }
 
-  static async load(dataDir: string, onChange: (items: Item[]) => void, now: () => Date = () => new Date()): Promise<ItemStore> {
-    const file = path.join(dataDir, 'items.json');
-    const raw = (await readJson(file)) as { items?: unknown } | undefined;
-    return new ItemStore(file, normalizeItems(raw?.items), onChange, now);
+  static async load(db: Db, onChange: (items: Item[]) => void, now: () => Date = () => new Date()): Promise<ItemStore> {
+    const links = new Map<string, unknown[]>();
+    for (const l of db.all<LinkRow>('SELECT * FROM item_links ORDER BY item_id, position')) {
+      const link = l.type === 'jira' ? { id: l.id, type: 'jira', key: l.jira_key, url: l.url } : l.type === 'url' ? { id: l.id, type: 'url', url: l.url, label: l.label } : { id: l.id, type: 'session', sessionId: l.session_id };
+      links.set(l.item_id, [...(links.get(l.item_id) ?? []), link]);
+    }
+    const raw = db.all<ItemRow>('SELECT * FROM items ORDER BY position').map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      title: r.title,
+      notes: r.notes,
+      status: r.status,
+      parentId: r.parent_id,
+      due: r.due,
+      links: links.get(r.id) ?? [],
+      closedBy: r.closed_by,
+      pinned: r.pinned === 1,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      doneAt: r.done_at,
+      history: parseHistory(r.history),
+      titleSource: r.title_source,
+      flag: r.flag_at && r.flag_text ? { at: r.flag_at, text: r.flag_text } : null,
+    }));
+    return new ItemStore(db, normalizeItems(raw), onChange, now);
   }
 
   list(): Item[] {
@@ -191,8 +250,63 @@ export class ItemStore {
     if (id !== null && isAncestor(this.items, id, parentId)) throw new ItemError(400, 'An item can’t go under itself.');
   }
 
+  /**
+   * Several changes as one: if `fn` throws, none of them is kept. `fn` may only await this store (see
+   * Db.txAsync).
+   */
+  async batch<T>(fn: () => Promise<T>): Promise<T> {
+    const before = this.items;
+    try {
+      return await this.db.txAsync(fn);
+    } catch (err) {
+      if (this.items !== before) {
+        this.items = before;
+        this.onChange(before);
+      }
+      throw err;
+    }
+  }
+
   private async save(items: Item[]): Promise<void> {
-    await writeJson(this.file, { items });
+    const db = this.db;
+    const values = (i: Item): [string, string, string, string, string | null, string | null, string | null, number, string, string, string | null, string | null, string | null, string | null, string] => [
+      i.kind, i.title, i.notes, i.status, i.parentId, i.due, i.closedBy, i.pinned ? 1 : 0, i.createdAt, i.updatedAt, i.doneAt, i.titleSource, i.flag?.at ?? null, i.flag?.text ?? null, JSON.stringify(i.history),
+    ];
+    const writeLinks = (item: Item) => {
+      db.run('DELETE FROM item_links WHERE item_id = ?', item.id);
+      item.links.forEach((l: ItemLink, n) => {
+        db.run(
+          'INSERT INTO item_links (id, item_id, position, type, jira_key, url, label, session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          l.id, item.id, n, l.type,
+          l.type === 'jira' ? l.key : null,
+          l.type === 'session' ? null : l.url,
+          l.type === 'url' ? l.label : null,
+          l.type === 'session' ? l.sessionId : null,
+        );
+      });
+    };
+    db.tx(() =>
+      syncRows(this.items, items, {
+        insert: (item, pos) => {
+          db.run(
+            `INSERT INTO items (id, position, kind, title, notes, status, parent_id, due, closed_by, pinned, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            item.id, pos, ...values(item),
+          );
+          writeLinks(item);
+        },
+        update: (item, before, pos) => {
+          db.run(
+            `UPDATE items SET position = ?, kind = ?, title = ?, notes = ?, status = ?, parent_id = ?, due = ?, closed_by = ?, pinned = ?, created_at = ?, updated_at = ?,
+             done_at = ?, title_source = ?, flag_at = ?, flag_text = ?, history = ? WHERE id = ?`,
+            pos, ...values(item), item.id,
+          );
+          if (item.links !== before.links) writeLinks(item);
+        },
+        position: (id, pos) => db.run('UPDATE items SET position = ? WHERE id = ?', pos, id),
+        remove: (id) => db.run('DELETE FROM items WHERE id = ?', id),
+      }),
+    );
     this.items = items;
     this.onChange(items);
   }

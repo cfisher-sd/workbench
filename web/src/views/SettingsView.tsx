@@ -8,6 +8,7 @@ import { api } from '../api.ts';
 import { go, SECTION_LABELS, SETTINGS_SECTIONS, type SettingsSection } from '../route.ts';
 import type { JiraState } from '../../../shared/jira.ts';
 import { GoogleSettings } from './GoogleSettings.tsx';
+import { DataSettings } from './DataSettings.tsx';
 import { JiraSettings } from './JiraSettings.tsx';
 import { MeetingSettings } from './MeetingSettings.tsx';
 
@@ -48,6 +49,7 @@ export function SettingsView({ section, settings, save, lights, health, jira }: 
         </>
       )}
       {section === 'meetings' && <MeetingSettings settings={settings} save={save} />}
+      {section === 'data' && <DataSettings />}
       {section === 'general' && <GeneralSettings health={health} />}
     </section>
   );

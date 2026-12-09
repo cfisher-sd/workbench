@@ -1,20 +1,18 @@
-import path from 'node:path';
 import { normalizeSettings, type Settings } from '../../shared/settings.ts';
-import { readJson, writeJson } from './store.ts';
+import type { Db } from './db.ts';
 
-/** settings.json in the data folder. */
+/** Settings, as the `settings` doc. */
 export class SettingsStore {
-  private readonly file: string;
+  private readonly db: Db;
   private current: Settings;
 
-  private constructor(file: string, current: Settings) {
-    this.file = file;
+  private constructor(db: Db, current: Settings) {
+    this.db = db;
     this.current = current;
   }
 
-  static async load(dataDir: string): Promise<SettingsStore> {
-    const file = path.join(dataDir, 'settings.json');
-    return new SettingsStore(file, normalizeSettings(await readJson(file)));
+  static async load(db: Db): Promise<SettingsStore> {
+    return new SettingsStore(db, normalizeSettings(db.getDoc('settings')));
   }
 
   get(): Settings {
@@ -22,8 +20,9 @@ export class SettingsStore {
   }
 
   async save(raw: unknown): Promise<Settings> {
-    this.current = normalizeSettings(raw);
-    await writeJson(this.file, this.current);
-    return this.current;
+    const next = normalizeSettings(raw);
+    this.db.setDoc('settings', next);
+    this.current = next;
+    return next;
   }
 }

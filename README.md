@@ -39,9 +39,9 @@ npm test           # vitest: shared logic and the API
 npm run typecheck
 ```
 
-Data lives in `~/Library/Application Support/Workbench/` (`settings.json`, `lights.json`,
-`work-items.json`, `meeting-alerts.json`). Set
-`WORKBENCH_DATA_DIR` to use another folder and `WORKBENCH_PORT` to change the port.
+Data lives in `~/Library/Application Support/Workbench/workbench.db`, with daily backups next to it
+(see [Data and backups](#data-and-backups)). Set `WORKBENCH_DATA_DIR` to use another folder and
+`WORKBENCH_PORT` to change the port.
 
 ## Start at login
 
@@ -84,7 +84,7 @@ accepted meeting starts within 15 minutes.
   time, warn on screen only, with no sound or notification.
 - Settings → **Meetings** sets the minutes, notifications, the two sounds (macOS's own), the volume
   and quiet hours, and has **Play** buttons and **Send a test warning**.
-- What has warned, been dismissed or snoozed is kept in `meeting-alerts.json`, so a restart doesn't
+- What has warned, been dismissed or snoozed is kept in the database, so a restart doesn't
   warn twice.
 
 ### Google Calendar setup
@@ -124,7 +124,7 @@ How it works and what can go wrong:
 
 ## Initiatives and Tasks
 
-One store of items (`items.json`), shown two ways:
+One store of items (the `items` and `item_links` tables), shown two ways:
 
 - **Initiatives** are long-term. Each is a card you expand into a tree of tasks and sub-initiatives,
   with progress ("3/8": done tasks at any depth, dropped ones left out), a target date, notes and links.
@@ -153,7 +153,7 @@ changes a ticket.
   **Test** checks it, **Disconnect** deletes it.
 - **Sync:** every 3 minutes Workbench fetches the tickets assigned to you that aren't done, plus every
   ticket an item links. **Sync Jira** at the top of Tasks (or **Sync now** in Settings) fetches now; next to
-  it is when it last synced, or that the sync failed. It keeps them in `jira.json`, so it can still spot a reopen that happened while
+  it is when it last synced, or that the sync failed. It keeps them in the database, so it can still spot a reopen that happened while
   Workbench was off.
 - **Inbox:** at the top of Tasks, a ticket assigned to you that no item links yet waits for you. You
   can add it as a task (on its own or under an initiative), add it as an initiative, add it to an
@@ -187,7 +187,7 @@ Workshop tab, or from any page with the ✎ button at the bottom of the sidebar 
 box notes which page you were on (untick to leave it out). Open items keep the order you give them
 (↑ ↓); edit, mark done, reopen or delete them. Done items fold away at the bottom, newest first.
 
-They're kept in `work-items.json` in the data folder. **Start session** is there but off: with the
+They're kept in the database's `work_items` table. **Start session** is there but off: with the
 Agents tab (phase 4), it starts an Agents session on the workbench repo for the item.
 
 ## Sidebar lights
@@ -197,7 +197,7 @@ flashing red while something is critical. With reduced motion on, red holds stil
 a light for its reason. Any red light also puts a ● in the window title.
 
 The server works the lights out and pushes them to every open page over `/api/events`. What you've
-seen is kept in `lights.json`. Settings → Lights turns each tab's green and red on or off, and has
+seen is kept in the database. Settings → Lights turns each tab's green and red on or off, and has
 test buttons until the tabs have real sources.
 
 ## Keyboard shortcuts
@@ -205,6 +205,22 @@ test buttons until the tabs have real sources.
 **⌘1** to **⌘9** open the sidebar's tabs in order, **⌘I** adds a Workshop item, **⌘,** opens Settings,
 and **⌘/** lists them all.
 A normal Chrome tab keeps ⌘1–⌘9 for itself, so use the app window (`npm run open`).
+
+## Data and backups
+
+Everything Workbench keeps is in one SQLite file, `workbench.db`, through Node's built-in
+`node:sqlite`: no database server, nothing to install. Initiatives and tasks, their links, Workshop
+items and Jira tickets have tables; settings, light acknowledgements and meeting alert state are JSON
+documents in a `docs` table. Each change is written in a transaction, and Auto-sort files each ticket
+(and any parent it brings along) whole or not at all. Secrets are never in it; they're in the Keychain.
+
+The schema is versioned with SQLite's `user_version`: `server/src/db.ts` runs any newer migrations at
+start, and a database from a newer Workbench is refused rather than misread.
+
+Backups go to `backups/` beside it: one the first time Workbench runs each day (checked hourly), and one
+whenever you click **Back up now** in Settings → Data, which also shows the files. The newest 14 are kept.
+Each is a complete copy, made safely while Workbench runs. To restore, quit Workbench, copy a backup over
+`workbench.db`, delete `workbench.db-wal` if it's there, and start Workbench again.
 
 ## Security
 

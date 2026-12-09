@@ -97,7 +97,7 @@ describe('Jira', () => {
     expect(creds.json()).toEqual({ site: SITE, email: 'me@example.com', tokenSaved: true });
     expect(creds.body).not.toContain(TOKEN);
     expect((await call('GET', '/api/jira')).body).not.toContain(TOKEN);
-    expect(await readFile(path.join(dir, 'settings.json'), 'utf8')).not.toContain(TOKEN);
+    for (const f of ['workbench.db', 'workbench.db-wal']) expect((await readFile(path.join(dir, f)).catch(() => Buffer.alloc(0))).includes(TOKEN)).toBe(false);
     expect((await call('POST', '/api/jira/test')).json()).toMatchObject({ ok: true, message: expect.stringContaining('2 open tickets') });
   });
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { occurrenceKey, type Meeting } from '../../shared/meetings.ts';
 import { defaultMeetingSettings } from '../../shared/settings.ts';
+import { Db } from '../src/db.ts';
 import { MeetingWatcher } from '../src/meetingWatcher.ts';
 
 const MIN = 60_000;
@@ -11,6 +12,7 @@ const MIN = 60_000;
 const T = new Date(2026, 11, 9, 10, 0).getTime();
 
 let dir: string;
+let db: Db;
 let now: number;
 let notices: string[];
 let sounds: string[];
@@ -21,7 +23,7 @@ function meeting(id: string, startMin: number): Meeting {
 
 function watcher(items: Meeting[], settings = defaultMeetingSettings()) {
   return new MeetingWatcher({
-    dataDir: dir,
+    db,
     meetings: () => items,
     settings: () => settings,
     publishWarning: () => {},
@@ -38,12 +40,14 @@ function watcher(items: Meeting[], settings = defaultMeetingSettings()) {
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'workbench-watch-'));
+  db = Db.open(dir);
   now = T;
   notices = [];
   sounds = [];
 });
 
 afterEach(async () => {
+  db.close();
   await rm(dir, { recursive: true, force: true });
 });
 

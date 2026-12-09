@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -8,7 +8,9 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import type { Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
+import { BackupService } from './backup.ts';
 import { CalendarService, calendarGreen } from './calendar.ts';
+import { Db } from './db.ts';
 import { EventHub } from './events.ts';
 import { flagsGreen, ItemError, ItemStore, tasksGreen } from './items.ts';
 import { ATLASSIAN_TOKEN, JiraService } from './jira.ts';
@@ -55,6 +57,8 @@ export interface App {
   calendar: CalendarService;
   watcher: MeetingWatcher;
   google: GoogleAuth;
+  db: Db;
+  backups: BackupService;
 }
 
 /** Test lights' keys and reason, so clearing them leaves real sources' alone. */
@@ -69,13 +73,15 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   registerGuards(app, opts.port);
 
   const hub = new EventHub();
-  const settings = await SettingsStore.load(opts.dataDir);
+  const db = Db.open(opts.dataDir);
+  const backups = new BackupService({ db, dataDir: opts.dataDir });
+  const settings = await SettingsStore.load(db);
   const lights = await LightsService.load(
-    opts.dataDir,
+    db,
     () => settings.get().lights,
     (l) => hub.publish({ type: 'lights', lights: l }),
   );
-  const workItems = await WorkItemStore.load(opts.dataDir, (items) => hub.publish({ type: 'workItems', items }));
+  const workItems = await WorkItemStore.load(db, (items) => hub.publish({ type: 'workItems', items }));
   // The Tasks light: due tasks, flagged tasks, and new tickets in the Jira inbox. Initiatives: flagged ones.
   let jira: JiraService | null = null;
   const updateTasksLight = () => {
@@ -83,13 +89,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     lights.setSignal('tasks', { green: [...tasksGreen(items.list(), new Date()), ...flagsGreen(items.list(), 'task'), ...inbox], red: null });
     lights.setSignal('initiatives', { green: flagsGreen(items.list(), 'initiative'), red: null });
   };
-  const items = await ItemStore.load(opts.dataDir, (list) => {
+  const items = await ItemStore.load(db, (list) => {
     hub.publish({ type: 'items', items: list });
     jira?.itemsChanged();
     updateTasksLight();
   });
   jira = new JiraService({
-    dataDir: opts.dataDir,
+    db,
     settings: () => settings.get(),
     secrets: opts.secrets,
     items,
@@ -114,7 +120,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     opts.fetchImpl,
   );
   const watcher = new MeetingWatcher({
-    dataDir: opts.dataDir,
+    db,
     meetings: () => calendar.live(),
     settings: () => settings.get().meetings,
     publishWarning: (warning) => hub.publish({ type: 'meetingWarning', warning }),
@@ -128,6 +134,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     calendar.start();
     watcher.start();
     jiraSvc.start();
+    backups.start();
     lightTimer = setInterval(() => {
       updateCalendarLight();
       updateTasksLight();
@@ -137,12 +144,15 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     calendar.stop();
     watcher.stop();
     jiraSvc.stop();
+    backups.stop();
     if (lightTimer) clearInterval(lightTimer);
   });
   const startedAt = new Date().toISOString();
   let testCount = 0;
 
   app.addHook('onClose', async () => hub.closeAll());
+  // Last: everything above has stopped writing.
+  app.addHook('onClose', async () => db.close());
 
   app.get('/api/health', async (): Promise<Health> => ({
     ok: true,
@@ -461,7 +471,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
         continue;
       }
       try {
-        await apply(s);
+        // Each ticket, with any parent it brings along, is filed whole or not at all.
+        await items.batch(() => apply(s));
       } catch (err) {
         errors.push(`${key}: ${(err as Error).message}`);
       }
@@ -470,6 +481,23 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
 
   app.delete<{ Params: { id: string; linkId: string } }>('/api/items/:id/links/:linkId', async (req) => items.removeLink(req.params.id, req.params.linkId));
+
+  // ---------- Data: the database and its backups ----------
+  const dataInfo = () => {
+    const size = (f: string) => {
+      try {
+        return statSync(f).size;
+      } catch {
+        return 0;
+      }
+    };
+    return { file: db.file, size: size(db.file) + size(`${db.file}-wal`), schema: db.version(), backupDir: backups.dir, backups: backups.list() };
+  };
+  app.get('/api/data', async () => dataInfo());
+  app.post('/api/data/backup', async () => {
+    backups.backUp('manual');
+    return dataInfo();
+  });
 
   app.post('/api/secrets/check', async () => checkSecrets(opts.secrets));
 
@@ -509,7 +537,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return reply.code(404).send({ error: `Not found: ${req.method} ${req.url}` });
   });
 
-  return { app, lights, hub, workItems, items, jira: jiraSvc, calendar, watcher, google };
+  return { app, lights, hub, workItems, items, jira: jiraSvc, calendar, watcher, google, db, backups };
 }
 
 function escapeHtml(s: string): string {

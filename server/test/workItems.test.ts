@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -40,8 +40,7 @@ describe('work items API', () => {
     expect(done.doneAt).toBeTruthy();
     expect((await call('PUT', `/api/work-items/${added.id}`, { status: 'open' })).json().doneAt).toBeNull();
 
-    const onDisk = JSON.parse(await readFile(path.join(dir, 'work-items.json'), 'utf8'));
-    expect(onDisk.items).toHaveLength(1);
+    expect(built.db.all('SELECT id FROM work_items')).toHaveLength(1);
     await built.app.close();
     built = await make();
     expect((await call('GET', '/api/work-items')).json()[0].title).toBe('ISO week numbers');

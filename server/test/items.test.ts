@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -39,8 +39,8 @@ describe('items API', () => {
     expect(done).toMatchObject({ status: 'done', closedBy: 'you' });
     expect(done.history.map((h: { text: string }) => h.text)).toEqual(['Created', 'Linked SNAP-1', 'Linked SNAP-2', 'Marked done']);
 
-    const onDisk = JSON.parse(await readFile(path.join(dir, 'items.json'), 'utf8'));
-    expect(onDisk.items).toHaveLength(2);
+    expect(built.db.all('SELECT id FROM items')).toHaveLength(2);
+    expect(built.db.all<{ jira_key: string }>('SELECT jira_key FROM item_links ORDER BY position').map((l) => l.jira_key)).toEqual(['SNAP-1', 'SNAP-2']);
     await built.app.close();
     built = await make();
     const items = (await call('GET', '/api/items')).json();

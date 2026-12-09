@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
 import {
   cleanDetails,
   cleanPage,
@@ -10,7 +9,7 @@ import {
   type WorkItemDraft,
   type WorkItemPatch,
 } from '../../shared/workItems.ts';
-import { readJson, writeJson } from './store.ts';
+import { syncRows, type Db } from './db.ts';
 
 export class WorkItemError extends Error {
   readonly status: number;
@@ -21,24 +20,26 @@ export class WorkItemError extends Error {
   }
 }
 
-/** work-items.json in the data folder. Calls `onChange` with the list after every change. */
+/** Workshop items, in the work_items table. Calls `onChange` with the list after every change. */
 export class WorkItemStore {
-  private readonly file: string;
+  private readonly db: Db;
   private readonly onChange: (items: WorkItem[]) => void;
   private readonly now: () => Date;
   private items: WorkItem[];
 
-  private constructor(file: string, items: WorkItem[], onChange: (items: WorkItem[]) => void, now: () => Date) {
-    this.file = file;
+  private constructor(db: Db, items: WorkItem[], onChange: (items: WorkItem[]) => void, now: () => Date) {
+    this.db = db;
     this.items = items;
     this.onChange = onChange;
     this.now = now;
   }
 
-  static async load(dataDir: string, onChange: (items: WorkItem[]) => void, now: () => Date = () => new Date()): Promise<WorkItemStore> {
-    const file = path.join(dataDir, 'work-items.json');
-    const raw = (await readJson(file)) as { items?: unknown } | undefined;
-    return new WorkItemStore(file, normalizeItems(raw?.items), onChange, now);
+  static async load(db: Db, onChange: (items: WorkItem[]) => void, now: () => Date = () => new Date()): Promise<WorkItemStore> {
+    const rows = db.all<{ id: string; title: string; details: string; page: string | null; status: string; created_at: string; updated_at: string; done_at: string | null }>(
+      'SELECT * FROM work_items ORDER BY position',
+    );
+    const raw = rows.map((r) => ({ id: r.id, title: r.title, details: r.details, page: r.page, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at }));
+    return new WorkItemStore(db, normalizeItems(raw), onChange, now);
   }
 
   list(): WorkItem[] {
@@ -119,7 +120,16 @@ export class WorkItemStore {
   }
 
   private async save(items: WorkItem[]): Promise<void> {
-    await writeJson(this.file, { items });
+    const db = this.db;
+    const values = (i: WorkItem) => [i.title, i.details, i.page, i.status, i.createdAt, i.updatedAt, i.doneAt] as const;
+    db.tx(() =>
+      syncRows(this.items, items, {
+        insert: (i, pos) => db.run('INSERT INTO work_items (id, position, title, details, page, status, created_at, updated_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', i.id, pos, ...values(i)),
+        update: (i, _before, pos) => db.run('UPDATE work_items SET position = ?, title = ?, details = ?, page = ?, status = ?, created_at = ?, updated_at = ?, done_at = ? WHERE id = ?', pos, ...values(i), i.id),
+        position: (id, pos) => db.run('UPDATE work_items SET position = ? WHERE id = ?', pos, id),
+        remove: (id) => db.run('DELETE FROM work_items WHERE id = ?', id),
+      }),
+    );
     this.items = items;
     this.onChange(items);
   }

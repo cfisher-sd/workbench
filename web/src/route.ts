@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { isTabId } from '../../shared/tabs.ts';
 import type { TabId } from '../../shared/types.ts';
 
-export const SETTINGS_SECTIONS = ['tabs', 'lights', 'integrations', 'meetings', 'general'] as const;
+export const SETTINGS_SECTIONS = ['tabs', 'lights', 'integrations', 'meetings', 'data', 'general'] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export const SECTION_LABELS: Record<SettingsSection, string> = {
@@ -10,6 +10,7 @@ export const SECTION_LABELS: Record<SettingsSection, string> = {
   lights: 'Lights',
   integrations: 'Integrations',
   meetings: 'Meetings',
+  data: 'Data',
   general: 'General',
 };
 

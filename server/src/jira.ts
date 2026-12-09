@@ -1,14 +1,13 @@
 // Jira Cloud's REST API with your email and an API token (Basic auth). Read-only: Workbench searches and
 // reads issues, and never changes anything in Jira.
 
-import path from 'node:path';
 import { emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type StatusCategory } from '../../shared/jira.ts';
 import { inboxKeys, linkedKeys, syncItems } from '../../shared/jiraSync.ts';
 import type { Settings } from '../../shared/settings.ts';
 import { Backoff } from './google.ts';
 import type { ItemStore } from './items.ts';
 import type { SecretStore } from './secrets.ts';
-import { readJson, writeJson } from './store.ts';
+import type { Db } from './db.ts';
 
 /** Keychain account for the Atlassian API token. */
 export const ATLASSIAN_TOKEN = 'atlassian-token';
@@ -148,15 +147,10 @@ export class JiraClient {
   }
 }
 
-interface Saved {
-  tickets?: unknown;
-  dismissed?: unknown;
-}
-
 /**
  * Polls Jira: the tickets assigned to you that aren't done, and every ticket an item links. Then it
  * moves linked items (see syncItems) and works out the inbox. Tickets and dismissals are kept in
- * jira.json, so a reopen that happens while Workbench is off is still seen.
+ * the jira_tickets table, so a reopen that happens while Workbench is off is still seen.
  */
 export class JiraService {
   private state: JiraState = emptyJiraState();
@@ -164,9 +158,8 @@ export class JiraService {
   private timer: NodeJS.Timeout | null = null;
   private inflight: Promise<void> | null = null;
   private readonly backoff = new Backoff();
-  private readonly file: string;
   private readonly deps: {
-    dataDir: string;
+    db: Db;
     settings: () => Settings;
     secrets: SecretStore;
     items: ItemStore;
@@ -177,7 +170,6 @@ export class JiraService {
 
   constructor(deps: JiraService['deps']) {
     this.deps = deps;
-    this.file = path.join(deps.dataDir, 'jira.json');
   }
 
   private now(): Date {
@@ -185,13 +177,15 @@ export class JiraService {
   }
 
   async load(): Promise<void> {
-    const saved = ((await readJson(this.file)) ?? {}) as Saved;
-    if (saved.tickets && typeof saved.tickets === 'object') {
-      this.state.tickets = Object.fromEntries(Object.entries(saved.tickets as Record<string, JiraTicket>).map(([k, t]) => [k, normalizeTicket(t)]));
+    const db = this.deps.db;
+    for (const row of db.all<{ key: string; data: string }>('SELECT key, data FROM jira_tickets')) {
+      try {
+        this.state.tickets[row.key] = normalizeTicket(JSON.parse(row.data) as JiraTicket);
+      } catch {
+        // A bad row is refetched on the next sync.
+      }
     }
-    if (saved.dismissed && typeof saved.dismissed === 'object') {
-      for (const [k, v] of Object.entries(saved.dismissed as Record<string, unknown>)) if (typeof v === 'string') this.dismissed.set(k, v);
-    }
+    for (const row of db.all<{ key: string; at: string }>('SELECT key, at FROM jira_dismissed')) this.dismissed.set(row.key, row.at);
     this.state.configured = await this.configured();
     this.recomputeInbox();
   }
@@ -320,6 +314,13 @@ export class JiraService {
   }
 
   private save(): Promise<void> {
-    return writeJson(this.file, { tickets: this.state.tickets, dismissed: Object.fromEntries(this.dismissed) });
+    const db = this.deps.db;
+    db.tx(() => {
+      db.run('DELETE FROM jira_tickets');
+      for (const t of Object.values(this.state.tickets)) db.run('INSERT INTO jira_tickets (key, data) VALUES (?, ?)', t.key, JSON.stringify(t));
+      db.run('DELETE FROM jira_dismissed');
+      for (const [key, at] of this.dismissed) db.run('INSERT INTO jira_dismissed (key, at) VALUES (?, ?)', key, at);
+    });
+    return Promise.resolve();
   }
 }
