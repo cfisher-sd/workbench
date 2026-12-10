@@ -1,3 +1,5 @@
+import { emptySlackState, type SlackState } from '../../shared/slack.ts';
+import { SlackView } from './views/SlackView.tsx';
 import { emptyReviewState, type ReviewState } from '../../shared/reviews.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Health } from '../../shared/api.ts';
@@ -39,6 +41,7 @@ export function App() {
   const [jira, setJira] = useState<JiraState | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [reviews, setReviews] = useState<ReviewState>(emptyReviewState());
+  const [slack, setSlack] = useState<SlackState>(emptySlackState());
   const [quickAdd, setQuickAdd] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [calendar, setCalendar] = useState<CalendarState | null>(null);
@@ -50,8 +53,9 @@ export function App() {
   const now = useNow(1000);
 
   useEffect(() => {
-    Promise.all([api.settings(), api.lights(), api.health(), api.workItems(), api.calendar(), api.alerts(), api.items(), api.jira(), api.sessions(), api.reviews()])
-      .then(([s, l, h, w, c, a, it, j, ss, rv]) => {
+    Promise.all([api.settings(), api.lights(), api.health(), api.workItems(), api.calendar(), api.alerts(), api.items(), api.jira(), api.sessions(), api.reviews(), api.slack()])
+      .then(([s, l, h, w, c, a, it, j, ss, rv, sl]) => {
+        setSlack(sl);
         setSessions(ss);
         setReviews(rv);
         setJira(j);
@@ -72,6 +76,7 @@ export function App() {
       if (e.type === 'jira') setJira(e.jira);
       if (e.type === 'agents') setSessions(e.sessions);
       if (e.type === 'reviews') setReviews(e.reviews);
+      if (e.type === 'slack') setSlack(e.slack);
       if (e.type === 'calendar') setCalendar(e.calendar);
       if (e.type === 'alerts') setAlerts(e.alerts);
       if (e.type === 'meetingWarning') {
@@ -153,7 +158,8 @@ export function App() {
         {route.kind === 'tab' && route.tab === 'initiatives' && <InitiativesView items={items} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'agents' && settings && <AgentsView sessions={sessions} settings={settings} items={items} workItems={workItems} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'assistant' && settings && <AssistantView sessions={sessions} reviews={reviews} settings={settings} items={items} focus={route.focus} />}
-        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives', 'agents', 'assistant'].includes(route.tab) && <Placeholder tab={route.tab} />}
+        {route.kind === 'tab' && route.tab === 'slack' && settings && <SlackView slack={slack} settings={settings} />}
+        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives', 'agents', 'assistant', 'slack'].includes(route.tab) && <Placeholder tab={route.tab} />}
         {route.kind === 'settings' && (
           <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} jira={jira} />
         )}

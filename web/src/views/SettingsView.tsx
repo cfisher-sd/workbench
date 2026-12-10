@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SlackSettings } from './SlackSettings.tsx';
 import type { Health } from '../../../shared/api.ts';
 import { lightLevel, type Lights } from '../../../shared/lights.ts';
 import type { Settings } from '../../../shared/settings.ts';
@@ -46,6 +47,7 @@ export function SettingsView({ section, settings, save, lights, health, jira }: 
         <>
           <GoogleSettings />
           <JiraSettings jira={jira} />
+          <SlackSettings settings={settings} save={save} />
           <IntegrationsSettings />
         </>
       )}

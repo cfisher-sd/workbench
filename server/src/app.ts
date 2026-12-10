@@ -15,6 +15,9 @@ import { BackupService } from './backup.ts';
 import { Git } from './git.ts';
 import { GitHub } from './github.ts';
 import { ReviewService } from './reviews.ts';
+import { ClaudeBridge } from './claudeBridge.ts';
+import { SlackService } from './slack.ts';
+import { waitingOnYou, type SlackState } from '../../shared/slack.ts';
 import { briefingPrompt, dailyDue, dayTitle } from '../../shared/assistant.ts';
 import { repoSlug, reviewPrompt } from '../../shared/reviews.ts';
 import { TerminalHost } from './pty.ts';
@@ -55,6 +58,8 @@ export interface AppOptions {
   fetchImpl?: typeof fetch;
   /** What runs as `claude` in a session's terminal. Tests pass a stand-in script. */
   claudeBin?: string;
+  /** What the Claude bridge (Slack) runs as `claude`: tests use a stand-in. */
+  bridgeBin?: string;
   /** What runs as `gh`: tests use a stand-in. */
   ghBin?: string;
   /** Polls the calendar and watches for meetings. Off in tests, which drive them by hand. */
@@ -152,6 +157,25 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const asked = reviews.get().items.map((r) => ({ key: `review:${r.url}`, text: `Review requested: ${r.repo}#${r.number} ${r.title}` }));
     lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked] });
   }
+  const slackSignal = (s: SlackState) => ({
+    red: null,
+    green: waitingOnYou(s.items).map((i) => ({ key: `slack:${i.id}`, text: `${i.kind === 'dm' ? `DM from ${i.author}` : `${i.author} in ${i.channelName}`}: ${i.text.slice(0, 80)}` })),
+  });
+  const slack = new SlackService({
+    db,
+    bridge: new ClaudeBridge(opts.dataDir, opts.bridgeBin),
+    settings: () => settings.get().slack,
+    saveUserId: async (userId) => {
+      const saved = await settings.save({ ...settings.get(), slack: { ...settings.get().slack, userId } });
+      hub.publish({ type: 'settings', settings: saved });
+    },
+    onChange: (state) => {
+      hub.publish({ type: 'slack', slack: state });
+      lights.setSignal('slack', slackSignal(state));
+    },
+  });
+  slack.load();
+  lights.setSignal('slack', slackSignal(slack.get()));
   const github = new GitHub(undefined, opts.ghBin);
   const git = new Git();
   const reviews = new ReviewService({
@@ -192,6 +216,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     // Open pull requests are checked now and then, so a merge shows without opening the session.
     prTimer = setInterval(() => void agents.refreshOpenPrs().then(() => linkPrs(agents.list())), 10 * 60_000);
     reviews.start();
+    slack.start();
     // The day's thread starts itself once a weekday morning, at the time set.
     dailyTimer = setInterval(() => void autoDaily().catch((err: Error) => app.log.warn({ err: err.message }, 'day thread')), 60_000);
   }
@@ -204,6 +229,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (prTimer) clearInterval(prTimer);
     if (dailyTimer) clearInterval(dailyTimer);
     reviews.stop();
+    slack.stop();
   });
   const startedAt = new Date().toISOString();
   let testCount = 0;
@@ -703,6 +729,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
         inbox: jira.inbox.flatMap((k) => (jira.tickets[k] ? [jira.tickets[k]] : [])),
         sessions: agents.list(),
         reviews: reviews.get().items,
+        slack: settings.get().slack.enabled ? waitingOnYou(slack.get().items) : null,
       },
       folder,
     );
@@ -715,13 +742,26 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const doc = (db.getDoc('assistant') ?? {}) as { lastAuto?: string };
     if (doc.lastAuto === today) return;
     if (!agents.list().some((s) => s.day === today)) {
-      // Fresher review requests for the briefing; a failure leaves the last list.
-      await reviews.refresh();
+      // Fresher review requests and Slack for the briefing; a failure leaves the last list.
+      await Promise.all([reviews.refresh(), settings.get().slack.enabled ? slack.refresh() : Promise.resolve()]);
       startDay(now);
     }
     db.setDoc('assistant', { ...doc, lastAuto: today });
   }
   app.post('/api/assistant/today', async () => startDay());
+  // ---------- Slack, through the Claude bridge ----------
+  app.get('/api/slack', async () => slack.get());
+  app.post('/api/slack/refresh', async () => {
+    await slack.refresh();
+    return slack.get();
+  });
+  app.post('/api/slack/test', async () => {
+    try {
+      return { ok: true, message: await slack.test() };
+    } catch (err) {
+      return { ok: false, message: (err as Error).message };
+    }
+  });
   app.get('/api/reviews', async () => reviews.get());
   app.post('/api/reviews/refresh', async () => {
     await reviews.refresh();

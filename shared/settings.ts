@@ -1,5 +1,6 @@
 import { isSystemSound, type SystemSound } from './calendar.ts';
 import { defaultAgentSettings, normalizeAgentSettings, type AgentSettings } from './agents.ts';
+import { defaultSlackSettings, normalizeSlackSettings, type SlackSettings } from './slack.ts';
 import { cleanSite, DEFAULT_JIRA_SITE, type JiraSettings } from './jira.ts';
 import { defaultLightPrefs, normalizeLightPrefs, type LightPrefs } from './lights.ts';
 import { ALL_TABS, normalizeHidden, normalizeOrder } from './tabs.ts';
@@ -30,6 +31,7 @@ export interface Settings {
   calendar: { pollSeconds: number };
   jira: JiraSettings;
   agents: AgentSettings;
+  slack: SlackSettings;
 }
 
 export function defaultMeetingSettings(): MeetingSettings {
@@ -54,6 +56,7 @@ export function defaultSettings(): Settings {
     calendar: { pollSeconds: 180 },
     jira: { site: DEFAULT_JIRA_SITE, email: '', pollSeconds: 180 },
     agents: defaultAgentSettings(),
+    slack: defaultSlackSettings(),
   };
 }
 
@@ -99,5 +102,6 @@ export function normalizeSettings(raw: unknown): Settings {
       pollSeconds: int(obj(r.jira).pollSeconds, 60, 3600, 180),
     },
     agents: normalizeAgentSettings(r.agents),
+    slack: normalizeSlackSettings(r.slack),
   };
 }

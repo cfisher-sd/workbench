@@ -6,6 +6,7 @@ import type { Item } from './items.ts';
 import type { JiraTicket } from './jira.ts';
 import type { Meeting } from './meetings.ts';
 import type { ReviewRequest } from './reviews.ts';
+import type { SlackItem } from './slack.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -43,6 +44,8 @@ export interface BriefingInput {
   inbox: readonly Pick<JiraTicket, 'key' | 'summary' | 'status'>[];
   sessions: readonly Session[];
   reviews: readonly ReviewRequest[];
+  /** Mentions and DMs you haven't dealt with; null when Slack is off. */
+  slack?: readonly SlackItem[] | null;
   calendarLive: boolean;
 }
 
@@ -85,6 +88,13 @@ export function briefingPrompt(b: BriefingInput, folder: string): string {
   if (b.reviews.length === 0) lines.push('- none');
   for (const r of b.reviews.slice(0, 15)) lines.push(`- ${r.repo}#${r.number} “${r.title}” by ${r.author}${r.draft ? ' (draft)' : ''}`);
   if (b.reviews.length > 15) lines.push(`- …and ${b.reviews.length - 15} more`);
+
+  if (b.slack) {
+    lines.push('', 'Slack mentions and DMs I haven’t answered (last 48 hours):');
+    if (b.slack.length === 0) lines.push('- none');
+    for (const m of b.slack.slice(0, 15)) lines.push(`- ${m.kind === 'dm' ? `DM from ${m.author}` : `${m.author} in ${m.channelName}`}: “${m.text.slice(0, 160)}” (${m.permalink})`);
+    if (b.slack.length > 15) lines.push(`- …and ${b.slack.length - 15} more`);
+  }
 
   lines.push(
     '',

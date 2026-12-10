@@ -14,7 +14,6 @@ export const TAB_LABELS: Record<TabId, string> = {
 
 /** What each tab not built yet will do, and the build phase it lands in. Shown on its placeholder. */
 export const TAB_PLANS: Partial<Record<TabId, { phase: string; does: string }>> = {
-  slack: { phase: 'Phase 2b', does: 'Mentions and DMs from the last 48 hours, plus saved items, read through the Claude bridge.' },
 };
 
 export function isTabId(value: unknown): value is TabId {

@@ -10,14 +10,14 @@ shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
 | Tab | Phase |
 | --- | --- |
 | Calendar, with meeting warnings | 2 ✅ |
-| Slack | 2b |
+| Slack: mentions, DMs and saved items, through Claude | 2b ✅ |
 | Initiatives and Tasks | 3 ✅ (local; Jira sync next) |
 | Agents: sessions in worktrees, terminal view, finishing with a pull request | 4–7 ✅ |
 | Assistant: chats with Claude about code, initiatives and artifacts | 8 ✅ |
 | Local PR review, Conductor, Bakery | 9–10 |
 
-The **Workshop**, **Calendar**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs are built:
-see below.
+The **Workshop**, **Calendar**, **Slack**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs
+are built: see below.
 
 ## Requirements
 
@@ -124,6 +124,25 @@ How it works and what can go wrong:
   approved. Ask them to allow the OAuth client.
 - Rate limits back off: Workbench waits as long as Google asks, or doubles its wait.
 - **Sign out** revokes the token at Google and deletes it. **Remove client** deletes the client too.
+
+## Slack
+
+Mentions and DMs from the last 48 hours, and your saved items. Turn it on in Settings → Integrations →
+Slack (it's off until you do; **Test Slack** checks the connection and learns your Slack user id).
+
+- **How it reads Slack:** Workbench runs Claude headless (`claude -p`) with your claude.ai Slack
+  connector, so it keeps no Slack token. The run is locked down: `--permission-mode dontAsk` with only
+  Slack's read tools allowed (search, read channel and thread, user profiles, reactions), every Slack
+  tool that writes and the built-in file, shell and web tools hidden outright, in Workbench's data
+  folder, with a JSON schema for the answer (checked again by Workbench: links must be Slack's), and
+  `--no-session-persistence`. It runs every 10 minutes while on (Haiku by default, a few cents a run)
+  and on **Refresh**. The tab shows when it last read and how long and how much the run took.
+- **Handled:** the connector can't see what you've read, so Workbench works it out from what you wrote
+  and reacted to. A DM is handled once you wrote anything later in it; a mention once you replied in its
+  thread; either once you reacted to it. Handled ones fold into a closed **Handled** group.
+- **Lights and briefing:** mentions and DMs you haven't handled light the Slack tab, and go in the
+  Assistant's morning briefing. **Add as task** makes a task linked to the message.
+- The last read is kept in the database, so a restart shows it at once.
 
 ## Initiatives and Tasks
 

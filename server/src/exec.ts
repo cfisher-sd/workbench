@@ -10,6 +10,8 @@ export interface RunOptions {
   cwd?: string;
   input?: string;
   timeoutMs?: number;
+  /** The whole environment; the server's own when left out. */
+  env?: Record<string, string>;
 }
 
 /** Runs a command without a shell. Never throws: a missing binary comes back as code 127. */
@@ -26,7 +28,7 @@ export const run: Runner = (cmd, args, opts = {}) =>
         resolve(r);
       }
     };
-    const child = spawn(cmd, args, { cwd: opts.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(cmd, args, { cwd: opts.cwd, env: opts.env, stdio: ['pipe', 'pipe', 'pipe'] });
     const timer = opts.timeoutMs
       ? setTimeout(() => {
           child.kill('SIGTERM');

@@ -6,6 +6,7 @@ import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
 import type { BranchChanges, Session, WorktreeInfo } from '../../shared/agents.ts';
 import type { ReviewState } from '../../shared/reviews.ts';
+import type { SlackState } from '../../shared/slack.ts';
 import type { JiraState, JiraTicket, NewTicket } from '../../shared/jira.ts';
 
 export interface DataInfo {
@@ -88,6 +89,9 @@ export const api = {
   interruptClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/interrupt`, {}),
   closeClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/close`, {}),
   removeSession: (id: string, o: { worktree: boolean; branch: boolean }) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/remove`, o),
+  slack: () => request<SlackState>('GET', '/api/slack'),
+  refreshSlack: () => request<SlackState>('POST', '/api/slack/refresh', {}),
+  testSlack: () => request<{ ok: boolean; message: string }>('POST', '/api/slack/test', {}),
   reviews: () => request<ReviewState>('GET', '/api/reviews'),
   refreshReviews: () => request<ReviewState>('POST', '/api/reviews/refresh', {}),
   reviewChat: (url: string) => request<Session>('POST', '/api/reviews/chat', { url }),
