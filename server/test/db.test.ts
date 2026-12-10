@@ -71,7 +71,7 @@ describe('Db', () => {
 
 describe('ItemStore on SQLite', () => {
   it('keeps order, links and flags across a reload, and undoes a failed batch', async () => {
-    const store = await ItemStore.load(db, () => {});
+    const store = await ItemStore.load(db, path.join(dir, 'projects'), () => {});
     const init = await store.add({ kind: 'initiative', title: 'Shop' });
     const task = await store.add({ kind: 'task', title: 'Prices', parentId: init.id, links: [{ type: 'jira', key: 'SNAP-1' }, { type: 'url', url: 'https://example.com', label: 'Spec' }] });
     await store.add({ kind: 'task', title: 'Loose' });
@@ -86,7 +86,7 @@ describe('ItemStore on SQLite', () => {
     expect(store.list().map((i) => i.title)).toEqual(['Shop', 'Prices', 'Loose']);
 
     await store.remove(init.id);
-    const again = await ItemStore.load(db, () => {});
+    const again = await ItemStore.load(db, path.join(dir, 'projects'), () => {});
     expect(again.list()).toEqual(store.list());
     expect(again.list()[0]).toMatchObject({ title: 'Prices', parentId: null, links: [{ type: 'jira', key: 'SNAP-1' }, { type: 'url', label: 'Spec' }] });
   });

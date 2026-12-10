@@ -1,6 +1,6 @@
-import { useEffect, useState, type CSSProperties, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { lookOf } from '../../../shared/look.ts';
-import { childrenOf, descendantsOf, dueLabel, initiativeOrder, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
+import { canHold, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { FlagNote } from '../components/FlagNote.tsx';
 import { InitiativeBoard } from '../components/InitiativeBoard.tsx';
@@ -10,32 +10,49 @@ import { LinkChips } from '../components/LinkChips.tsx';
 import { TaskRow } from '../components/TaskRow.tsx';
 import { useNow } from '../useNow.ts';
 
-/** An initiative's own header colour and pattern (see shared/look.ts). */
-function look(id: string, className: string): { className: string; style: CSSProperties } {
+/** An item's own header colour and pattern (see shared/look.ts). */
+export function look(id: string, className: string): { className: string; style: CSSProperties } {
   const { hue, pattern } = lookOf(id);
   return { className: `${className} look look-${pattern}`, style: { '--look-hue': hue } as CSSProperties };
 }
 
 const IMPORTANCE: Record<number, string> = { 3: 'high', 2: 'medium', 1: 'low' };
+/** The project tab last shown; NO_PROJECT for initiatives outside any project. */
+const PROJECT_KEY = 'workbench.project';
+const NO_PROJECT = '-';
+
+/** The project an item is in (itself, for a project), or null. */
+function projectOf(items: readonly Item[], id: string): Item | null {
+  const self = items.find((i) => i.id === id);
+  if (self?.kind === 'project') return self;
+  return pathOf(items, id).find((p) => p.kind === 'project') ?? null;
+}
 
 /**
- * Long-term initiatives as a board: each one a full-height column, pinned ones first, then the most
- * recently active; the board scrolls sideways. Inside a column everything is open and stacked, and the
- * column scrolls on its own.
+ * Projects as tabs, each one a folder in the projects folder. A project's initiatives are a board: each
+ * a full-height column, pinned ones first, then the most recently active; the board scrolls sideways.
+ * Inside a column: its entries (each with its stage), tasks and sub-initiatives, stacked.
  */
-export function InitiativesView({ items, focus }: { items: Item[]; focus?: string }) {
+export function InitiativesView({ items, focus, projectsDir }: { items: Item[]; focus?: string; projectsDir: string | null }) {
   const now = new Date(useNow(60_000));
   const [error, setError] = useState<string | null>(null);
   // Sub-initiatives start open; this holds the ones you folded (or, done ones, opened).
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(() => localStorage.getItem(PROJECT_KEY));
+  const choose = (id: string) => {
+    setChosen(id);
+    localStorage.setItem(PROJECT_KEY, id);
+  };
 
-  // Arriving at an initiative (from a task's chip): unfold everything above it and bring it into view.
+  // Arriving at an item (from a task's chip): its project's tab, everything above it unfolded, in view.
   useEffect(() => {
     if (!focus || focus.startsWith('board:')) return;
+    const p = projectOf(items, focus);
+    choose(p?.id ?? NO_PROJECT);
     setToggled((cur) => {
       const next = new Set(cur);
-      for (const p of [...pathOf(items, focus), items.find((i) => i.id === focus)]) if (p && p.status === 'open') next.delete(p.id);
+      for (const x of [...pathOf(items, focus), items.find((i) => i.id === focus)]) if (x && x.status === 'open') next.delete(x.id);
       return next;
     });
     setTimeout(() => document.getElementById(`item-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }), 50);
@@ -51,47 +68,112 @@ export function InitiativesView({ items, focus }: { items: Item[]; focus?: strin
       return next;
     });
 
-  // An initiative opened full screen: its tasks on a board.
+  // An initiative opened full screen: its entries by stage.
   const boardItem = focus?.startsWith('board:') ? items.find((i) => i.id === focus.slice(6) && i.kind === 'initiative') : undefined;
   if (boardItem) return <InitiativeBoard key={boardItem.id} item={boardItem} items={items} />;
 
-  const top = childrenOf(items, null).filter((i) => i.kind === 'initiative');
+  const projects = items.filter((i) => i.kind === 'project');
+  const openProjects = initiativeOrder(items, projects.filter((p) => p.status === 'open'));
+  const closedProjects = projects.filter((p) => p.status !== 'open');
+  const loose = childrenOf(items, null).filter((i) => i.kind === 'initiative');
+  const tabs = [...openProjects, ...closedProjects];
+  // The chosen tab if it's still there, else the first project, else the initiatives outside projects.
+  const project = tabs.find((p) => p.id === chosen) ?? (chosen === NO_PROJECT && loose.length > 0 ? null : (tabs[0] ?? null));
+  const top = project ? childrenOf(items, project.id).filter((i) => i.kind === 'initiative') : loose;
   const openTop = initiativeOrder(items, top.filter((i) => i.status === 'open'));
   const closedTop = top.filter((i) => i.status !== 'open');
   const ctx: Ctx = { items, now, toggled, toggle, editing, setEditing, onError: setError };
+  const act = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
 
   return (
     <section className="page init-page">
       <div className="init-page-head">
         <div>
           <h1>Initiatives</h1>
-          <p className="muted small">Pinned first, then the most recently active. Each holds tasks and sub-initiatives, and links to any number of Jira tickets.</p>
+          <p className="muted small">
+            Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their entries folders inside those. Whatever you or an agent saves there shows up here.
+          </p>
         </div>
-        <AddItem kind="initiative" parentId={null} placeholder="Add an initiative" onError={setError} compact />
       </div>
-      {error && <p className="error">{error}</p>}
-      <div className="init-board">
-        {openTop.length === 0 && <p className="muted">No open initiatives.</p>}
-        {openTop.map((i) => (
-          <InitiativeColumn key={i.id} item={i} ctx={ctx} />
+      <nav className="project-tabs" aria-label="Projects">
+        {tabs.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            {...look(p.id, `project-tab${p.id === project?.id ? ' on' : ''}${p.status !== 'open' ? ' is-done' : ''}`)}
+            aria-pressed={p.id === project?.id}
+            onClick={() => choose(p.id)}
+          >
+            {p.pinnedFirst && <span aria-hidden="true">📌 </span>}
+            {p.title}
+          </button>
         ))}
-        {closedTop.length > 0 && (
-          <section className="init-col done-col">
-            <div className="init-col-head">
-              <h2 className="init-col-title muted">
-                Done and dropped <span className="count">{closedTop.length}</span>
-              </h2>
-            </div>
-            <div className="init-col-body">
-              <ul className="initiatives">
-                {closedTop.map((i) => (
-                  <InitiativeNode key={i.id} item={i} ctx={ctx} depth={1} />
-                ))}
-              </ul>
-            </div>
-          </section>
+        {loose.length > 0 && (
+          <button type="button" className={`project-tab plain${project === null ? ' on' : ''}`} aria-pressed={project === null} onClick={() => choose(NO_PROJECT)}>
+            No project
+          </button>
         )}
-      </div>
+        <AddItem kind="project" parentId={null} placeholder="New project" onError={setError} compact onAdded={(p) => choose(p.id)} />
+      </nav>
+      {error && <p className="error">{error}</p>}
+      {tabs.length === 0 && loose.length === 0 ? (
+        <div className="card empty-projects">
+          <p>No projects yet. Make one above: it becomes a folder, with its initiatives and entries as folders inside it.</p>
+          <p className="muted small">A folder you make there yourself becomes a project too.</p>
+        </div>
+      ) : (
+        <>
+          {project ? (
+            <div className="project-bar">
+              <span className="row-actions">
+                <button
+                  type="button"
+                  className={`btn small icon-btn pin-btn${project.pinnedFirst ? ' on' : ''}`}
+                  aria-pressed={project.pinnedFirst}
+                  aria-label={project.pinnedFirst ? `Unpin ${project.title}` : `Pin ${project.title}`}
+                  title={project.pinnedFirst ? 'Pinned: the first tab. Press to unpin.' : 'Pin it as the first tab'}
+                  onClick={() => act(api.updateItem(project.id, { pinnedFirst: !project.pinnedFirst }))}
+                >
+                  📌
+                </button>
+                <RevealButton item={project} onError={setError} />
+                <EditButton item={project} editing={editing === project.id} onClick={() => setEditing(editing === project.id ? null : project.id)} />
+              </span>
+              <InitMeta item={project} ctx={ctx} />
+              <FlagNote item={project} />
+              <AddItem kind="initiative" parentId={project.id} placeholder="Add an initiative" onError={setError} compact />
+            </div>
+          ) : (
+            <div className="project-bar">
+              <p className="muted small">Initiatives outside any project (from Jira, say). Move one into a project from its ✎.</p>
+            </div>
+          )}
+          {project && editing === project.id && <ItemDetail key={project.id} item={project} items={items} onError={setError} />}
+          {project?.notes && editing !== project.id && <p className="item-details project-notes">{project.notes}</p>}
+          <div className="init-board">
+            {openTop.length === 0 && <p className="muted">No open initiatives{project ? ` in ${project.title}` : ''}.</p>}
+            {openTop.map((i) => (
+              <InitiativeColumn key={i.id} item={i} ctx={ctx} />
+            ))}
+            {closedTop.length > 0 && (
+              <section className="init-col done-col">
+                <div className="init-col-head">
+                  <h2 className="init-col-title muted">
+                    Done and dropped <span className="count">{closedTop.length}</span>
+                  </h2>
+                </div>
+                <div className="init-col-body">
+                  <ul className="initiatives">
+                    {closedTop.map((i) => (
+                      <InitiativeNode key={i.id} item={i} ctx={ctx} depth={1} />
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -106,20 +188,29 @@ interface Ctx {
   onError: (m: string | null) => void;
 }
 
-/** An initiative's progress, target, importance and links. */
+/** How many open entries under an item are at each stage. */
+export function StageCounts({ items, id }: { items: readonly Item[]; id: string }) {
+  const entries = descendantsOf(items, id).filter((i) => i.kind === 'entry' && i.status === 'open');
+  if (entries.length === 0) return null;
+  return (
+    <span className="stage-counts" title="Open entries by stage">
+      {LIFECYCLES.map(({ stage, title }) => {
+        const n = entries.filter((e) => lifecycleOf(e) === stage).length;
+        return n > 0 ? (
+          <span key={stage} className={`stage-chip stage-${stage}`}>
+            {n} {title.toLowerCase()}
+          </span>
+        ) : null;
+      })}
+    </span>
+  );
+}
+
+/** An item's entries by stage, its target, importance and links. */
 function InitMeta({ item, ctx }: { item: Item; ctx: Ctx }) {
-  // A pip per task under it at any depth (dropped ones left out), filled when done.
-  const tasks = descendantsOf(ctx.items, item.id).filter((i) => i.kind === 'task' && i.status !== 'dropped');
-  const done = tasks.filter((t) => t.status === 'done').length;
   return (
     <span className="init-meta">
-      {tasks.length > 0 && (
-        <span className="pips" role="img" aria-label={`${done} of ${tasks.length} tasks done`}>
-          {tasks.map((t) => (
-            <span key={t.id} className={`pip${t.status === 'done' ? ' done' : ''}`} title={`${t.title}${t.status === 'done' ? ' (done)' : ''}`} />
-          ))}
-        </span>
-      )}
+      <StageCounts items={ctx.items} id={item.id} />
       {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, ctx.now)}</span>}
       {item.importance !== null && <span className={`pill importance-${item.importance}`}>{IMPORTANCE[item.importance]} importance</span>}
       {item.status === 'dropped' && <span className="pill">dropped</span>}
@@ -165,23 +256,30 @@ function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
         <InitContents item={item} ctx={ctx} depth={0} adding={false} />
       </div>
       <div className="init-col-foot">
-        <AddItem kind="task" parentId={item.id} placeholder="Add a task" onError={onError} compact />
-        <AddItem kind="initiative" parentId={item.id} placeholder="Add a sub-initiative" onError={onError} compact />
+        <AddChild parent={item} onError={onError} />
       </div>
     </section>
   );
 }
 
-/** What an initiative holds, stacked: notes, open tasks, sub-initiatives, adding, then what's finished. */
+/** What an initiative holds, stacked: notes, open entries, tasks, sub-initiatives, adding, then what's finished. */
 function InitContents({ item, ctx, depth, adding = true }: { item: Item; ctx: Ctx; depth: number; adding?: boolean }) {
   const { items, now, editing, setEditing, onError } = ctx;
   const kids = childrenOf(items, item.id);
+  const openEntries = kids.filter((k) => k.kind === 'entry' && k.status === 'open');
   const openSubs = kids.filter((k) => k.kind === 'initiative' && k.status === 'open');
   const openTasks = kids.filter((k) => k.kind === 'task' && k.status === 'open');
   const closedKids = kids.filter((k) => k.status !== 'open');
   return (
     <>
       {item.notes && editing !== item.id && <p className="item-details">{item.notes}</p>}
+      {openEntries.length > 0 && (
+        <ul className="entries">
+          {openEntries.map((e, i) => (
+            <EntryCard key={e.id} item={e} ctx={ctx} move={{ up: i > 0, down: i < openEntries.length - 1 }} />
+          ))}
+        </ul>
+      )}
       {openTasks.length > 0 && (
         <ul className="tasks">
           {openTasks.map((t, i) => (
@@ -199,7 +297,7 @@ function InitContents({ item, ctx, depth, adding = true }: { item: Item; ctx: Ct
           ))}
         </ul>
       )}
-      {openTasks.length === 0 && openSubs.length === 0 && item.status === 'open' && <p className="muted small">Nothing here yet.</p>}
+      {openEntries.length === 0 && openTasks.length === 0 && openSubs.length === 0 && item.status === 'open' && <p className="muted small">Nothing here yet.</p>}
       {openSubs.length > 0 && (
         <ul className="initiatives">
           {openSubs.map((s, i) => (
@@ -209,8 +307,7 @@ function InitContents({ item, ctx, depth, adding = true }: { item: Item; ctx: Ct
       )}
       {adding && item.status === 'open' && (
         <div className="add-stack">
-          <AddItem kind="task" parentId={item.id} placeholder="Add a task" onError={onError} compact />
-          <AddItem kind="initiative" parentId={item.id} placeholder="Add a sub-initiative" onError={onError} compact />
+          <AddChild parent={item} onError={onError} />
         </div>
       )}
       {closedKids.length > 0 && (
@@ -222,6 +319,8 @@ function InitContents({ item, ctx, depth, adding = true }: { item: Item; ctx: Ct
             {closedKids.map((k) =>
               k.kind === 'task' ? (
                 <TaskRow key={k.id} task={k} items={items} now={now} open={editing === k.id} toggle={() => setEditing(editing === k.id ? null : k.id)} onError={onError} showParent={false} />
+              ) : k.kind === 'entry' ? (
+                <EntryCard key={k.id} item={k} ctx={ctx} />
               ) : (
                 <InitiativeNode key={k.id} item={k} ctx={ctx} depth={depth + 1} />
               ),
@@ -230,6 +329,77 @@ function InitContents({ item, ctx, depth, adding = true }: { item: Item; ctx: Ct
         </details>
       )}
     </>
+  );
+}
+
+type EntryCtx = Pick<Ctx, 'items' | 'now' | 'editing' | 'setEditing' | 'onError'>;
+
+/** An entry: its stage, title and what it has; its title or ✎ opens its details, files and tasks. */
+export function EntryCard({ item, ctx, move, extra, liProps }: { item: Item; ctx: EntryCtx; move?: { up: boolean; down: boolean }; extra?: ReactNode; liProps?: HTMLAttributes<HTMLLIElement> }) {
+  const { items, now, editing, setEditing, onError } = ctx;
+  const open = editing === item.id;
+  const stage = lifecycleOf(item);
+  const stageTitle = LIFECYCLES.find((l) => l.stage === stage)!.title;
+  const tasks = childrenOf(items, item.id).filter((t) => t.kind === 'task' && t.status !== 'dropped');
+  const openTasks = tasks.filter((t) => t.status === 'open');
+  const done = tasks.length - openTasks.length;
+  const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
+  return (
+    <li {...liProps} id={`item-${item.id}`} className={`card entry stage-${stage}${item.status !== 'open' ? ' is-done' : ''}${open ? ' is-open' : ''}`}>
+      <div className="entry-head">
+        <span className={`stage-chip stage-${stage}`} title={item.lifecycle ? `${stageTitle}: set by you` : `${stageTitle}: worked out from what it has`}>
+          {stageTitle}
+          {item.lifecycle ? ' •' : ''}
+        </span>
+        <button type="button" className="entry-title" aria-expanded={open} onClick={() => setEditing(open ? null : item.id)}>
+          {item.title}
+        </button>
+        <span className="row-actions">
+          {move && (
+            <>
+              <button type="button" className="btn small" disabled={!move.up} aria-label={`Move ${item.title} up`} onClick={() => act(api.moveItem(item.id, -1))}>
+                ↑
+              </button>
+              <button type="button" className="btn small" disabled={!move.down} aria-label={`Move ${item.title} down`} onClick={() => act(api.moveItem(item.id, 1))}>
+                ↓
+              </button>
+            </>
+          )}
+          <EditButton item={item} editing={open} onClick={() => setEditing(open ? null : item.id)} />
+        </span>
+      </div>
+      <div className="entry-meta">
+        {extra}
+        {item.files.length > 0 && (
+          <span className="pill" title={item.files.slice(0, 20).join('\n')}>
+            📄 {item.files.length} file{item.files.length === 1 ? '' : 's'}
+          </span>
+        )}
+        {tasks.length > 0 && (
+          <span className="pips" role="img" aria-label={`${done} of ${tasks.length} tasks done`}>
+            {tasks.map((t) => (
+              <span key={t.id} className={`pip${t.status === 'done' ? ' done' : ''}`} title={`${t.title}${t.status === 'done' ? ' (done)' : ''}`} />
+            ))}
+          </span>
+        )}
+        {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
+        <LinkChips links={item.links} />
+      </div>
+      <FlagNote item={item} />
+      {open && (
+        <div className="entry-body">
+          <ItemDetail key={item.id} item={item} items={items} onError={onError} />
+          {openTasks.length > 0 && (
+            <ul className="tasks">
+              {openTasks.map((t) => (
+                <TaskRow key={t.id} task={t} items={items} now={now} open={false} toggle={() => go({ kind: 'tab', tab: 'tasks', focus: t.id })} onError={onError} showParent={false} />
+              ))}
+            </ul>
+          )}
+          {item.status === 'open' && <AddItem kind="task" parentId={item.id} placeholder="Add a task to it" onError={onError} compact />}
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -285,17 +455,32 @@ function openBoardOn(item: Item) {
   };
 }
 
-/** ⤢ opens the initiative full screen, its tasks on a board by stage. */
+/** ⤢ opens the initiative full screen, its entries by stage. */
 function BoardButton({ item }: { item: Item }) {
   return (
-    <button type="button" className="btn small icon-btn" aria-label={`Open ${item.title} full screen`} title="Open full screen: tasks by stage" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: `board:${item.id}` })}>
+    <button type="button" className="btn small icon-btn" aria-label={`Open ${item.title} full screen`} title="Open full screen: entries by stage" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: `board:${item.id}` })}>
       ⤢
     </button>
   );
 }
 
+/** 📂 opens the item's folder in Finder. */
+export function RevealButton({ item, onError }: { item: Item; onError: (m: string | null) => void }) {
+  return (
+    <button
+      type="button"
+      className="btn small icon-btn"
+      aria-label={`Open ${item.title}’s folder`}
+      title={`Open its folder in Finder: ${item.path ?? ''}`}
+      onClick={() => api.revealItem(item.id).then(() => onError(null), (e: Error) => onError(e.message))}
+    >
+      📂
+    </button>
+  );
+}
+
 /** ✎ opens an item's details; pressed, it closes them. */
-function EditButton({ item, editing, onClick }: { item: Item; editing: boolean; onClick: () => void }) {
+export function EditButton({ item, editing, onClick }: { item: Item; editing: boolean; onClick: () => void }) {
   const label = editing ? `Close ${item.title}` : `Edit ${item.title}`;
   return (
     <button type="button" className={`btn small icon-btn${editing ? ' on' : ''}`} aria-pressed={editing} aria-label={label} title={editing ? 'Close' : 'Edit'} onClick={onClick}>
@@ -304,15 +489,58 @@ function EditButton({ item, editing, onClick }: { item: Item; editing: boolean; 
   );
 }
 
-function AddItem({ kind, parentId, placeholder, onError, compact }: { kind: ItemKind; parentId: string | null; placeholder: string; onError: (m: string | null) => void; compact?: boolean }) {
+const ADD_KINDS: { kind: ItemKind; label: string; placeholder: string }[] = [
+  { kind: 'entry', label: 'Entry', placeholder: 'Add an entry' },
+  { kind: 'task', label: 'Task', placeholder: 'Add a task' },
+  { kind: 'initiative', label: 'Sub-initiative', placeholder: 'Add a sub-initiative' },
+];
+
+/** One box for adding to an initiative: an entry (the default), a task or a sub-initiative. */
+export function AddChild({ parent, onError, only }: { parent: Item; onError: (m: string | null) => void; only?: readonly ItemKind[] }) {
+  const kinds = ADD_KINDS.filter((k) => canHold(parent.kind, k.kind) && (!only || only.includes(k.kind)));
+  const [kind, setKind] = useState<ItemKind>(kinds[0]?.kind ?? 'task');
+  const chosen = kinds.find((k) => k.kind === kind) ?? kinds[0];
+  if (!chosen) return null;
+  return (
+    <div className="add-child">
+      {kinds.length > 1 && (
+        <select aria-label="What to add" value={chosen.kind} onChange={(e) => setKind(e.target.value as ItemKind)}>
+          {kinds.map((k) => (
+            <option key={k.kind} value={k.kind}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      )}
+      <AddItem kind={chosen.kind} parentId={parent.id} placeholder={chosen.placeholder} onError={onError} compact />
+    </div>
+  );
+}
+
+function AddItem({
+  kind,
+  parentId,
+  placeholder,
+  onError,
+  compact,
+  onAdded,
+}: {
+  kind: ItemKind;
+  parentId: string | null;
+  placeholder: string;
+  onError: (m: string | null) => void;
+  compact?: boolean;
+  onAdded?: (item: Item) => void;
+}) {
   const [title, setTitle] = useState('');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     try {
-      await api.addItem({ kind, title, parentId });
+      const item = await api.addItem({ kind, title, parentId });
       setTitle('');
       onError(null);
+      onAdded?.(item);
     } catch (err) {
       onError((err as Error).message);
     }

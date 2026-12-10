@@ -1,4 +1,6 @@
 import { mkdir } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { buildApp } from './app.ts';
 import { run } from './exec.ts';
 import { dataDir, port, webDistDir } from './paths.ts';
@@ -13,6 +15,7 @@ await mkdir(DATA, { recursive: true });
 const { app } = await buildApp({
   port: PORT,
   dataDir: DATA,
+  projectsDir: process.env.WORKBENCH_PROJECTS_DIR ?? path.join(os.homedir(), 'Workbench'),
   secrets: new KeychainSecrets(run),
   webDist: webDistDir(),
   launchd: process.env.WORKBENCH_LAUNCHD === '1',

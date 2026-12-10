@@ -380,15 +380,17 @@ export function isMerged(s: Pick<Session, 'pr'>, changes: Pick<BranchChanges, 'a
 
 /** What a chat is about: an initiative or task, with what's under it and linked to it. */
 export interface ChatContext {
-  kind: 'initiative' | 'task';
+  kind: 'project' | 'initiative' | 'entry' | 'task';
   title: string;
   status: string;
   due: string | null;
   notes: string;
   parent: string | null;
-  children: { kind: 'initiative' | 'task'; title: string; status: string; due: string | null }[];
+  children: { kind: 'project' | 'initiative' | 'entry' | 'task'; title: string; status: string; due: string | null }[];
   tickets: { key: string; summary?: string; status?: string; url?: string | null }[];
   links: { label: string; url: string }[];
+  /** Its own folder (a project's, initiative's or entry's), when the chat runs there. */
+  home?: string | null;
 }
 
 /** The title a chat gets when you don't give one: its item's, else the question's first line. */
@@ -407,7 +409,7 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
     if (c.notes.trim()) lines.push('', 'My notes on it:', c.notes.trim());
     if (c.children.length > 0) {
       lines.push('', 'Under it:');
-      for (const x of c.children) lines.push(`- ${x.kind === 'task' ? 'Task' : 'Initiative'}: ${x.title} (${x.status}${x.due ? `, due ${x.due}` : ''})`);
+      for (const x of c.children) lines.push(`- ${x.kind.charAt(0).toUpperCase()}${x.kind.slice(1)}: ${x.title} (${x.status}${x.due ? `, due ${x.due}` : ''})`);
     }
     if (c.tickets.length > 0) {
       lines.push('', 'Jira tickets:');
@@ -421,9 +423,15 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
     }
     lines.push('');
   }
-  lines.push(
-    `This is a conversation, not a coding task. You’re in ${o.folder}; read code and files there as much as helps, but don’t change, commit or push anything unless I ask.`,
-  );
+  if (c?.home && c.home === o.folder) {
+    lines.push(
+      `You’re in its own folder, ${o.folder}: its ${c.kind}.md holds its details and notes, and the other files are what earlier work on it produced. Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit ${c.kind}.md’s frontmatter.`,
+    );
+  } else {
+    lines.push(
+      `This is a conversation, not a coding task. You’re in ${o.folder}; read code and files there as much as helps, but don’t change, commit or push anything unless I ask.`,
+    );
+  }
   lines.push('', o.question.trim() || (c ? 'Read up on it, then tell me in a few lines where it stands and wait for my question.' : 'Say hello in one line and wait for my question.'));
   return lines.join('\n');
 }

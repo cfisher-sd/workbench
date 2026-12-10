@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { canHold, lifecycleOf } from '../items.ts';
+import { folderName, nameFits, parseFile, parseLink, uniqueName, writeFile, type FileFields } from '../projectFiles.ts';
+
+const base: FileFields = {
+  id: 'abc-1',
+  title: 'Checkout: the "fast" path',
+  notes: '# Notes\n\nSome thoughts.',
+  status: 'open',
+  due: '2026-12-20',
+  links: [],
+  closedBy: null,
+  pinned: false,
+  importance: 3,
+  pinnedFirst: true,
+  lifecycle: 'exploration',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-02T10:00:00.000Z',
+  doneAt: null,
+  titleSource: null,
+  order: 2,
+};
+
+describe('project files', () => {
+  it('writes an item and reads it back the same', () => {
+    const links = [parseLink({ jira: 'SNAP-12' })!, parseLink({ session: 's-1' })!, parseLink({ url: 'https://example.com/doc', label: 'Doc' })!];
+    const text = writeFile({ ...base, links });
+    expect(text.startsWith('---\nid: abc-1\n')).toBe(true);
+    expect(text).toContain('\n# Notes\n');
+    const back = parseFile(text);
+    expect(back.id).toBe('abc-1');
+    expect(back.title).toBe(base.title);
+    expect(back.fields).toMatchObject({ notes: base.notes, due: '2026-12-20', importance: 3, pinnedFirst: true, lifecycle: 'exploration', order: 2, createdAt: base.createdAt });
+    expect(back.fields.links).toEqual(links);
+    expect(writeFile({ ...base, links: back.fields.links })).toBe(text);
+  });
+
+  it('reads hand-written files: bare links, no frontmatter, broken frontmatter', () => {
+    const f = parseFile('---\ntitle: Idea\nlinks:\n  - snap-4\n  - https://example.com\n---\nBody');
+    expect(f.id).toBeNull();
+    expect(f.fields.links.map((l) => l.type)).toEqual(['jira', 'url']);
+    expect(f.fields.notes).toBe('Body');
+    expect(parseFile('Just notes').fields.notes).toBe('Just notes');
+    expect(parseFile('---\ntitle: [oops\n---\nStill here').fields.notes).toBe('Still here');
+  });
+
+  it('names folders after titles', () => {
+    expect(folderName('A/B: c?')).toBe('A B c');
+    expect(folderName('...')).toBe('Untitled');
+    expect(uniqueName('Shop', new Set(['shop', 'Shop 2']))).toBe('Shop 3');
+    expect(nameFits('Shop 2', 'Shop')).toBe(true);
+    expect(nameFits('Shopping', 'Shop')).toBe(false);
+  });
+
+  it('works out an entry’s stage from what it has, unless you set it', () => {
+    const e = { lifecycle: null, links: [], notes: '', files: [] as string[] };
+    expect(lifecycleOf(e)).toBe('concept');
+    expect(lifecycleOf({ ...e, files: ['plan.md'] })).toBe('exploration');
+    expect(lifecycleOf({ ...e, notes: 'hm' })).toBe('exploration');
+    expect(lifecycleOf({ ...e, links: [parseLink('SNAP-1')!] })).toBe('execution');
+    expect(lifecycleOf({ ...e, links: [parseLink('SNAP-1')!], lifecycle: 'concept' })).toBe('concept');
+  });
+
+  it('knows what holds what', () => {
+    expect(canHold(null, 'project')).toBe(true);
+    expect(canHold(null, 'entry')).toBe(false);
+    expect(canHold('project', 'initiative')).toBe(true);
+    expect(canHold('project', 'task')).toBe(false);
+    expect(canHold('initiative', 'entry')).toBe(true);
+    expect(canHold('entry', 'task')).toBe(true);
+    expect(canHold('entry', 'entry')).toBe(false);
+  });
+});

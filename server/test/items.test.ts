@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,7 +40,9 @@ describe('items API', () => {
     expect(done).toMatchObject({ status: 'done', closedBy: 'you' });
     expect(done.history.map((h: { text: string }) => h.text)).toEqual(['Created', 'Linked SNAP-1', 'Linked SNAP-2', 'Marked done']);
 
-    expect(built.db.all('SELECT id FROM items')).toHaveLength(2);
+    // The task is a row; the initiative is a folder.
+    expect(built.db.all('SELECT id FROM items')).toHaveLength(1);
+    expect(existsSync(path.join(dir, 'projects', 'Shop revamp', 'initiative.md'))).toBe(true);
     expect(built.db.all<{ jira_key: string }>('SELECT jira_key FROM item_links ORDER BY position').map((l) => l.jira_key)).toEqual(['SNAP-1', 'SNAP-2']);
     await built.app.close();
     built = await make();
@@ -111,7 +114,7 @@ describe('items API', () => {
 
 describe('Tasks light', () => {
   it('lights for open tasks due today or overdue', () => {
-    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false, stage: 'todo' as const, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
+    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false, stage: 'todo' as const, lifecycle: null, path: null, files: [], createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
     const green = tasksGreen(
       [
         { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },

@@ -16,8 +16,16 @@ import {
   type ItemLink,
   type ItemPatch,
   cleanImportance,
+  cleanLifecycle,
   cleanStage,
+  canHold,
+  descendantsOf,
+  isFileKind,
+  ITEM_KINDS,
+  type ItemKind,
 } from '../../shared/items.ts';
+import { withStableId } from '../../shared/projectFiles.ts';
+import { ProjectTree } from './projectTree.ts';
 import type { GreenItem } from '../../shared/lights.ts';
 import { syncRows, type Db } from './db.ts';
 
@@ -71,21 +79,46 @@ function parseHistory(text: string): HistoryEntry[] {
   }
 }
 
-/** Initiatives and tasks, in the items and item_links tables. Calls `onChange` with the list after every change. */
+interface MetaRow {
+  id: string;
+  history: string;
+  flag_at: string | null;
+  flag_text: string | null;
+}
+
+const KIND_NAME: Record<ItemKind, string> = { project: 'a project', initiative: 'an initiative', entry: 'an entry', task: 'a task' };
+
+/**
+ * Projects, initiatives and entries as folders in the projects folder (see ProjectTree), with their
+ * history and flags in item_meta; tasks in the items and item_links tables. Calls `onChange` with the
+ * whole list after every change, including ones made to the folder from outside.
+ */
 export class ItemStore {
   private items: Item[];
   private readonly db: Db;
+  readonly tree: ProjectTree;
   private readonly onChange: (items: Item[]) => void;
   private readonly now: () => Date;
 
-  private constructor(db: Db, items: Item[], onChange: (items: Item[]) => void, now: () => Date) {
+  private constructor(db: Db, tree: ProjectTree, items: Item[], onChange: (items: Item[]) => void, now: () => Date) {
     this.db = db;
+    this.tree = tree;
     this.items = items;
     this.onChange = onChange;
     this.now = now;
   }
 
-  static async load(db: Db, onChange: (items: Item[]) => void, now: () => Date = () => new Date()): Promise<ItemStore> {
+  /** The folder items as on disk now, with their history and flags from `meta`. */
+  private static fromDisk(tree: ProjectTree, meta: Map<string, Pick<Item, 'history' | 'flag'>>): Item[] {
+    return tree.load().map((i) => ({ ...i, history: meta.get(i.id)?.history ?? [], flag: meta.get(i.id)?.flag ?? null }));
+  }
+
+  static async load(db: Db, projectsDir: string, onChange: (items: Item[]) => void, now: () => Date = () => new Date()): Promise<ItemStore> {
+    const tree = new ProjectTree(projectsDir);
+    const meta = new Map(
+      db.all<MetaRow>('SELECT * FROM item_meta').map((m) => [m.id, { history: parseHistory(m.history), flag: m.flag_at && m.flag_text ? { at: m.flag_at, text: m.flag_text } : null }]),
+    );
+    const files = ItemStore.fromDisk(tree, meta);
     const links = new Map<string, unknown[]>();
     for (const l of db.all<LinkRow>('SELECT * FROM item_links ORDER BY item_id, position')) {
       const link = l.type === 'jira' ? { id: l.id, type: 'jira', key: l.jira_key, url: l.url } : l.type === 'url' ? { id: l.id, type: 'url', url: l.url, label: l.label } : { id: l.id, type: 'session', sessionId: l.session_id };
@@ -112,7 +145,40 @@ export class ItemStore {
       titleSource: r.title_source,
       flag: r.flag_at && r.flag_text ? { at: r.flag_at, text: r.flag_text } : null,
     }));
-    return new ItemStore(db, normalizeItems(raw), onChange, now);
+    return new ItemStore(db, tree, normalizeItems([...files, ...raw]), onChange, now);
+  }
+
+  /** Watches the projects folder, so changes made outside Workbench come in. */
+  watch(): void {
+    this.tree.watch(() => this.reload());
+  }
+
+  close(): void {
+    this.tree.unwatch();
+  }
+
+  /** Reads the projects folder again; publishes only if something changed. */
+  reload(): boolean {
+    const meta = new Map(this.items.filter((i) => isFileKind(i.kind)).map((i) => [i.id, { history: i.history, flag: i.flag }]));
+    let files: Item[];
+    try {
+      files = ItemStore.fromDisk(this.tree, meta);
+    } catch {
+      return false;
+    }
+    const next = normalizeItems([...files, ...this.items.filter((i) => i.kind === 'task')]);
+    const same = (a: readonly Item[], b: readonly Item[]) => JSON.stringify(a) === JSON.stringify(b);
+    if (same(next, this.items)) return false;
+    // Keep unchanged items the same objects, so only what changed is written.
+    const before = new Map(this.items.map((i) => [i.id, i]));
+    const merged = next.map((i) => {
+      const old = before.get(i.id);
+      return old && same([old], [i]) ? old : i;
+    });
+    this.writeDb(merged);
+    this.items = merged;
+    this.onChange(merged);
+    return true;
   }
 
   list(): Item[] {
@@ -128,13 +194,14 @@ export class ItemStore {
   async add(draft: Partial<ItemDraft>): Promise<Item> {
     const title = cleanTitle(draft.title);
     if (!title) throw new ItemError(400, 'An item needs a title.');
-    if (draft.kind !== 'initiative' && draft.kind !== 'task') throw new ItemError(400, 'Kind must be initiative or task.');
+    if (!ITEM_KINDS.includes(draft.kind as ItemKind)) throw new ItemError(400, 'Kind must be project, initiative, entry or task.');
+    const kind = draft.kind as ItemKind;
     const parentId = draft.parentId ?? null;
-    if (parentId !== null) this.checkParent(null, parentId);
+    this.checkParent(null, kind, parentId);
     const at = this.now().toISOString();
     const item: Item = {
       id: randomUUID(),
-      kind: draft.kind,
+      kind,
       title,
       notes: cleanNotes(draft.notes),
       status: 'open',
@@ -146,6 +213,9 @@ export class ItemStore {
       importance: null,
       pinnedFirst: false,
       stage: 'todo',
+      lifecycle: null,
+      path: null,
+      files: [],
       createdAt: at,
       updatedAt: at,
       doneAt: null,
@@ -158,7 +228,7 @@ export class ItemStore {
       if (link && !item.links.some((x) => sameTarget(x, link))) item.links.push(link);
     }
     await this.save([...this.items, item]);
-    return item;
+    return this.get(item.id);
   }
 
   async update(id: string, patch: ItemPatch): Promise<Item> {
@@ -185,8 +255,15 @@ export class ItemStore {
       next.stage = stage;
       log.push(`Moved to ${stage === 'todo' ? 'To do' : stage === 'doing' ? 'In progress' : 'Blocked'}`);
     }
+    if (patch.lifecycle !== undefined && patch.lifecycle !== item.lifecycle) {
+      const lifecycle = cleanLifecycle(patch.lifecycle);
+      if (patch.lifecycle !== null && !lifecycle) throw new ItemError(400, 'Stage is concept, exploration, execution or null.');
+      if (item.kind !== 'entry' && lifecycle) throw new ItemError(400, 'Only an entry has a stage.');
+      next.lifecycle = lifecycle;
+      log.push(lifecycle ? `Set to ${lifecycle}` : 'Stage worked out again');
+    }
     if (patch.pinnedFirst !== undefined) {
-      if (patch.pinnedFirst && next.kind !== 'initiative') throw new ItemError(400, 'Only an initiative can be pinned.');
+      if (patch.pinnedFirst && next.kind !== 'initiative' && next.kind !== 'project') throw new ItemError(400, 'Only a project or an initiative can be pinned.');
       next.pinnedFirst = patch.pinnedFirst === true;
     }
     if (patch.importance !== undefined) {
@@ -194,17 +271,18 @@ export class ItemStore {
       if (patch.importance !== null && next.importance === null) throw new ItemError(400, 'Importance is 1, 2, 3 or null.');
     }
     if (patch.kind !== undefined && patch.kind !== item.kind) {
-      if (patch.kind !== 'initiative' && patch.kind !== 'task') throw new ItemError(400, 'Kind must be initiative or task.');
-      if (patch.kind === 'task' && this.items.some((i) => i.parentId === id)) {
-        throw new ItemError(400, 'Move or remove this initiative’s items before making it a task.');
+      if (!ITEM_KINDS.includes(patch.kind)) throw new ItemError(400, 'Kind must be project, initiative, entry or task.');
+      if (this.items.some((i) => i.parentId === id && !canHold(patch.kind!, i.kind))) {
+        throw new ItemError(400, `Move or remove what’s under it before making it ${KIND_NAME[patch.kind]}.`);
       }
       next.kind = patch.kind;
-      log.push(patch.kind === 'initiative' ? 'Made an initiative' : 'Made a task');
+      if (patch.kind !== 'entry') next.lifecycle = null;
+      if (patch.kind !== 'initiative' && patch.kind !== 'project') next.pinnedFirst = false;
+      next.stage = 'todo';
+      log.push(`Made ${KIND_NAME[patch.kind]}`);
     }
-    if (patch.parentId !== undefined && patch.parentId !== item.parentId) {
-      if (patch.parentId !== null) this.checkParent(id, patch.parentId);
-      next.parentId = patch.parentId;
-    }
+    if (patch.parentId !== undefined) next.parentId = patch.parentId;
+    if (next.parentId !== item.parentId || next.kind !== item.kind) this.checkParent(id, next.kind, next.parentId);
     if (patch.status !== undefined && patch.status !== item.status) {
       if (patch.status !== 'open' && patch.status !== 'done' && patch.status !== 'dropped') throw new ItemError(400, 'Status must be open, done or dropped.');
       next.status = patch.status;
@@ -215,7 +293,7 @@ export class ItemStore {
     }
     next.history = [...item.history, ...log.map((text) => ({ at, text }))].slice(-HISTORY_MAX);
     await this.save(this.items.map((i) => (i.id === id ? next : i)));
-    return next;
+    return this.get(id);
   }
 
   /** You've seen the flag. */
@@ -238,10 +316,22 @@ export class ItemStore {
     await this.save(moveAmongSiblings(this.items, id, delta));
   }
 
-  /** Deletes an item. Its children move up to its own parent, so nothing is lost. */
+  /**
+   * Deletes an item. A task's children can't exist; a project's, initiative's or entry's folder goes to
+   * the projects folder's .trash with everything in it, and the tasks under it move up to the nearest
+   * initiative that stays (or the top level).
+   */
   async remove(id: string): Promise<void> {
     const item = this.get(id);
-    await this.save(this.items.filter((i) => i.id !== id).map((i) => (i.parentId === id ? { ...i, parentId: item.parentId } : i)));
+    if (!isFileKind(item.kind)) {
+      await this.save(this.items.filter((i) => i.id !== id).map((i) => (i.parentId === id ? { ...i, parentId: item.parentId } : i)));
+      return;
+    }
+    const gone = new Set([id, ...descendantsOf(this.items, id).filter((i) => isFileKind(i.kind)).map((i) => i.id)]);
+    // The tasks go to the nearest initiative above that stays, else the top level.
+    let home: Item | undefined = item.parentId ? this.items.find((i) => i.id === item.parentId) : undefined;
+    while (home && !canHold(home.kind, 'task')) home = home.parentId ? this.items.find((i) => i.id === home!.parentId) : undefined;
+    await this.save(this.items.filter((i) => !gone.has(i.id)).map((i) => (i.parentId && gone.has(i.parentId) ? { ...i, parentId: home?.id ?? null } : i)));
   }
 
   async addLink(id: string, raw: unknown): Promise<Item> {
@@ -268,12 +358,14 @@ export class ItemStore {
     return next;
   }
 
-  /** The parent must be an initiative, and not the item itself or anything under it. */
-  private checkParent(id: string | null, parentId: string): void {
-    const parent = this.items.find((i) => i.id === parentId);
-    if (!parent) throw new ItemError(400, 'No such parent.');
-    if (parent.kind !== 'initiative') throw new ItemError(400, 'Only an initiative can hold other items.');
-    if (id !== null && isAncestor(this.items, id, parentId)) throw new ItemError(400, 'An item can’t go under itself.');
+  /** The parent must be able to hold the kind (see canHold), and not be the item itself or under it. */
+  private checkParent(id: string | null, kind: ItemKind, parentId: string | null): void {
+    const parent = parentId === null ? null : this.items.find((i) => i.id === parentId);
+    if (parent === undefined) throw new ItemError(400, 'No such parent.');
+    if (!canHold(parent?.kind ?? null, kind)) {
+      throw new ItemError(400, parent ? `${cap(KIND_NAME[parent.kind])} can’t hold ${KIND_NAME[kind]}.` : `${cap(KIND_NAME[kind])} can’t be at the top level.`);
+    }
+    if (id !== null && parentId !== null && isAncestor(this.items, id, parentId)) throw new ItemError(400, 'An item can’t go under itself.');
   }
 
   /**
@@ -286,15 +378,31 @@ export class ItemStore {
       return await this.db.txAsync(fn);
     } catch (err) {
       if (this.items !== before) {
-        this.items = before;
-        this.onChange(before);
+        // The database rolled back; put the folders back too.
+        this.items = this.tree.write(this.items, before);
+        this.onChange(this.items);
       }
       throw err;
     }
   }
 
   private async save(items: Item[]): Promise<void> {
+    // Folder items' links get ids that stay the same when their file is read back.
+    const canonical = items.map((i) => {
+      if (!isFileKind(i.kind)) return i;
+      const links = i.links.map(withStableId);
+      return links.some((l, n) => l !== i.links[n]) ? { ...i, links } : i;
+    });
+    const placed = this.tree.write(this.items, canonical);
+    this.writeDb(placed);
+    this.items = placed;
+    this.onChange(placed);
+  }
+
+  /** Tasks to items and item_links, folder items' history and flags to item_meta. */
+  private writeDb(items: Item[]): void {
     const db = this.db;
+    const tasks = (list: readonly Item[]) => list.filter((i) => i.kind === 'task');
     const values = (i: Item): [string, string, string, string, string | null, string | null, string | null, number, number | null, number, string, string, string, string | null, string | null, string | null, string | null, string] => [
       i.kind, i.title, i.notes, i.status, i.parentId, i.due, i.closedBy, i.pinned ? 1 : 0, i.importance, i.pinnedFirst ? 1 : 0, i.stage, i.createdAt, i.updatedAt, i.doneAt, i.titleSource, i.flag?.at ?? null, i.flag?.text ?? null, JSON.stringify(i.history),
     ];
@@ -311,8 +419,9 @@ export class ItemStore {
         );
       });
     };
-    db.tx(() =>
-      syncRows(this.items, items, {
+    const before = new Map(this.items.map((i) => [i.id, i]));
+    db.tx(() => {
+      syncRows(tasks(this.items), tasks(items), {
         insert: (item, pos) => {
           db.run(
             `INSERT INTO items (id, position, kind, title, notes, status, parent_id, due, closed_by, pinned, importance, pinned_first, stage, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
@@ -321,21 +430,35 @@ export class ItemStore {
           );
           writeLinks(item);
         },
-        update: (item, before, pos) => {
+        update: (item, prev, pos) => {
           db.run(
             `UPDATE items SET position = ?, kind = ?, title = ?, notes = ?, status = ?, parent_id = ?, due = ?, closed_by = ?, pinned = ?, importance = ?, pinned_first = ?, stage = ?, created_at = ?, updated_at = ?,
              done_at = ?, title_source = ?, flag_at = ?, flag_text = ?, history = ? WHERE id = ?`,
             pos, ...values(item), item.id,
           );
-          if (item.links !== before.links) writeLinks(item);
+          if (item.links !== prev.links) writeLinks(item);
         },
         position: (id, pos) => db.run('UPDATE items SET position = ? WHERE id = ?', pos, id),
         remove: (id) => db.run('DELETE FROM items WHERE id = ?', id),
-      }),
-    );
-    this.items = items;
-    this.onChange(items);
+      });
+      const kept = new Set<string>();
+      for (const i of items) {
+        if (!isFileKind(i.kind)) continue;
+        kept.add(i.id);
+        const old = before.get(i.id);
+        if (old && isFileKind(old.kind) && old.history === i.history && old.flag === i.flag) continue;
+        db.run(
+          'INSERT INTO item_meta (id, history, flag_at, flag_text) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET history = excluded.history, flag_at = excluded.flag_at, flag_text = excluded.flag_text',
+          i.id, JSON.stringify(i.history), i.flag?.at ?? null, i.flag?.text ?? null,
+        );
+      }
+      for (const i of this.items) if (isFileKind(i.kind) && !kept.has(i.id)) db.run('DELETE FROM item_meta WHERE id = ?', i.id);
+    });
   }
+}
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** The Tasks light: green for open tasks due today or overdue. Keyed by due day, so a new date lights again. */
@@ -346,7 +469,7 @@ export function tasksGreen(items: readonly Item[], now: Date): GreenItem[] {
     .map((i) => ({ key: `${i.id}@${i.due}`, text: i.due === today ? `${i.title} is due today` : `${i.title} is overdue` }));
 }
 
-/** Green for each flagged item of a kind, keyed by the flag, so a new flag lights again. */
+/** Green for each flagged task, or flagged project, initiative or entry, keyed by the flag, so a new flag lights again. */
 export function flagsGreen(items: readonly Item[], kind: 'initiative' | 'task'): GreenItem[] {
-  return items.filter((i) => i.kind === kind && i.flag).map((i) => ({ key: `flag:${i.id}@${i.flag!.at}`, text: `${i.title}: ${i.flag!.text}` }));
+  return items.filter((i) => (kind === 'task' ? i.kind === 'task' : i.kind !== 'task') && i.flag).map((i) => ({ key: `flag:${i.id}@${i.flag!.at}`, text: `${i.title}: ${i.flag!.text}` }));
 }

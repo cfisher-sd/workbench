@@ -98,14 +98,14 @@ export function projectOf(key: string): string {
 /**
  * Where a new ticket for an item probably goes: under the nearest epic linked on it or above it, in that
  * epic's project; else the project of the nearest linked ticket; else the project most of your tickets
- * are in. An initiative suggests an Epic, a task a Task.
+ * are in. A project or initiative suggests an Epic, an entry or task a Task.
  */
 export function ticketDefaults(
-  path: readonly { kind: 'initiative' | 'task'; links: readonly { type: string; key?: string }[] }[],
+  path: readonly { kind: 'project' | 'initiative' | 'entry' | 'task'; links: readonly { type: string; key?: string }[] }[],
   tickets: Record<string, Pick<JiraTicket, 'level' | 'mine'>>,
 ): { project: string | null; parent: string | null; issueType: string } {
   const self = path[path.length - 1];
-  const issueType = self?.kind === 'initiative' ? 'Epic' : 'Task';
+  const issueType = self?.kind === 'initiative' || self?.kind === 'project' ? 'Epic' : 'Task';
   let project: string | null = null;
   // Nearest first: the item, then its parent, and so on up. An epic doesn't go under another epic.
   for (let i = path.length - 1; i >= 0; i--) {

@@ -17,6 +17,7 @@ import { PlanError, PlanService } from './plan.ts';
 import { WrapUpError, WrapUpService } from './wrapups.ts';
 import { PrReviewError, PrReviewService } from './prReview.ts';
 import { BackupService } from './backup.ts';
+import { run } from './exec.ts';
 import { Git } from './git.ts';
 import { GitHub } from './github.ts';
 import { ReviewService } from './reviews.ts';
@@ -47,6 +48,8 @@ export const VERSION = '0.1.0';
 export interface AppOptions {
   port: number;
   dataDir: string;
+  /** The projects folder: projects, initiatives and entries as folders. Defaults to `projects` in the data folder. */
+  projectsDir?: string;
   secrets: SecretStore;
   /** The built web bundle; a missing folder serves a page saying how to build it. */
   webDist: string;
@@ -55,6 +58,8 @@ export interface AppOptions {
   /** Called by POST /api/restart after the answer is sent. */
   exit?: () => void;
   logger?: boolean;
+  /** Opens a folder in Finder. Tests pass a fake. */
+  openFolder?: (dir: string) => Promise<void>;
   /** Sends a macOS notification. Tests pass a fake. */
   notify?: Notifier;
   /** Plays an alert sound. Tests pass a fake. */
@@ -117,7 +122,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     lights.setSignal('tasks', { green: [...tasksGreen(items.list(), new Date()), ...flagsGreen(items.list(), 'task'), ...inbox], red: null });
     lights.setSignal('initiatives', { green: flagsGreen(items.list(), 'initiative'), red: null });
   };
-  const items = await ItemStore.load(db, (list) => {
+  const items = await ItemStore.load(db, opts.projectsDir ?? path.join(opts.dataDir, 'projects'), (list) => {
     hub.publish({ type: 'items', items: list });
     jira?.itemsChanged();
     updateTasksLight();
@@ -244,6 +249,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     watcher.start();
     jiraSvc.start();
     backups.start();
+    // Edits made to the projects folder outside Workbench come in as they happen.
+    items.watch();
     lightTimer = setInterval(() => {
       updateCalendarLight();
       updateTasksLight();
@@ -265,6 +272,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (dailyTimer) clearInterval(dailyTimer);
     reviews.stop();
     slack.stop();
+    items.close();
   });
   const startedAt = new Date().toISOString();
   let testCount = 0;
@@ -275,6 +283,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.addHook('onClose', async () => db.close());
 
   app.get('/api/health', async (): Promise<Health> => ({
+    projectsDir: items.tree.root,
     ok: true,
     version: VERSION,
     port: opts.port,
@@ -497,6 +506,14 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return item;
   });
   app.post<{ Params: { id: string } }>('/api/items/:id/flag/clear', async (req) => items.clearFlag(req.params.id));
+  // A project's, initiative's or entry's folder, opened in Finder.
+  app.post<{ Params: { id: string } }>('/api/items/:id/reveal', async (req, reply) => {
+    const item = items.get(req.params.id);
+    if (!item.path) return reply.code(400).send({ error: 'A task has no folder.' });
+    const dir = items.tree.abs(item.path);
+    await (opts.openFolder ?? (async (d: string) => void (await run('open', [d]))))(dir);
+    return { path: dir };
+  });
 
   // ---------- Jira: a feed into initiatives and tasks ----------
   app.get('/api/jira', async () => jiraSvc.get());
@@ -1030,9 +1047,11 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       children: all.filter((i) => i.parentId === item.id).map((i) => ({ kind: i.kind, title: i.title, status: i.status, due: i.due })),
       tickets: item.links.flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: tickets[l.key]?.summary, status: tickets[l.key]?.status, url: l.url }] : [])),
       links: item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])),
+      home: item.path ? items.tree.abs(item.path) : null,
     };
     const question = typeof b.question === 'string' ? b.question.slice(0, 20_000) : '';
-    const folder = (typeof b.folder === 'string' && b.folder.trim()) || defaultChatFolder(settings.get().agents) || os.homedir();
+    // A chat about a project, initiative or entry runs in its folder, so what it writes stays with it.
+    const folder = (typeof b.folder === 'string' && b.folder.trim()) || context?.home || defaultChatFolder(settings.get().agents) || os.homedir();
     if (typeof b.title !== 'undefined' && typeof b.title !== 'string') return reply.code(400).send({ error: 'The title must be text.' });
     const chat = agents.createChat({ title: chatTitle(typeof b.title === 'string' ? b.title : '', question, context), folder, itemId: item?.id ?? null, prompt: chatPrompt({ question, folder, context }) });
     if (item) await items.addLink(item.id, { type: 'session', sessionId: chat.id });

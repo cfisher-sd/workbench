@@ -161,36 +161,65 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
 
 ## Initiatives and Tasks
 
-One store of items (the `items` and `item_links` tables), shown two ways:
+Four kinds of item. **Projects** hold initiatives; **initiatives** hold sub-initiatives, entries and
+tasks; **entries** (a piece of work on its way from idea to done) hold tasks; **tasks** are short-term
+to-dos. Initiatives can also sit outside any project (Jira makes them that way).
 
-- **Initiatives** are long-term, shown as a board: each top-level initiative is a full-height column,
-  and the board scrolls sideways. Pinned ones (📌) come first, then the most recently active
-  (a change to it or anything under it, at any depth). A column's header (the same height on every column) has the title, 📌 and ✎; under it, a pip per task under it
-  at any depth, filled when it's done (dropped ones left out; point at one for its task), the target date, importance (high, medium or low; not set
-  counts as medium) and links; below it everything is open and stacked (notes, tasks, sub-initiatives
-  then what's finished), and the column scrolls on its own; adding a task or sub-initiative stays at
-  the bottom of the column. Sub-initiatives fold with ▾.
-  Importance and pinning feed the day plan's score. Finished initiatives sit in a last column.
-  Every initiative's header has its own colour and pattern, picked from its id, so it stays the same.
-- **An initiative full screen:** ⤢ on any initiative (or sub-initiative), or double-clicking its header,
-  opens it as a board, its tasks
-  at any depth in **To do**, **In progress**, **Blocked** and **Done** (dropped ones left out). Drag a
-  card to another column, or pick one from its menu. Done marks the task done (as ticking it does,
-  wrap-up included); any other column reopens it there. A task in a sub-initiative names it (press to
-  open that one's board). Press a card's title to edit it. **← Initiatives** or Escape goes back.
-  A task's stage also shows on Tasks ("in progress", "blocked") and goes to the day plan.
-- **Tasks** are short-term: tasks not under any initiative, grouped **Due now** (today or overdue),
+### The projects folder
+
+Projects, initiatives and entries are folders in the projects folder, `~/Workbench` (set
+`WORKBENCH_PROJECTS_DIR` to move it; Settings → General shows where it is):
+
+```
+~/Workbench/
+  Snap/                     project.md
+    Draft swap/             initiative.md
+      Pick the UI/          entry.md, plus anything else: notes.md, plan.md, mockups/…
+```
+
+Each folder's own file (`project.md`, `initiative.md`, `entry.md`) holds its fields as YAML frontmatter
+(`id`, `title`, `status`, `stage`, `due`, `importance`, `pin`, `links` of `jira:`, `session:` or
+`url:` + `label:`, and so on) and its notes as the body. The id lives in the file, so renaming or moving
+a folder in Finder keeps the item. Workbench watches the folder: edit a file, add a file, or make a
+folder and it shows up straight away. A folder you make with no file of its own becomes a project at the
+top, an initiative inside a project, an entry inside an initiative, and gets its file. Renaming an item
+renames its folder; moving it moves the folder with everything inside. Deleting one moves its folder
+(and everything in it) to `~/Workbench/.trash`, and its tasks move up to the nearest initiative.
+Tasks, and every item's history and flags, stay in the database.
+
+### Initiatives
+
+- **Projects** are tabs (📌 pins one first; the others go by most recent activity). Under the tabs,
+  the project's 📂 opens its folder in Finder and ✎ edits it.
+- **A project's initiatives** are a board: each a full-height column, scrolling sideways, pinned ones
+  first, then the most recently active (a change to it or anything under it). A column's header (the same
+  height on every column) has the title, 📌, ⤢ and ✎; under it, how many open entries are at each stage,
+  the target date, importance (high, medium or low; not set counts as medium) and links. Below that
+  everything is stacked: notes, entries, tasks, sub-initiatives (fold with ▾), then what's finished.
+  The add box at the bottom adds an entry, a task or a sub-initiative. Importance and pinning feed the
+  day plan's score. Every initiative has its own header colour and pattern, picked from its id.
+- **Entries** move through three stages, worked out from what they have: **Concept** (just an idea),
+  **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
+  (a Jira ticket linked). Set a stage by hand in its details to override that (a • marks it). An
+  entry's card shows its stage, file count, a pip per task (filled when done) and links; press its title
+  to open its details, files and tasks. **Chat** on an entry (or project or initiative) runs Claude in
+  its folder, told to save what's worth keeping there as markdown, which moves it into exploration.
+- **An initiative full screen:** ⤢, or double-clicking its header, shows its open entries at any depth
+  in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
+  entry to another column to set its stage (back to the worked-out one clears it). An entry in a
+  sub-initiative names it. **← Initiatives** or Escape goes back.
+- **Tasks** are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
-  A task under an initiative lives on Initiatives, and shows on Tasks too only when it's due today or
-  overdue, or Jira reopened it; then it names its initiative (click to open it there).
+  A task under an initiative or entry lives on Initiatives, and shows on Tasks too only when it's due
+  today or overdue, or Jira reopened it; then it names what it's under (click to open it there).
 
 Any item can link to **any number** of Jira tickets (a key like `SNAP-123` or a Jira link), web links,
-and later agent sessions. Open an item to edit its title, notes, due date and parent, add or remove
-links, mark it done or dropped, turn a task into an initiative or back, or delete it (its items move up
-a level). Each item keeps a short history. Only an initiative can hold other items.
+and agent sessions. Open an item to edit its title, notes, due date and where it sits, add or remove
+links, mark it done or dropped, change what kind it is (where it sits and what it holds allow), or
+delete it. Each item keeps a short history.
 
 The Tasks light turns green for tasks due today or overdue, for new tickets in the Jira inbox, and for
-tasks Jira reopened. The Initiatives light turns green for initiatives Jira reopened.
+tasks Jira reopened. The Initiatives light turns green for projects, initiatives and entries Jira reopened.
 
 ### Jira
 
@@ -291,7 +320,8 @@ session** on the Agents tab.
   request). The item's link to it goes; a pull request link stays.
 - **Chats**, on the **Assistant** tab, are Claude Code with no branch: for talking through code,
   architecture, an initiative or an artifact. Start one with **New chat** there, or **Chat** on any task
-  or initiative, which gives Claude the item's notes, status, what's under it, its Jira tickets and its links. A chat runs in
+  or initiative, which gives Claude the item's notes, status, what's under it, its Jira tickets and its links. A chat about a
+  project, initiative or entry runs in its folder, told to save notes and plans there; any other runs in
   the **chat folder** (Settings → Agents; empty means the folder holding your first repo, so Claude can
   read every repo there), a repo's checkout, or any folder you pick. Claude is told it's a conversation:
   read what helps, change nothing unless asked. Chats have their own permission mode; **Plan** keeps
@@ -444,7 +474,8 @@ A normal Chrome tab keeps ⌘1–⌘9 for itself, so use the app window (`npm ru
 ## Data and backups
 
 Everything Workbench keeps is in one SQLite file, `workbench.db`, through Node's built-in
-`node:sqlite`: no database server, nothing to install. Initiatives and tasks, their links, Workshop
+`node:sqlite`: no database server, nothing to install. Projects, initiatives and entries are the
+exception: they're folders in the projects folder (see above), which backups don't copy. Tasks, their links, Workshop
 items and Jira tickets have tables; settings, light acknowledgements and meeting alert state are JSON
 documents in a `docs` table. Each change is written in a transaction, and Auto-sort files each ticket
 (and any parent it brings along) whole or not at all. Secrets are never in it; they're in the Keychain.

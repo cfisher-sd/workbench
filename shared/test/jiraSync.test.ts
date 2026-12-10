@@ -16,7 +16,7 @@ function item(id: string, keys: string[], extra: Partial<Item> = {}): Item {
     due: null,
     links: keys.map((key, n) => ({ id: `${id}-l${n}`, type: 'jira' as const, key, url: null })),
     closedBy: null,
-    pinned: false, importance: null, pinnedFirst: false, stage: 'todo',
+    pinned: false, importance: null, pinnedFirst: false, stage: 'todo', lifecycle: null, path: null, files: [],
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     doneAt: null,

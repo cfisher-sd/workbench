@@ -104,6 +104,60 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE items ADD COLUMN pinned_first INTEGER NOT NULL DEFAULT 0;`,
   // 8: an open task's stage on its initiative's board: todo, doing or blocked.
   `ALTER TABLE items ADD COLUMN stage TEXT NOT NULL DEFAULT 'todo';`,
+  // 9: projects, initiatives and entries move to folders on disk (the old initiatives are dropped); items
+  // keeps tasks, whose parent may now be a folder item, so parent_id loses its foreign key. item_meta
+  // keeps folder items' history and flags.
+  `
+  CREATE TABLE items_new (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind = 'task'),
+    title TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('open', 'done', 'dropped')),
+    parent_id TEXT,
+    due TEXT,
+    closed_by TEXT CHECK (closed_by IN ('you', 'jira')),
+    pinned INTEGER NOT NULL DEFAULT 0,
+    importance INTEGER,
+    pinned_first INTEGER NOT NULL DEFAULT 0,
+    stage TEXT NOT NULL DEFAULT 'todo',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    done_at TEXT,
+    title_source TEXT,
+    flag_at TEXT,
+    flag_text TEXT,
+    history TEXT NOT NULL DEFAULT '[]'
+  );
+  INSERT INTO items_new (id, position, kind, title, notes, status, parent_id, due, closed_by, pinned, importance, pinned_first, stage, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
+    SELECT id, position, kind, title, notes, status, NULL, due, closed_by, pinned, importance, pinned_first, stage, created_at, updated_at, done_at, title_source, flag_at, flag_text, history FROM items WHERE kind = 'task';
+  CREATE TABLE item_links_keep AS SELECT * FROM item_links WHERE item_id IN (SELECT id FROM items_new);
+  DROP TABLE item_links;
+  DROP TABLE items;
+  ALTER TABLE items_new RENAME TO items;
+  CREATE INDEX items_parent ON items(parent_id);
+  CREATE TABLE item_links (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    position INTEGER NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('jira', 'url', 'session')),
+    jira_key TEXT,
+    url TEXT,
+    label TEXT,
+    session_id TEXT
+  );
+  INSERT INTO item_links SELECT id, item_id, position, type, jira_key, url, label, session_id FROM item_links_keep;
+  DROP TABLE item_links_keep;
+  CREATE INDEX item_links_item ON item_links(item_id);
+  CREATE INDEX item_links_jira ON item_links(jira_key) WHERE jira_key IS NOT NULL;
+  CREATE TABLE item_meta (
+    id TEXT PRIMARY KEY,
+    history TEXT NOT NULL DEFAULT '[]',
+    flag_at TEXT,
+    flag_text TEXT
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -1,25 +1,26 @@
-import { useEffect, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
-import { BOARD_COLUMNS, boardColumn, descendantsOf, dueLabel, moveToColumn, pathOf, type BoardColumn, type Item } from '../../../shared/items.ts';
-import { lookOf } from '../../../shared/look.ts';
+import { useEffect, useState, type DragEvent } from 'react';
+import { descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item, type Lifecycle } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
-import { TodayButton } from '../today.tsx';
 import { useNow } from '../useNow.ts';
+import { AddChild, EditButton, EntryCard, look, RevealButton, StageCounts } from '../views/InitiativesView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { LinkChips } from './LinkChips.tsx';
+import { TaskRow } from './TaskRow.tsx';
 
-const DRAG_TYPE = 'application/x-workbench-task';
+const DRAG_TYPE = 'application/x-workbench-entry';
 
 /**
- * One initiative, full screen: its tasks at any depth (dropped ones left out) in To do, In progress,
- * Blocked and Done. Drag a card to another column, or use its menu. Escape or Back returns to the board.
+ * One initiative, full screen: its open entries at any depth in Concept, Exploration and Execution, and
+ * its open tasks beside them. An entry's stage is worked out from what it has; dragging it to another
+ * column sets it by hand (dragging it back to the worked-out one clears that). Escape or Back returns.
  */
 export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) {
   const now = new Date(useNow(60_000));
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [over, setOver] = useState<BoardColumn | null>(null);
+  const [over, setOver] = useState<Lifecycle | null>(null);
   const back = () => go({ kind: 'tab', tab: 'initiatives', focus: item.id });
 
   useEffect(() => {
@@ -32,24 +33,36 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id]);
 
-  const tasks = descendantsOf(items, item.id).filter((i) => i.kind === 'task');
-  const dropped = tasks.filter((t) => boardColumn(t) === null).length;
-  const move = (t: Item, column: BoardColumn) => {
-    const patch = moveToColumn(t, column);
-    if (patch) api.updateItem(t.id, patch).then(() => setError(null), (e: Error) => setError(e.message));
+  const below = descendantsOf(items, item.id);
+  const entries = below.filter((i) => i.kind === 'entry' && i.status === 'open');
+  const tasks = below.filter((i) => i.kind === 'task' && i.status === 'open');
+  const finished = below.filter((i) => (i.kind === 'entry' || i.kind === 'task') && i.status === 'done').length;
+  const setStage = (e: Item, stage: Lifecycle) => {
+    if (lifecycleOf(e) === stage) return;
+    const auto = lifecycleOf({ ...e, lifecycle: null });
+    api.updateItem(e.id, { lifecycle: stage === auto ? null : stage }).then(() => setError(null), (err: Error) => setError(err.message));
   };
-  const drop = (column: BoardColumn) => (e: DragEvent) => {
-    e.preventDefault();
+  const drop = (stage: Lifecycle) => (ev: DragEvent) => {
+    ev.preventDefault();
     setOver(null);
-    const t = tasks.find((x) => x.id === e.dataTransfer.getData(DRAG_TYPE));
-    if (t) move(t, column);
+    const e = entries.find((x) => x.id === ev.dataTransfer.getData(DRAG_TYPE));
+    if (e) setStage(e, stage);
   };
-  const { hue, pattern } = lookOf(item.id);
   const parents = pathOf(items, item.id);
+  const ctx = { items, now, editing, setEditing, onError: setError };
+  /** The sub-initiative a card sits in, when it isn't this one. */
+  const underChip = (x: Item) => {
+    const under = pathOf(items, x.id).filter((p) => p.kind === 'initiative').pop();
+    return under && under.id !== item.id ? (
+      <button type="button" className="pill parent-chip" title="Open it full screen" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: `board:${under.id}` })}>
+        {under.title}
+      </button>
+    ) : null;
+  };
 
   return (
     <section className="page init-page board-page">
-      <div className={`board-head look look-${pattern}`} style={{ '--look-hue': hue } as CSSProperties}>
+      <div {...look(item.id, 'board-head')}>
         <button type="button" className="btn small" onClick={back} title="Back to Initiatives (Esc)">
           ← Initiatives
         </button>
@@ -58,26 +71,15 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
           <h1 title={item.title}>{item.title}</h1>
         </div>
         <span className="row-actions">
-          <button
-            type="button"
-            className={`btn small icon-btn pin-btn${item.pinnedFirst ? ' on' : ''}`}
-            aria-pressed={item.pinnedFirst}
-            aria-label={item.pinnedFirst ? `Unpin ${item.title}` : `Pin ${item.title}`}
-            title={item.pinnedFirst ? 'Pinned: press to unpin' : 'Pin it first on Initiatives'}
-            hidden={item.parentId !== null}
-            onClick={() => api.updateItem(item.id, { pinnedFirst: !item.pinnedFirst }).catch((e: Error) => setError(e.message))}
-          >
-            📌
-          </button>
-          <button type="button" className={`btn small icon-btn${editing === item.id ? ' on' : ''}`} aria-pressed={editing === item.id} aria-label={`Edit ${item.title}`} title="Edit" onClick={() => setEditing(editing === item.id ? null : item.id)}>
-            ✎
-          </button>
+          <RevealButton item={item} onError={setError} />
+          <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
         </span>
       </div>
       <div className="board-meta">
+        <StageCounts items={items} id={item.id} />
         <LinkChips links={item.links} />
         {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
-        {dropped > 0 && <span className="muted small">{dropped} dropped not shown</span>}
+        {finished > 0 && <span className="muted small">{finished} done not shown</span>}
         <FlagNote item={item} />
       </div>
       {editing === item.id && <ItemDetail key={item.id} item={item} items={items} onError={setError} />}
@@ -85,119 +87,65 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
       {error && <p className="error">{error}</p>}
 
       <div className="board-columns">
-        {BOARD_COLUMNS.map(({ column, title }) => {
-          const cards = tasks.filter((t) => boardColumn(t) === column);
+        {LIFECYCLES.map(({ stage, title }) => {
+          const cards = entries.filter((e) => lifecycleOf(e) === stage);
           return (
             <section
-              key={column}
-              className={`board-col col-${column}${over === column ? ' over' : ''}`}
+              key={stage}
+              className={`board-col col-${stage}${over === stage ? ' over' : ''}`}
               aria-label={title}
               onDragOver={(e) => {
                 if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
                 e.preventDefault();
-                setOver(column);
+                setOver(stage);
               }}
               onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}
-              onDrop={drop(column)}
+              onDrop={drop(stage)}
             >
               <h2 className="board-col-title">
-                {title} <span className="count">{cards.length}</span>
+                <span className={`stage-chip stage-${stage}`}>{title}</span> <span className="count">{cards.length}</span>
               </h2>
-              <ul className="board-cards">
-                {cards.map((t) => (
-                  <BoardCard key={t.id} t={t} board={item} items={items} now={now} column={column} editing={editing === t.id} onEdit={() => setEditing(editing === t.id ? null : t.id)} onMove={(c) => move(t, c)} onError={setError} />
+              <ul className="board-cards entries">
+                {cards.map((e) => (
+                  <EntryCard
+                    key={e.id}
+                    item={e}
+                    ctx={ctx}
+                    extra={underChip(e)}
+                    liProps={{
+                      draggable: editing !== e.id,
+                      onDragStart: (ev) => {
+                        ev.dataTransfer.setData(DRAG_TYPE, e.id);
+                        ev.dataTransfer.effectAllowed = 'move';
+                      },
+                    }}
+                  />
                 ))}
-                {cards.length === 0 && <li className="muted small board-empty">Drop a task here</li>}
+                {cards.length === 0 && <li className="muted small board-empty">{STAGE_HINT[stage]}</li>}
               </ul>
-              {column === 'todo' && item.status === 'open' && <AddTask parentId={item.id} onError={setError} />}
+              {stage === 'concept' && item.status === 'open' && <AddChild parent={item} onError={setError} only={['entry']} />}
             </section>
           );
         })}
+        <section className="board-col col-tasks" aria-label="Tasks">
+          <h2 className="board-col-title">
+            Tasks <span className="count">{tasks.length}</span>
+          </h2>
+          <ul className="board-cards tasks">
+            {tasks.map((t) => (
+              <TaskRow key={t.id} task={t} items={items} now={now} open={editing === t.id} toggle={() => setEditing(editing === t.id ? null : t.id)} onError={setError} showParent={t.parentId !== item.id} />
+            ))}
+            {tasks.length === 0 && <li className="muted small board-empty">No open tasks.</li>}
+          </ul>
+          {item.status === 'open' && <AddChild parent={item} onError={setError} only={['task']} />}
+        </section>
       </div>
     </section>
   );
 }
 
-function BoardCard({
-  t,
-  board,
-  items,
-  now,
-  column,
-  editing,
-  onEdit,
-  onMove,
-  onError,
-}: {
-  t: Item;
-  board: Item;
-  items: Item[];
-  now: Date;
-  column: BoardColumn;
-  editing: boolean;
-  onEdit: () => void;
-  onMove: (c: BoardColumn) => void;
-  onError: (m: string | null) => void;
-}) {
-  // A task in a sub-initiative says which.
-  const under = t.parentId !== board.id ? items.find((i) => i.id === t.parentId) : undefined;
-  const overdue = t.status === 'open' && t.due !== null && dueLabel(t.due, now).startsWith('overdue');
-  return (
-    <li
-      className={`board-card${editing ? ' is-open' : ''}`}
-      draggable={!editing}
-      onDragStart={(e) => {
-        e.dataTransfer.setData(DRAG_TYPE, t.id);
-        e.dataTransfer.effectAllowed = 'move';
-      }}
-    >
-      <div className="board-card-head">
-        <button type="button" className="board-card-title" aria-expanded={editing} onClick={onEdit}>
-          {t.title}
-        </button>
-        <select className="board-move" aria-label={`Move “${t.title}” to`} value={column} onChange={(e) => onMove(e.target.value as BoardColumn)}>
-          {BOARD_COLUMNS.map((c) => (
-            <option key={c.column} value={c.column}>
-              {c.title}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="board-card-meta">
-        {under && (
-          <button type="button" className="pill parent-chip" title="Open its board" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: `board:${under.id}` })}>
-            {under.title}
-          </button>
-        )}
-        {t.due && t.status === 'open' && <span className={`pill${overdue ? ' overdue' : ''}`}>{dueLabel(t.due, now)}</span>}
-        <LinkChips links={t.links} />
-        {t.status === 'open' && <TodayButton refId={`task:${t.id}`} onError={onError} />}
-      </div>
-      <FlagNote item={t} />
-      {editing && <ItemDetail key={t.id} item={t} items={items} onError={onError} />}
-    </li>
-  );
-}
-
-function AddTask({ parentId, onError }: { parentId: string; onError: (m: string | null) => void }) {
-  const [title, setTitle] = useState('');
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-    try {
-      await api.addItem({ kind: 'task', title, parentId });
-      setTitle('');
-      onError(null);
-    } catch (err) {
-      onError((err as Error).message);
-    }
-  };
-  return (
-    <form className="add-row compact board-add" onSubmit={submit}>
-      <input aria-label="Add a task" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task" />
-      <button type="submit" className="btn small" disabled={!title.trim()}>
-        Add
-      </button>
-    </form>
-  );
-}
+const STAGE_HINT: Record<Lifecycle, string> = {
+  concept: 'New entries start here.',
+  exploration: 'Entries with a chat, notes or files.',
+  execution: 'Entries with Jira tickets.',
+};

@@ -19,6 +19,8 @@ export interface Health {
   version: string;
   port: number;
   dataDir: string;
+  /** Where projects, initiatives and entries live as folders. */
+  projectsDir: string;
   /** Started by its LaunchAgent, so Restart works. */
   launchd: boolean;
   startedAt: string;

@@ -375,8 +375,9 @@ describe('chats', () => {
 
     const chat = (await call('POST', '/api/agents/chats', { itemId: init.id, question: 'What’s left?' })).json();
     expect(chat).toMatchObject({ kind: 'chat', title: 'Chat: Shop revamp', status: 'ready', terminal: true, branch: '', repoId: '' });
-    // No chat folder set: the folder holding the first repo.
-    expect(chat.worktree).toBe(dir);
+    // About an initiative: its own folder in the projects folder.
+    expect(chat.worktree).toBe(path.join(dir, 'data', 'projects', 'Shop revamp'));
+    expect(chat.prompt).toContain('its initiative.md holds its details');
     expect(chat.prompt).toContain('my initiative “Shop revamp”');
     expect(chat.prompt).toContain('- Task: Bundle API (open)');
     expect(chat.prompt).toContain('Design doc: https://claude.ai/artifact/abc');

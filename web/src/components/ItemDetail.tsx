@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { descendantsOf, parseJiraRef, type Item, type LinkDraft } from '../../../shared/items.ts';
+import { canHold, descendantsOf, ITEM_KINDS, lifecycleOf, LIFECYCLES, parseJiraRef, type Item, type ItemKind, type Lifecycle, type LinkDraft } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { CreateTicket } from './CreateTicket.tsx';
@@ -27,8 +27,14 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
   const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
 
   const below = new Set(descendantsOf(items, item.id).map((i) => i.id));
-  const parents = items.filter((i) => i.kind === 'initiative' && i.id !== item.id && !below.has(i.id) && i.status === 'open');
-  const hasChildren = items.some((i) => i.parentId === item.id);
+  const parents = items.filter((i) => canHold(i.kind, item.kind) && i.id !== item.id && !below.has(i.id) && (i.status === 'open' || i.id === item.parentId));
+  const children = items.filter((i) => i.parentId === item.id);
+  const hasChildren = children.length > 0;
+  const parentKind = items.find((i) => i.id === item.parentId)?.kind ?? null;
+  // What it could become where it is, with what it holds: never a project, which only you make.
+  const kinds = ITEM_KINDS.filter((k) => k !== 'project' && canHold(parentKind, k) && children.every((c) => canHold(k, c.kind)));
+  const big = item.kind !== 'task';
+  const autoStage = lifecycleOf({ ...item, lifecycle: null });
 
   const addLink = () => {
     const link = linkFromText(linkText);
@@ -47,14 +53,27 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
       </label>
       <label className="field">
         <span>Notes</span>
-        <textarea rows={item.kind === 'initiative' ? 6 : 3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== item.notes && act(api.updateItem(item.id, { notes }))} />
+        <textarea rows={big ? 6 : 3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== item.notes && act(api.updateItem(item.id, { notes }))} />
       </label>
       <div className="detail-row">
         <label className="field inline">
-          <span>{item.kind === 'initiative' ? 'Target date' : 'Due'}</span>
+          <span>{item.kind === 'task' ? 'Due' : 'Target date'}</span>
           <input type="date" value={item.due ?? ''} onChange={(e) => act(api.updateItem(item.id, { due: e.target.value || null }))} />
         </label>
-        {item.kind === 'initiative' && (
+        {item.kind === 'entry' && (
+          <label className="field inline" title="Worked out from what it has unless you set it: concept, then exploration once it has a chat, notes or files, then execution once a Jira ticket is linked">
+            <span>Stage</span>
+            <select value={item.lifecycle ?? ''} onChange={(e) => act(api.updateItem(item.id, { lifecycle: (e.target.value || null) as Lifecycle | null }))}>
+              <option value="">Worked out ({LIFECYCLES.find((l) => l.stage === autoStage)!.title.toLowerCase()})</option>
+              {LIFECYCLES.map((l) => (
+                <option key={l.stage} value={l.stage}>
+                  {l.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {(item.kind === 'initiative' || item.kind === 'project') && (
           <label className="field inline" title="Counts toward the day plan’s score for everything under it">
             <span>Importance</span>
             <select value={item.importance ?? ''} onChange={(e) => act(api.updateItem(item.id, { importance: e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : null }))}>
@@ -65,18 +84,40 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
             </select>
           </label>
         )}
+        {item.kind !== 'project' && (
         <label className="field inline">
           <span>Under</span>
           <select value={item.parentId ?? ''} onChange={(e) => act(api.updateItem(item.id, { parentId: e.target.value || null }))}>
-            <option value="">{item.kind === 'initiative' ? '(top level)' : '(no initiative)'}</option>
+            {(canHold(null, item.kind) || item.parentId === null) && <option value="">{item.kind === 'task' ? '(nothing)' : '(no project)'}</option>}
             {parents.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.title}
+                {p.title} ({p.kind})
               </option>
             ))}
           </select>
         </label>
+        )}
       </div>
+      {item.path && (
+        <div className="field">
+          <span>Folder</span>
+          <div className="folder-row">
+            <code className="small" title="Its folder in the projects folder">
+              {item.path}
+            </code>
+            <button type="button" className="btn small" title="Open its folder in Finder" onClick={() => act(api.revealItem(item.id))}>
+              Open folder
+            </button>
+          </div>
+          {item.kind === 'entry' && item.files.length > 0 && (
+            <ul className="file-list small">
+              {item.files.map((f) => (
+                <li key={f}>📄 {f}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <div className="field">
         <span>Links</span>
         <LinkChips links={item.links} onRemove={(id) => act(api.removeLink(item.id, id))} />
@@ -137,18 +178,20 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
             Reopen
           </button>
         )}
-        <button
-          type="button"
-          className="btn small"
-          disabled={item.kind === 'initiative' && hasChildren}
-          title={item.kind === 'initiative' && hasChildren ? 'Move or remove its items first' : undefined}
-          onClick={() => act(api.updateItem(item.id, { kind: item.kind === 'task' ? 'initiative' : 'task' }))}
-        >
-          {item.kind === 'task' ? 'Make an initiative' : 'Make a task'}
-        </button>
+        {kinds.length > 1 && (
+          <select className="kind-select" aria-label="Kind" title="What it is" value={item.kind} onChange={(e) => act(api.updateItem(item.id, { kind: e.target.value as ItemKind }))}>
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {k === item.kind ? `A ${k}` : `Make it a${k === 'initiative' || k === 'entry' ? 'n' : ''} ${k}`}
+              </option>
+            ))}
+          </select>
+        )}
         {confirmDelete ? (
           <>
-            <span className="muted small">{hasChildren ? 'Delete? Its items move up a level.' : 'Delete for good?'}</span>
+            <span className="muted small">
+              {item.kind !== 'task' ? 'Delete? Its folder, with everything in it, goes to .trash in the projects folder; its tasks move up.' : hasChildren ? 'Delete? Its items move up a level.' : 'Delete for good?'}
+            </span>
             <button type="button" className="btn small danger" onClick={() => act(api.deleteItem(item.id))}>
               Delete
             </button>

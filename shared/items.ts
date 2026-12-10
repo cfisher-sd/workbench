@@ -1,6 +1,8 @@
-// Initiatives and tasks: one kind of item, two views. Initiatives are long-term and can hold tasks and
-// sub-initiatives; tasks are short-term. Both link to Jira tickets, agent sessions and URLs the same way.
-// Kept in items.json, in your order.
+// Projects, initiatives, entries and tasks: one kind of item. Projects hold initiatives; initiatives hold
+// sub-initiatives, entries and tasks; entries (pieces of work moving from concept through exploration to
+// execution) hold tasks. All of them link to Jira tickets, agent sessions and URLs the same way.
+// Projects, initiatives and entries are folders under the projects folder (see shared/projectFiles.ts);
+// tasks are rows in SQLite.
 
 export const TITLE_MAX = 300;
 export const NOTES_MAX = 50_000;
@@ -8,7 +10,49 @@ export const MAX_LINKS = 50;
 /** Done and dropped tasks stay listed this long. */
 export const DONE_WINDOW_DAYS = 14;
 
-export type ItemKind = 'initiative' | 'task';
+export type ItemKind = 'project' | 'initiative' | 'entry' | 'task';
+export const ITEM_KINDS: readonly ItemKind[] = ['project', 'initiative', 'entry', 'task'];
+
+/** Kept as a folder of files, not a database row. */
+export function isFileKind(kind: ItemKind): boolean {
+  return kind !== 'task';
+}
+
+/** What may sit directly under what; null is the top level. */
+const HOLDS: Record<ItemKind | 'top', readonly ItemKind[]> = {
+  top: ['project', 'initiative', 'task'],
+  project: ['initiative'],
+  initiative: ['initiative', 'entry', 'task'],
+  entry: ['task'],
+  task: [],
+};
+
+export function canHold(parent: ItemKind | null, child: ItemKind): boolean {
+  return HOLDS[parent ?? 'top'].includes(child);
+}
+
+/** Where an entry stands: an idea, being explored (chats, notes, files), or being executed (Jira tickets). */
+export type Lifecycle = 'concept' | 'exploration' | 'execution';
+export const LIFECYCLES: readonly { stage: Lifecycle; title: string }[] = [
+  { stage: 'concept', title: 'Concept' },
+  { stage: 'exploration', title: 'Exploration' },
+  { stage: 'execution', title: 'Execution' },
+];
+
+export function cleanLifecycle(v: unknown): Lifecycle | null {
+  return v === 'concept' || v === 'exploration' || v === 'execution' ? v : null;
+}
+
+/**
+ * An entry's stage: yours when you set one; otherwise execution once a Jira ticket is linked, exploration
+ * once there's a chat or session, notes, or any other file in its folder, and concept before that.
+ */
+export function lifecycleOf(item: Pick<Item, 'lifecycle' | 'links' | 'notes' | 'files'>): Lifecycle {
+  if (item.lifecycle) return item.lifecycle;
+  if (item.links.some((l) => l.type === 'jira')) return 'execution';
+  if (item.links.some((l) => l.type === 'session') || item.notes.trim() !== '' || item.files.length > 0) return 'exploration';
+  return 'concept';
+}
 export type ItemStatus = 'open' | 'done' | 'dropped';
 /** Where an open task stands on its initiative's board. Done is its status, not a stage. */
 export type TaskStage = 'todo' | 'doing' | 'blocked';
@@ -47,6 +91,12 @@ export interface Item {
   pinnedFirst: boolean;
   /** An open task's stage; kept while it's done, so reopening puts it back. */
   stage: TaskStage;
+  /** An entry's lifecycle stage set by hand; null means worked out (see lifecycleOf). */
+  lifecycle: Lifecycle | null;
+  /** A project's, initiative's or entry's folder, relative to the projects folder; null for a task. */
+  path: string | null;
+  /** The other files in an entry's folder, relative to it: notes, plans, whatever exploring produced. */
+  files: string[];
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
@@ -69,7 +119,7 @@ export interface ItemDraft {
   links?: LinkDraft[];
 }
 
-export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned' | 'importance' | 'pinnedFirst' | 'stage'>>;
+export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned' | 'importance' | 'pinnedFirst' | 'stage' | 'lifecycle'>>;
 
 export type Importance = 1 | 2 | 3;
 
@@ -161,7 +211,7 @@ export function normalizeItem(raw: unknown): Item | null {
     : [];
   return {
     id: r.id,
-    kind: r.kind === 'initiative' ? 'initiative' : 'task',
+    kind: ITEM_KINDS.includes(r.kind as ItemKind) ? (r.kind as ItemKind) : 'task',
     title,
     notes: cleanNotes(r.notes),
     status,
@@ -173,6 +223,9 @@ export function normalizeItem(raw: unknown): Item | null {
     importance: cleanImportance(r.importance),
     pinnedFirst: r.pinnedFirst === true,
     stage: cleanStage(r.stage) ?? 'todo',
+    lifecycle: r.kind === 'entry' ? cleanLifecycle(r.lifecycle) : null,
+    path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
+    files: r.kind === 'entry' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
     createdAt: r.createdAt,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
     doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,
@@ -182,7 +235,7 @@ export function normalizeItem(raw: unknown): Item | null {
   };
 }
 
-/** Saved items made whole: broken and repeated ones dropped, and parents that aren't initiatives cleared. */
+/** Saved items made whole: broken and repeated ones dropped, and parents that can't hold them cleared. */
 export function normalizeItems(raw: unknown): Item[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
@@ -196,7 +249,8 @@ export function normalizeItems(raw: unknown): Item[] {
   }
   const byId = new Map(out.map((i) => [i.id, i]));
   for (const item of out) {
-    if (item.parentId && (byId.get(item.parentId)?.kind !== 'initiative' || isAncestor(out, item.id, item.parentId))) {
+    const parent = item.parentId ? byId.get(item.parentId) : undefined;
+    if (item.parentId && (!parent || !canHold(parent.kind, item.kind) || isAncestor(out, item.id, item.parentId))) {
       item.parentId = null;
     }
   }

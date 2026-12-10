@@ -201,6 +201,10 @@ function GeneralSettings({ health }: { health: Health | null }) {
         <dd>
           <code>{health.dataDir}</code>
         </dd>
+        <dt>Projects folder</dt>
+        <dd>
+          <code>{health.projectsDir}</code> <span className="muted small">(set WORKBENCH_PROJECTS_DIR to move it)</span>
+        </dd>
         <dt>Started</dt>
         <dd>{new Date(health.startedAt).toLocaleString()}</dd>
         <dt>Runs from</dt>
