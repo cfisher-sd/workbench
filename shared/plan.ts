@@ -141,6 +141,7 @@ export function planSources(b: PlanInput): PlanSource[] {
   for (const t of tasks.slice(0, 80)) {
     const parent = t.parentId ? byId.get(t.parentId)?.title : undefined;
     const facts = [
+      t.stage === 'doing' ? 'in progress' : t.stage === 'blocked' ? 'blocked' : '',
       t.due ? (t.due < day ? `overdue (due ${t.due})` : t.due === day ? 'due today' : `due ${t.due}`) : '',
       t.flag ? `flagged: ${oneLine(t.flag.text, 80)}` : '',
       parent ? `under “${parent}”` : '',

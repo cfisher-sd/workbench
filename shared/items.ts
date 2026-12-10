@@ -10,6 +10,9 @@ export const DONE_WINDOW_DAYS = 14;
 
 export type ItemKind = 'initiative' | 'task';
 export type ItemStatus = 'open' | 'done' | 'dropped';
+/** Where an open task stands on its initiative's board. Done is its status, not a stage. */
+export type TaskStage = 'todo' | 'doing' | 'blocked';
+export const TASK_STAGES: readonly TaskStage[] = ['todo', 'doing', 'blocked'];
 
 export type ItemLink =
   | { id: string; type: 'jira'; key: string; url: string | null }
@@ -42,6 +45,8 @@ export interface Item {
   importance: Importance | null;
   /** An initiative pinned to the front of Initiatives, ahead of the most recent. */
   pinnedFirst: boolean;
+  /** An open task's stage; kept while it's done, so reopening puts it back. */
+  stage: TaskStage;
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
@@ -64,7 +69,7 @@ export interface ItemDraft {
   links?: LinkDraft[];
 }
 
-export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned' | 'importance' | 'pinnedFirst'>>;
+export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned' | 'importance' | 'pinnedFirst' | 'stage'>>;
 
 export type Importance = 1 | 2 | 3;
 
@@ -167,6 +172,7 @@ export function normalizeItem(raw: unknown): Item | null {
     pinned: r.pinned === true,
     importance: cleanImportance(r.importance),
     pinnedFirst: r.pinnedFirst === true,
+    stage: cleanStage(r.stage) ?? 'todo',
     createdAt: r.createdAt,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
     doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,
@@ -232,6 +238,31 @@ export function descendantsOf(items: readonly Item[], id: string): Item[] {
 export function progress(items: readonly Item[], id: string): { done: number; total: number } {
   const tasks = descendantsOf(items, id).filter((i) => i.kind === 'task' && i.status !== 'dropped');
   return { done: tasks.filter((t) => t.status === 'done').length, total: tasks.length };
+}
+
+export function cleanStage(v: unknown): TaskStage | null {
+  return v === 'todo' || v === 'doing' || v === 'blocked' ? v : null;
+}
+
+/** An initiative board's columns, in order. */
+export type BoardColumn = TaskStage | 'done';
+export const BOARD_COLUMNS: readonly { column: BoardColumn; title: string }[] = [
+  { column: 'todo', title: 'To do' },
+  { column: 'doing', title: 'In progress' },
+  { column: 'blocked', title: 'Blocked' },
+  { column: 'done', title: 'Done' },
+];
+
+/** The column a task sits in; null for a dropped one, which the board leaves out. */
+export function boardColumn(t: Item): BoardColumn | null {
+  if (t.status === 'dropped') return null;
+  return t.status === 'done' ? 'done' : t.stage;
+}
+
+/** The change that moves a task into a column: Done marks it done, any other reopens it at that stage. */
+export function moveToColumn(t: Item, column: BoardColumn): ItemPatch | null {
+  if (boardColumn(t) === column) return null;
+  return column === 'done' ? { status: 'done' } : t.status === 'open' ? { stage: column } : { status: 'open', stage: column };
 }
 
 /** When anything in an item last changed: it, or anything under it at any depth. */

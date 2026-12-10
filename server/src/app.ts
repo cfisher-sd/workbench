@@ -471,6 +471,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       pinned: b.pinned as never,
       importance: b.importance as never,
       pinnedFirst: b.pinnedFirst as never,
+      stage: b.stage as never,
     });
     // You marked it done: draft the follow-ups for its tickets and Slack threads.
     if (was === 'open' && updated.status === 'done') wrapups?.make('done', updated, sessionFor(updated));

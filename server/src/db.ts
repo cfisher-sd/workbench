@@ -102,6 +102,8 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE items ADD COLUMN importance INTEGER;`,
   // 7: an initiative pinned to the front of Initiatives (and scored higher on the day plan).
   `ALTER TABLE items ADD COLUMN pinned_first INTEGER NOT NULL DEFAULT 0;`,
+  // 8: an open task's stage on its initiative's board: todo, doing or blocked.
+  `ALTER TABLE items ADD COLUMN stage TEXT NOT NULL DEFAULT 'todo';`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

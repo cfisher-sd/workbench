@@ -65,6 +65,22 @@ describe('items API', () => {
     expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === init.id).pinnedFirst).toBe(true);
   });
 
+  it('moves a task through the stages, and keeps its stage when it’s done and reopened', async () => {
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Board' })).json();
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'Card', parentId: init.id })).json();
+    expect(task.stage).toBe('todo');
+    expect((await call('PUT', `/api/items/${task.id}`, { stage: 'doing' })).json().stage).toBe('doing');
+    expect((await call('PUT', `/api/items/${task.id}`, { stage: 'nope' })).statusCode).toBe(400);
+    expect((await call('PUT', `/api/items/${init.id}`, { stage: 'doing' })).statusCode).toBe(400);
+    await call('PUT', `/api/items/${task.id}`, { status: 'done' });
+    const back = (await call('PUT', `/api/items/${task.id}`, { status: 'open', stage: 'blocked' })).json();
+    expect(back).toMatchObject({ status: 'open', stage: 'blocked' });
+    expect(back.history.map((h: { text: string }) => h.text)).toEqual(['Created', 'Moved to In progress', 'Marked done', 'Moved to Blocked', 'Reopened by you']);
+    await built.app.close();
+    built = await make();
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === task.id).stage).toBe('blocked');
+  });
+
   it('only lets initiatives hold items, and refuses loops', async () => {
     const a = (await call('POST', '/api/items', { kind: 'initiative', title: 'A' })).json();
     const b = (await call('POST', '/api/items', { kind: 'initiative', title: 'B', parentId: a.id })).json();
@@ -95,7 +111,7 @@ describe('items API', () => {
 
 describe('Tasks light', () => {
   it('lights for open tasks due today or overdue', () => {
-    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
+    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false, stage: 'todo' as const, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
     const green = tasksGreen(
       [
         { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },

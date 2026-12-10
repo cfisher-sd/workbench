@@ -3,6 +3,8 @@ import { lookOf } from '../../../shared/look.ts';
 import { childrenOf, descendantsOf, dueLabel, initiativeOrder, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { FlagNote } from '../components/FlagNote.tsx';
+import { InitiativeBoard } from '../components/InitiativeBoard.tsx';
+import { go } from '../route.ts';
 import { ItemDetail } from '../components/ItemDetail.tsx';
 import { LinkChips } from '../components/LinkChips.tsx';
 import { TaskRow } from '../components/TaskRow.tsx';
@@ -30,7 +32,7 @@ export function InitiativesView({ items, focus }: { items: Item[]; focus?: strin
 
   // Arriving at an initiative (from a task's chip): unfold everything above it and bring it into view.
   useEffect(() => {
-    if (!focus) return;
+    if (!focus || focus.startsWith('board:')) return;
     setToggled((cur) => {
       const next = new Set(cur);
       for (const p of [...pathOf(items, focus), items.find((i) => i.id === focus)]) if (p && p.status === 'open') next.delete(p.id);
@@ -48,6 +50,10 @@ export function InitiativesView({ items, focus }: { items: Item[]; focus?: strin
       else next.add(id);
       return next;
     });
+
+  // An initiative opened full screen: its tasks on a board.
+  const boardItem = focus?.startsWith('board:') ? items.find((i) => i.id === focus.slice(6) && i.kind === 'initiative') : undefined;
+  if (boardItem) return <InitiativeBoard key={boardItem.id} item={boardItem} items={items} />;
 
   const top = childrenOf(items, null).filter((i) => i.kind === 'initiative');
   const openTop = initiativeOrder(items, top.filter((i) => i.status === 'open'));
@@ -145,6 +151,7 @@ function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
             >
               📌
             </button>
+            <BoardButton item={item} />
             <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
           </span>
         </div>
@@ -253,6 +260,7 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
               </button>
             </>
           )}
+          <BoardButton item={item} />
           <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
         </span>
       </div>
@@ -265,6 +273,15 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
         </div>
       )}
     </li>
+  );
+}
+
+/** ⤢ opens the initiative full screen, its tasks on a board by stage. */
+function BoardButton({ item }: { item: Item }) {
+  return (
+    <button type="button" className="btn small icon-btn" aria-label={`Open ${item.title} full screen`} title="Open full screen: tasks by stage" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: `board:${item.id}` })}>
+      ⤢
+    </button>
   );
 }
 

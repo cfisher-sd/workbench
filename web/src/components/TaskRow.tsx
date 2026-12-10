@@ -40,6 +40,7 @@ export function TaskRow({ task, items, now, open, toggle, onError, showParent = 
         <span className="task-meta">
           {task.due && !done && <span className={`pill${overdue ? ' overdue' : ''}`}>{dueLabel(task.due, now)}</span>}
           {task.status === 'dropped' && <span className="pill">dropped</span>}
+          {!done && task.stage !== 'todo' && <span className={`pill stage-${task.stage}`}>{task.stage === 'doing' ? 'in progress' : 'blocked'}</span>}
           {task.closedBy === 'jira' && <span className="pill">closed by Jira</span>}
           {path.length > 0 && (
             <button type="button" className="pill parent-chip" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: path[path.length - 1]!.id })}>

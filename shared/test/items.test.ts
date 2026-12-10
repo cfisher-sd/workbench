@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanDay, dueLabel, initiativeOrder, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
+import { boardColumn, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
 
 const NOW = new Date(2026, 11, 9, 12, 0);
 
@@ -14,7 +14,7 @@ function item(id: string, extra: Partial<Item> = {}): Item {
     due: null,
     links: [],
     closedBy: null,
-    pinned: false, importance: null, pinnedFirst: false,
+    pinned: false, importance: null, pinnedFirst: false, stage: 'todo',
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     doneAt: null,
@@ -140,5 +140,21 @@ describe('initiativeOrder', () => {
   it('puts pinned first, then the most recently active', () => {
     const top = items.filter((i) => i.kind === 'initiative' && i.parentId === null);
     expect(initiativeOrder(items, top).map((i) => i.id)).toEqual(['pin', 'busy', 'fresh', 'old']);
+  });
+});
+
+describe('initiative board', () => {
+  it('puts a task in its column, leaving dropped ones out', () => {
+    expect(boardColumn(item('a'))).toBe('todo');
+    expect(boardColumn(item('a', { stage: 'blocked' }))).toBe('blocked');
+    expect(boardColumn(item('a', { status: 'done', stage: 'doing' }))).toBe('done');
+    expect(boardColumn(item('a', { status: 'dropped' }))).toBeNull();
+  });
+
+  it('moves a task: Done marks it done, another column sets its stage, reopening a done one', () => {
+    expect(moveToColumn(item('a'), 'doing')).toEqual({ stage: 'doing' });
+    expect(moveToColumn(item('a', { stage: 'doing' }), 'done')).toEqual({ status: 'done' });
+    expect(moveToColumn(item('a', { status: 'done' }), 'blocked')).toEqual({ status: 'open', stage: 'blocked' });
+    expect(moveToColumn(item('a', { stage: 'blocked' }), 'blocked')).toBeNull();
   });
 });
