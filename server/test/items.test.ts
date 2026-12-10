@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -125,5 +125,22 @@ describe('Tasks light', () => {
       new Date(2026, 11, 9, 12),
     );
     expect(green.map((g) => g.text)).toEqual(['Today is due today']);
+  });
+});
+
+describe('item files', () => {
+  it('reads a file in an entry’s folder, and nothing outside it', async () => {
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'I' })).json();
+    const entry = (await call('POST', '/api/items', { kind: 'entry', title: 'E', parentId: init.id })).json();
+    const folder = path.join(dir, 'projects', 'I', 'E');
+    writeFileSync(path.join(folder, 'plan.md'), '# Plan');
+    writeFileSync(path.join(dir, 'secret.txt'), 'no');
+    symlinkSync(path.join(dir, 'secret.txt'), path.join(folder, 'link.txt'));
+    const read = (p: string) => call('GET', `/api/items/${entry.id}/file?path=${encodeURIComponent(p)}`);
+    expect((await read('plan.md')).json()).toMatchObject({ path: 'plan.md', text: '# Plan', binary: false });
+    expect((await read('../../../secret.txt')).statusCode).toBe(404);
+    expect((await read(path.join(dir, 'secret.txt'))).statusCode).toBe(404);
+    expect((await read('link.txt')).statusCode).toBe(404);
+    expect((await read('missing.md')).statusCode).toBe(404);
   });
 });

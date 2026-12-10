@@ -506,6 +506,14 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return item;
   });
   app.post<{ Params: { id: string } }>('/api/items/:id/flag/clear', async (req) => items.clearFlag(req.params.id));
+  // A file in a project's, initiative's or entry's folder, as text (only inside that folder).
+  app.get<{ Params: { id: string }; Querystring: { path?: string } }>('/api/items/:id/file', async (req, reply) => {
+    const item = items.get(req.params.id);
+    if (!item.path) return reply.code(400).send({ error: 'A task has no folder.' });
+    const file = items.tree.readFile(item.path, req.query.path ?? '');
+    if (!file) return reply.code(404).send({ error: 'No such file in its folder, or it’s too big to show.' });
+    return file;
+  });
   // A project's, initiative's or entry's folder, opened in Finder.
   app.post<{ Params: { id: string } }>('/api/items/:id/reveal', async (req, reply) => {
     const item = items.get(req.params.id);

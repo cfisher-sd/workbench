@@ -1,14 +1,14 @@
-import { useEffect, useState, type CSSProperties, type FormEvent, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type HTMLAttributes, type ReactNode } from 'react';
 import { lookOf } from '../../../shared/look.ts';
 import { canHold, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { FlagNote } from '../components/FlagNote.tsx';
 import { InitiativeBoard } from '../components/InitiativeBoard.tsx';
+import { ProjectExplorer } from '../components/ProjectExplorer.tsx';
 import { go } from '../route.ts';
 import { ItemDetail } from '../components/ItemDetail.tsx';
 import { LinkChips } from '../components/LinkChips.tsx';
 import { TaskRow } from '../components/TaskRow.tsx';
-import { useNow } from '../useNow.ts';
 
 /** An item's own header colour and pattern (see shared/look.ts). */
 export function look(id: string, className: string): { className: string; style: CSSProperties } {
@@ -16,7 +16,6 @@ export function look(id: string, className: string): { className: string; style:
   return { className: `${className} look look-${pattern}`, style: { '--look-hue': hue } as CSSProperties };
 }
 
-const IMPORTANCE: Record<number, string> = { 3: 'high', 2: 'medium', 1: 'low' };
 
 /** The project an item is in (itself, for a project), or null. */
 function projectOf(items: readonly Item[], id: string): Item | null {
@@ -110,112 +109,49 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
 }
 
 /**
- * One project full screen (or the initiatives outside any): its header, and its initiatives as a board,
- * each a full-height column, pinned first, then the most recently active, scrolling sideways. Escape or
- * the Projects crumb goes back to the list.
+ * One project (or the initiatives outside any): a header in its colour, its breadcrumbs following what
+ * you've selected, then the explorer and the inspector side by side.
  */
 function ProjectBoard({ project, target, items }: { project: Item | null; target: string | null; items: Item[] }) {
-  const now = new Date(useNow(60_000));
   const [error, setError] = useState<string | null>(null);
-  // Sub-initiatives start open; this holds the ones you folded (or, done ones, opened).
-  const [toggled, setToggled] = useState<Set<string>>(() => new Set());
-  const [editing, setEditing] = useState<string | null>(null);
-  // Arriving at an item in it (from a task's chip): everything above it unfolded, and it in view.
-  useEffect(() => {
-    if (!target) return;
-    setToggled((cur) => {
-      const next = new Set(cur);
-      for (const x of [...pathOf(items, target), items.find((i) => i.id === target)]) if (x && x.status === 'open') next.delete(x.id);
-      return next;
-    });
-    setTimeout(() => document.getElementById(`item-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }), 50);
-    // Only when the target changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target]);
-
-  const toggle = (id: string) =>
-    setToggled((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  const top = childrenOf(items, project?.id ?? null).filter((i) => i.kind === 'initiative');
-  const openTop = initiativeOrder(items, top.filter((i) => i.status === 'open'));
-  const closedTop = top.filter((i) => i.status !== 'open');
-  const ctx: Ctx = { items, now, toggled, toggle, editing, setEditing, onError: setError };
-
+  // A task selects the folder item it's under.
+  let selected = target ? (items.find((i) => i.id === target) ?? null) : null;
+  if (selected?.kind === 'task') selected = items.find((i) => i.id === selected!.parentId) ?? null;
+  const at = selected ?? project;
   return (
     <section className="page init-page board-page">
       {project ? (
         <div {...look(project.id, 'board-head')}>
-          <Breadcrumbs items={items} at={project} />
+          <Breadcrumbs items={items} at={at} />
           <span className="row-actions">
             <RevealButton item={project} onError={setError} />
           </span>
         </div>
       ) : (
-        <>
-          <div className="board-head plain">
-            <Breadcrumbs items={items} at={null} />
-          </div>
-          <p className="small muted board-note">Initiatives outside any project (from Jira, say). Move one into a project from its ✎.</p>
-        </>
-      )}
-      {project && (
-        <div className="board-meta">
-          <InitMeta item={project} ctx={ctx} />
-          <FlagNote item={project} />
-          <span className="board-add-init">
-            <AddItem kind="initiative" parentId={project.id} placeholder="Add an initiative" onError={setError} compact />
-          </span>
+        <div className="board-head plain">
+          <Breadcrumbs items={items} at={at} />
         </div>
       )}
-      {project?.notes && <p className="item-details board-notes">{project.notes}</p>}
       {error && <p className="error">{error}</p>}
-      <div className="init-board">
-        {openTop.length === 0 && (
-          <p className="muted">{project ? 'No initiatives yet. Add one above: each becomes a column here, and a folder in the project’s.' : 'No open initiatives.'}</p>
-        )}
-        {openTop.map((i) => (
-          <InitiativeColumn key={i.id} item={i} ctx={ctx} />
-        ))}
-        {closedTop.length > 0 && (
-          <section className="init-col done-col">
-            <div className="init-col-head">
-              <h2 className="init-col-title muted">
-                Done and dropped <span className="count">{closedTop.length}</span>
-              </h2>
-            </div>
-            <div className="init-col-body">
-              <ul className="initiatives">
-                {closedTop.map((i) => (
-                  <InitiativeNode key={i.id} item={i} ctx={ctx} depth={1} />
-                ))}
-              </ul>
-            </div>
-          </section>
-        )}
-      </div>
+      <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} />
     </section>
   );
 }
 
 /**
- * Where you are: Projects, then the project (or No project), then each initiative down to this one;
+ * Where you are: Projects, then the project (or No project), then each initiative (and entry) down to this one;
  * `at` left out is the list itself. Every crumb but the last opens that level; Escape goes up one.
  */
 export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item | null }) {
   const trail = at ? [...pathOf(items, at.id), at] : [];
   const project = trail[0]?.kind === 'project' ? trail[0] : null;
-  const inits = trail.filter((i) => i.kind === 'initiative');
+  const below = trail.filter((i) => i.kind === 'initiative' || i.kind === 'entry');
   const crumbs: { key: string; label: string; focus: string | undefined; hue?: number }[] = [
     { key: 'list', label: 'Projects', focus: undefined },
     ...(at === undefined
       ? []
       : [project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
-    ...inits.map((i) => ({ key: i.id, label: i.title, focus: `board:${i.id}`, hue: lookOf(i.id).hue })),
+    ...below.map((i) => ({ key: i.id, label: i.title, focus: i.id, hue: i.kind === 'initiative' ? lookOf(i.id).hue : undefined })),
   ];
   const up = crumbs[crumbs.length - 2];
   useEffect(() => {
@@ -334,8 +270,6 @@ function NewProjectDialog({ close, made }: { close: () => void; made: (p: Item) 
 interface Ctx {
   items: Item[];
   now: Date;
-  toggled: Set<string>;
-  toggle: (id: string) => void;
   editing: string | null;
   setEditing: (id: string | null) => void;
   onError: (m: string | null) => void;
@@ -356,132 +290,6 @@ export function StageCounts({ items, id }: { items: readonly Item[]; id: string 
         ) : null;
       })}
     </span>
-  );
-}
-
-/** An item's entries by stage, its target, importance and links. */
-function InitMeta({ item, ctx }: { item: Item; ctx: Ctx }) {
-  return (
-    <span className="init-meta">
-      <StageCounts items={ctx.items} id={item.id} />
-      {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, ctx.now)}</span>}
-      {item.importance !== null && <span className={`pill importance-${item.importance}`}>{IMPORTANCE[item.importance]} importance</span>}
-      {item.status === 'dropped' && <span className="pill">dropped</span>}
-      {item.closedBy === 'jira' && <span className="pill">closed by Jira</span>}
-      <LinkChips links={item.links} />
-    </span>
-  );
-}
-
-/** A top-level initiative: its head stays put, its contents scroll. */
-function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
-  const { items, editing, setEditing, onError } = ctx;
-  const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
-  return (
-    <section id={`item-${item.id}`} className={`init-col${item.pinnedFirst ? ' pinned' : ''}`}>
-      <div {...look(item.id, 'init-col-head')} onDoubleClick={openBoardOn(item)} title="Double-click to open full screen">
-        <div className="init-col-titlebar">
-          <h2 className="init-col-title" title={item.title}>
-            {item.title}
-          </h2>
-          <span className="row-actions">
-            <button
-              type="button"
-              className={`btn small icon-btn pin-btn${item.pinnedFirst ? ' on' : ''}`}
-              aria-pressed={item.pinnedFirst}
-              aria-label={item.pinnedFirst ? `Unpin ${item.title}` : `Pin ${item.title}`}
-              title={item.pinnedFirst ? 'Pinned: first on this board, and +10 on the day plan. Press to unpin.' : 'Pin it first, and score its work higher on the day plan'}
-              onClick={() => act(api.updateItem(item.id, { pinnedFirst: !item.pinnedFirst }))}
-            >
-              📌
-            </button>
-            <BoardButton item={item} />
-            <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
-          </span>
-        </div>
-      </div>
-      <div className="init-col-meta">
-        <InitMeta item={item} ctx={ctx} />
-        <FlagNote item={item} />
-      </div>
-      <div className="init-col-body">
-        {editing === item.id && <ItemDetail key={item.id} item={item} items={items} onError={onError} />}
-        <InitContents item={item} ctx={ctx} depth={0} adding={false} />
-      </div>
-      <div className="init-col-foot">
-        <AddChild parent={item} onError={onError} />
-      </div>
-    </section>
-  );
-}
-
-/** What an initiative holds, stacked: notes, open entries, tasks, sub-initiatives, adding, then what's finished. */
-function InitContents({ item, ctx, depth, adding = true }: { item: Item; ctx: Ctx; depth: number; adding?: boolean }) {
-  const { items, now, editing, setEditing, onError } = ctx;
-  const kids = childrenOf(items, item.id);
-  const openEntries = kids.filter((k) => k.kind === 'entry' && k.status === 'open');
-  const openSubs = kids.filter((k) => k.kind === 'initiative' && k.status === 'open');
-  const openTasks = kids.filter((k) => k.kind === 'task' && k.status === 'open');
-  const closedKids = kids.filter((k) => k.status !== 'open');
-  return (
-    <>
-      {item.notes && editing !== item.id && <p className="item-details">{item.notes}</p>}
-      {openEntries.length > 0 && (
-        <ul className="entries">
-          {openEntries.map((e, i) => (
-            <EntryCard key={e.id} item={e} ctx={ctx} move={{ up: i > 0, down: i < openEntries.length - 1 }} />
-          ))}
-        </ul>
-      )}
-      {openTasks.length > 0 && (
-        <ul className="tasks">
-          {openTasks.map((t, i) => (
-            <TaskRow
-              key={t.id}
-              task={t}
-              items={items}
-              now={now}
-              open={editing === t.id}
-              toggle={() => setEditing(editing === t.id ? null : t.id)}
-              onError={onError}
-              showParent={false}
-              move={{ up: i > 0, down: i < openTasks.length - 1 }}
-            />
-          ))}
-        </ul>
-      )}
-      {openEntries.length === 0 && openTasks.length === 0 && openSubs.length === 0 && item.status === 'open' && <p className="muted small">Nothing here yet.</p>}
-      {openSubs.length > 0 && (
-        <ul className="initiatives">
-          {openSubs.map((s, i) => (
-            <InitiativeNode key={s.id} item={s} ctx={ctx} depth={depth + 1} move={{ up: i > 0, down: i < openSubs.length - 1 }} />
-          ))}
-        </ul>
-      )}
-      {adding && item.status === 'open' && (
-        <div className="add-stack">
-          <AddChild parent={item} onError={onError} />
-        </div>
-      )}
-      {closedKids.length > 0 && (
-        <details className="done-list nested">
-          <summary>
-            Done and dropped <span className="count">{closedKids.length}</span>
-          </summary>
-          <ul className="tasks">
-            {closedKids.map((k) =>
-              k.kind === 'task' ? (
-                <TaskRow key={k.id} task={k} items={items} now={now} open={editing === k.id} toggle={() => setEditing(editing === k.id ? null : k.id)} onError={onError} showParent={false} />
-              ) : k.kind === 'entry' ? (
-                <EntryCard key={k.id} item={k} ctx={ctx} />
-              ) : (
-                <InitiativeNode key={k.id} item={k} ctx={ctx} depth={depth + 1} />
-              ),
-            )}
-          </ul>
-        </details>
-      )}
-    </>
   );
 }
 
@@ -553,67 +361,6 @@ export function EntryCard({ item, ctx, move, extra, liProps }: { item: Item; ctx
         </div>
       )}
     </li>
-  );
-}
-
-/** A sub-initiative (or a finished one): a card in its column, open unless it's finished or you folded it. */
-function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; depth: number; move?: { up: boolean; down: boolean } }) {
-  const { items, toggled, toggle, editing, setEditing, onError } = ctx;
-  const startsOpen = item.status === 'open';
-  const isOpen = startsOpen !== toggled.has(item.id);
-  const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
-
-  return (
-    <li id={`item-${item.id}`} className={`card initiative depth-${Math.min(depth, 3)}${item.status !== 'open' ? ' is-done' : ''}`}>
-      <div {...look(item.id, 'init-head')} onDoubleClick={openBoardOn(item)}>
-        <button type="button" className="disclosure" aria-expanded={isOpen} aria-label={isOpen ? `Fold ${item.title}` : `Open ${item.title}`} onClick={() => toggle(item.id)}>
-          {isOpen ? '▾' : '▸'}
-        </button>
-        <button type="button" className="init-title" onClick={() => toggle(item.id)}>
-          {item.title}
-        </button>
-        <span className="row-actions">
-          {move && (
-            <>
-              <button type="button" className="btn small" disabled={!move.up} aria-label={`Move ${item.title} up`} onClick={() => act(api.moveItem(item.id, -1))}>
-                ↑
-              </button>
-              <button type="button" className="btn small" disabled={!move.down} aria-label={`Move ${item.title} down`} onClick={() => act(api.moveItem(item.id, 1))}>
-                ↓
-              </button>
-            </>
-          )}
-          <BoardButton item={item} />
-          <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
-        </span>
-      </div>
-      <InitMeta item={item} ctx={ctx} />
-      <FlagNote item={item} />
-      {editing === item.id && <ItemDetail key={item.id} item={item} items={items} onError={onError} />}
-      {isOpen && (
-        <div className="init-body">
-          <InitContents item={item} ctx={ctx} depth={depth} />
-        </div>
-      )}
-    </li>
-  );
-}
-
-/** Double-clicking a header opens it full screen, unless it's on one of the header's buttons. */
-function openBoardOn(item: Item) {
-  return (e: MouseEvent) => {
-    if ((e.target as HTMLElement).closest('.row-actions, input, select, textarea')) return;
-    window.getSelection()?.removeAllRanges();
-    go({ kind: 'tab', tab: 'projects', focus: `board:${item.id}` });
-  };
-}
-
-/** ⤢ opens the initiative full screen, its entries by stage. */
-function BoardButton({ item }: { item: Item }) {
-  return (
-    <button type="button" className="btn small icon-btn" aria-label={`Open ${item.title} full screen`} title="Open full screen: entries by stage" onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${item.id}` })}>
-      ⤢
-    </button>
   );
 }
 

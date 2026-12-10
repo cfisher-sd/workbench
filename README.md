@@ -193,27 +193,28 @@ Tasks, and every item's history and flags, stay in the database.
   its entries by stage, the most recently active first. The dashed **+** panel
   asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
   Initiatives outside any project (Jira makes them that way) get a **No project** panel.
-- **A project full screen:** pressing its panel (or its name in the sidebar) opens it: a header in its
-  colour with 📂 (its folder in Finder), its stage counts and links, an
-  **Add an initiative** box, and its initiatives as a board: each a full-height column, scrolling sideways, pinned ones
-  first, then the most recently active (a change to it or anything under it). A column's header (the same
-  height on every column) has the title, 📌, ⤢ and ✎; under it, how many open entries are at each stage,
-  the target date, importance (high, medium or low; not set counts as medium) and links. Below that
-  everything is stacked: notes, entries, tasks, sub-initiatives (fold with ▾), then what's finished.
-  The add box at the bottom adds an entry, a task or a sub-initiative. Importance and pinning feed the
-  day plan's score. Every initiative has its own header colour and pattern, picked from its id.
+- **A project** (its panel, or its name in the sidebar) opens as two panels under a header in its
+  colour (with 📂 for its folder in Finder):
+  - **The explorer**, on the left, is laid out like its folder: the project, its initiatives (open ones
+    by most recent activity, then finished ones), their sub-initiatives and entries, and each entry's
+    files (▸ unfolds them). Initiatives show their colour; entries a dot and the name of their stage.
+  - **The inspector**, on the right, shows what you select: its kind, title and stage, what's inside
+    it (press one to go there), an add box (an initiative in a project; an entry or sub-initiative in an
+    initiative), its tasks (with their own add box), and all its details: title, notes, dates, stage,
+    folder and files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
+    Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its entry.
+    It reads again when the folder changes.
+  Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
 - **Entries** move through three stages, worked out from what they have: **Concept** (just an idea),
   **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
-  (a Jira ticket linked). Set a stage by hand in its details to override that (a • marks it). An
-  entry's card shows its stage, file count, a pip per task (filled when done) and links; press its title
-  to open its details, files and tasks. **Chat** on an entry (or project or initiative) runs Claude in
+  (a Jira ticket linked). Set a stage by hand in its details to override that (a • marks it). **Chat** on an entry (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown, which moves it into exploration.
-- **An initiative full screen:** ⤢, or double-clicking its header, shows its open entries at any depth
+- **An initiative's entries by stage:** ⤢ in an initiative's inspector shows its open entries at any depth
   in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
   entry to another column to set its stage (back to the worked-out one clears it). An entry in a
   sub-initiative names it.
 - **Breadcrumbs** make up the left of the header on Projects, a project and an initiative (the last one is the title), as chevron-shaped tags: **Projects › the project ›
-  each initiative down to this one**, each with its colour. Press one to go there; Escape goes up one.
+  each initiative (and entry) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
 - **Tasks** are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
   A task under an initiative or entry lives on Projects, and shows on Tasks too only when it's due

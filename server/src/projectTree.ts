@@ -3,13 +3,15 @@
 // Writes are synchronous, so a batch of item changes lands together.
 
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import { isFileKind, type Item, type ItemKind } from '../../shared/items.ts';
 import { folderName, kindForBareFolder, kindOfMarker, MARKER, nameFits, parseFile, uniqueName, writeFile, type FileKind } from '../../shared/projectFiles.ts';
 
 /** An entry lists at most this many of its files. */
 const MAX_FILES = 200;
+/** The biggest file shown in Workbench. */
+const MAX_READ = 512 * 1024;
 const SKIP_DIRS = new Set(['node_modules', '.git']);
 export const TRASH = '.trash';
 
@@ -251,6 +253,27 @@ export class ProjectTree {
       return new Set(readdirSync(this.abs(rel), { withFileTypes: true }).map((d) => d.name));
     } catch {
       return new Set();
+    }
+  }
+
+  /**
+   * A file inside an item's folder, as text: null when `rel` isn't a file inside it (no climbing out
+   * with .. or a link), or it's too big. Binary files come back flagged, without their bytes.
+   */
+  readFile(dir: string, rel: string): { path: string; size: number; binary: boolean; text: string } | null {
+    if (typeof rel !== 'string' || !rel || rel.includes('\0') || path.isAbsolute(rel)) return null;
+    try {
+      const base = realpathSync(this.abs(dir));
+      const file = realpathSync(path.join(base, rel));
+      const inside = path.relative(base, file);
+      if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) return null;
+      const stat = statSync(file);
+      if (!stat.isFile() || stat.size > MAX_READ) return null;
+      const bytes = readFileSync(file);
+      const binary = bytes.includes(0);
+      return { path: inside, size: stat.size, binary, text: binary ? '' : bytes.toString('utf8') };
+    } catch {
+      return null;
     }
   }
 

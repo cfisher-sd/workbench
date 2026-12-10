@@ -17,7 +17,7 @@ export function linkFromText(text: string): LinkDraft | null {
 }
 
 /** Everything about one item, editable: shared by the Projects and Tasks tabs. */
-export function ItemDetail({ item, items, onError }: { item: Item; items: readonly Item[]; onError: (msg: string | null) => void }) {
+export function ItemDetail({ item, items, onError, onOpenFile }: { item: Item; items: readonly Item[]; onError: (msg: string | null) => void; onOpenFile?: (path: string) => void }) {
   const [title, setTitle] = useState(item.title);
   const [notes, setNotes] = useState(item.notes);
   const [linkText, setLinkText] = useState('');
@@ -112,7 +112,15 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
           {item.kind === 'entry' && item.files.length > 0 && (
             <ul className="file-list small">
               {item.files.map((f) => (
-                <li key={f}>📄 {f}</li>
+                <li key={f}>
+                  {onOpenFile ? (
+                    <button type="button" className="file-link" onClick={() => onOpenFile(f)}>
+                      📄 {f}
+                    </button>
+                  ) : (
+                    <>📄 {f}</>
+                  )}
+                </li>
               ))}
             </ul>
           )}

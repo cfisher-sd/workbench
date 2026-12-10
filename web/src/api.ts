@@ -67,6 +67,7 @@ export const api = {
   googleTest: () => request<{ ok: boolean; message: string }>('POST', '/api/google/test', {}),
   items: () => request<Item[]>('GET', '/api/items'),
   addItem: (d: ItemDraft) => request<Item>('POST', '/api/items', d),
+  itemFile: (id: string, path: string) => request<{ path: string; size: number; binary: boolean; text: string }>('GET', `/api/items/${encodeURIComponent(id)}/file?path=${encodeURIComponent(path)}`),
   revealItem: (id: string) => request<{ path: string }>('POST', `/api/items/${encodeURIComponent(id)}/reveal`),
   updateItem: (id: string, p: ItemPatch) => request<Item>('PUT', `/api/items/${encodeURIComponent(id)}`, p),
   moveItem: (id: string, delta: number) => request<Item[]>('POST', `/api/items/${encodeURIComponent(id)}/move`, { delta }),

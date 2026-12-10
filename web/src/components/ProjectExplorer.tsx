@@ -1,0 +1,307 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+import { childrenOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
+import { lookOf } from '../../../shared/look.ts';
+import { api } from '../api.ts';
+import { go } from '../route.ts';
+import { useNow } from '../useNow.ts';
+import { AddChild, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
+import { FlagNote } from './FlagNote.tsx';
+import { ItemDetail } from './ItemDetail.tsx';
+import { TaskRow } from './TaskRow.tsx';
+
+const KIND_LABEL: Record<Item['kind'], string> = { project: 'Project', initiative: 'Initiative', entry: 'Entry', task: 'Task' };
+
+/** Selecting an item shows it in the inspector, and puts it in the address (so the breadcrumbs follow). */
+function select(id: string) {
+  go({ kind: 'tab', tab: 'projects', focus: id });
+}
+
+/** What a folder item holds, as the explorer lists it: sub-initiatives (open, by activity, then closed), then entries. */
+function folderChildren(items: readonly Item[], parentId: string | null): Item[] {
+  const kids = childrenOf(items, parentId).filter((k) => k.kind === 'initiative' || k.kind === 'entry');
+  const inits = kids.filter((k) => k.kind === 'initiative');
+  const entries = kids.filter((k) => k.kind === 'entry');
+  return [...initiativeOrder(items, inits.filter((k) => k.status === 'open')), ...entries.filter((k) => k.status === 'open'), ...inits.filter((k) => k.status !== 'open'), ...entries.filter((k) => k.status !== 'open')];
+}
+
+/**
+ * A project as two panels: on the left an explorer laid out like its folder (initiatives, their
+ * sub-initiatives and entries, each entry's files); on the right an inspector showing whatever you
+ * selected. `selected` null is the project itself (or, outside any project, nothing).
+ */
+export function ProjectExplorer({ project, selected, items }: { project: Item | null; selected: Item | null; items: Item[] }) {
+  const now = new Date(useNow(60_000));
+  const [error, setError] = useState<string | null>(null);
+  // Initiatives start open and entries folded; this holds the ones you flipped.
+  const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
+  // The file open in the inspector, and the entry it's in: it shows only while that entry is selected.
+  const [opened, setOpened] = useState<{ id: string; path: string } | null>(null);
+  const shown = selected ?? project;
+  const file = opened && opened.id === shown?.id ? opened.path : null;
+
+  // A new selection: everything above it unfolds, and it comes into view.
+  useEffect(() => {
+    if (!selected) return;
+    setFlipped((cur) => {
+      const next = new Set(cur);
+      // Above it are only initiatives (and the project), which are open unless flipped.
+      for (const p of pathOf(items, selected.id)) next.delete(p.id);
+      return next;
+    });
+    setTimeout(() => document.getElementById(`node-${selected.id}`)?.scrollIntoView({ block: 'nearest' }), 30);
+    // Only when the selection changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
+
+  const isOpen = (i: Item) => (i.kind === 'entry') === flipped.has(i.id);
+  const flip = (id: string) =>
+    setFlipped((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const openFile = (entry: Item, path: string) => {
+    setOpened({ id: entry.id, path });
+    if (selected?.id !== entry.id) select(entry.id);
+  };
+
+  const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
+
+  return (
+    <div className="explorer-layout">
+      <nav className="explorer" aria-label="Project explorer">
+        <ul className="tree" role="tree">
+          {project && (
+            <li role="treeitem" aria-selected={shown?.id === project.id}>
+              <button type="button" id={`node-${project.id}`} className={`node node-project${shown?.id === project.id ? ' selected' : ''}`} onClick={() => select(project.id)}>
+                <span className="node-icon square" style={{ '--look-hue': lookOf(project.id).hue } as CSSProperties} aria-hidden="true" />
+                <span className="node-title">{project.title}</span>
+              </button>
+            </li>
+          )}
+          {top.map((i) => (
+            <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} />
+          ))}
+          {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
+        </ul>
+      </nav>
+      <section className="inspector" aria-label="Inspector">
+        {error && <p className="error">{error}</p>}
+        {shown ? (
+          file && shown.files.includes(file) ? (
+            <FileView item={shown} path={file} close={() => setOpened(null)} />
+          ) : (
+            <Inspect key={shown.id} item={shown} items={items} now={now} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
+          )
+        ) : (
+          <p className="muted">Initiatives outside any project (from Jira, say). Select one to see it; move it into a project from its details.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Node({
+  item,
+  items,
+  depth,
+  selected,
+  file,
+  isOpen,
+  flip,
+  openFile,
+}: {
+  item: Item;
+  items: readonly Item[];
+  depth: number;
+  selected: string | null;
+  file: string | null;
+  isOpen: (i: Item) => boolean;
+  flip: (id: string) => void;
+  openFile: (entry: Item, path: string) => void;
+}) {
+  const kids = item.kind === 'entry' ? [] : folderChildren(items, item.id);
+  const hasKids = item.kind === 'entry' ? item.files.length > 0 : kids.length > 0;
+  const open = hasKids && isOpen(item);
+  const stage = item.kind === 'entry' ? lifecycleOf(item) : null;
+  const done = item.status !== 'open';
+  const isSelected = selected === item.id;
+  const pad = { '--depth': depth } as CSSProperties;
+  return (
+    <li role="treeitem" aria-expanded={hasKids ? open : undefined} aria-selected={isSelected}>
+      <div className={`node-row${isSelected && !file ? ' selected' : ''}`} style={pad}>
+        <button type="button" className="node-twist" aria-label={open ? `Fold ${item.title}` : `Unfold ${item.title}`} disabled={!hasKids} onClick={() => flip(item.id)}>
+          {hasKids ? (open ? '▾' : '▸') : ''}
+        </button>
+        <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => select(item.id)} onDoubleClick={() => hasKids && flip(item.id)}>
+          {item.kind === 'initiative' ? (
+            <span className="node-icon square" style={{ '--look-hue': lookOf(item.id).hue } as CSSProperties} aria-hidden="true" />
+          ) : (
+            <span className={`node-icon dot stage-${stage}`} aria-hidden="true" />
+          )}
+          <span className="node-title">{item.title}</span>
+          {stage && <span className={`node-stage stage-${stage}`}>{LIFECYCLES.find((l) => l.stage === stage)!.title}</span>}
+          {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}
+        </button>
+      </div>
+      {open && (
+        <ul role="group">
+          {item.kind === 'entry'
+            ? item.files.map((f) => (
+                <li key={f} role="treeitem" aria-selected={isSelected && file === f}>
+                  <div className={`node-row${isSelected && file === f ? ' selected' : ''}`} style={{ '--depth': depth + 1 } as CSSProperties}>
+                    <span className="node-twist" aria-hidden="true" />
+                    <button type="button" className="node node-file" title={f} onClick={() => openFile(item, f)}>
+                      <span className="node-icon file" aria-hidden="true">
+                        📄
+                      </span>
+                      <span className="node-title">{f}</span>
+                    </button>
+                  </div>
+                </li>
+              ))
+            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} />)}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** The inspector for one project, initiative or entry: its header, details, what's under it, and its tasks. */
+function Inspect({ item, items, now, onError, openFile }: { item: Item; items: Item[]; now: Date; onError: (m: string | null) => void; openFile: (path: string) => void }) {
+  const [openTask, setOpenTask] = useState<string | null>(null);
+  const stage = item.kind === 'entry' ? lifecycleOf(item) : null;
+  const under = folderChildren(items, item.id);
+  const tasks = childrenOf(items, item.id).filter((t) => t.kind === 'task');
+  const openTasks = tasks.filter((t) => t.status === 'open');
+  const closedTasks = tasks.filter((t) => t.status !== 'open');
+  const hue = item.kind === 'entry' ? null : lookOf(item.id);
+  return (
+    <div className="inspect">
+      <div className={`inspect-head${hue ? ` look look-${hue.pattern}` : ` stage-${stage}`}`} style={hue ? ({ '--look-hue': hue.hue } as CSSProperties) : undefined}>
+        <div className="inspect-title">
+          <span className="inspect-kind">
+            {KIND_LABEL[item.kind]}
+            {item.status !== 'open' ? ` · ${item.status}` : ''}
+          </span>
+          <h2 title={item.title}>{item.title}</h2>
+        </div>
+        {stage && (
+          <span className={`stage-chip stage-${stage}`} title={item.lifecycle ? 'Set by you' : 'Worked out from what it has'}>
+            {LIFECYCLES.find((l) => l.stage === stage)!.title}
+            {item.lifecycle ? ' •' : ''}
+          </span>
+        )}
+        <span className="row-actions">
+          {item.kind === 'initiative' && (
+            <button type="button" className="btn small icon-btn" title="Its entries by stage, full screen" aria-label={`Open ${item.title}’s entries by stage`} onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${item.id}` })}>
+              ⤢
+            </button>
+          )}
+          <RevealButton item={item} onError={onError} />
+        </span>
+      </div>
+      <div className="inspect-meta">
+        {item.kind !== 'entry' && <StageCounts items={items} id={item.id} />}
+        {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
+        <FlagNote item={item} />
+      </div>
+
+      {under.length > 0 && (
+        <section className="inspect-section">
+          <h3>Inside</h3>
+          <ul className="inspect-list">
+            {under.map((k) => {
+              const s = k.kind === 'entry' ? lifecycleOf(k) : null;
+              return (
+                <li key={k.id}>
+                  <button type="button" className={`inspect-child${k.status !== 'open' ? ' is-done' : ''}`} onClick={() => select(k.id)}>
+                    {k.kind === 'initiative' ? (
+                      <span className="node-icon square" style={{ '--look-hue': lookOf(k.id).hue } as CSSProperties} aria-hidden="true" />
+                    ) : (
+                      <span className={`node-icon dot stage-${s}`} aria-hidden="true" />
+                    )}
+                    <span className="node-title">{k.title}</span>
+                    {s && <span className={`node-stage stage-${s}`}>{LIFECYCLES.find((l) => l.stage === s)!.title}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {item.status === 'open' && item.kind !== 'entry' && (
+        <div className="inspect-add">
+          {item.kind === 'project' ? <AddChild parent={item} onError={onError} /> : <AddChild parent={item} onError={onError} only={['entry', 'initiative']} />}
+        </div>
+      )}
+
+      {item.kind !== 'project' && (
+        <section className="inspect-section">
+          <h3>
+            Tasks <span className="count">{openTasks.length}</span>
+          </h3>
+          {openTasks.length > 0 && (
+            <ul className="tasks">
+              {openTasks.map((t) => (
+                <TaskRow key={t.id} task={t} items={items} now={now} open={openTask === t.id} toggle={() => setOpenTask(openTask === t.id ? null : t.id)} onError={onError} showParent={false} />
+              ))}
+            </ul>
+          )}
+          {item.status === 'open' && <AddChild parent={item} onError={onError} only={['task']} />}
+          {closedTasks.length > 0 && (
+            <details className="done-list nested">
+              <summary>
+                Done and dropped <span className="count">{closedTasks.length}</span>
+              </summary>
+              <ul className="tasks">
+                {closedTasks.map((t) => (
+                  <TaskRow key={t.id} task={t} items={items} now={now} open={openTask === t.id} toggle={() => setOpenTask(openTask === t.id ? null : t.id)} onError={onError} showParent={false} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
+
+      <section className="inspect-section">
+        <h3>Details</h3>
+        <ItemDetail item={item} items={items} onError={onError} onOpenFile={openFile} />
+      </section>
+    </div>
+  );
+}
+
+/** One file from an entry's folder, as text. */
+function FileView({ item, path, close }: { item: Item; path: string; close: () => void }) {
+  const [file, setFile] = useState<{ text: string; binary: boolean; size: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Read again whenever the entry changes (the folder is watched, so an edit shows here).
+  useEffect(() => {
+    let live = true;
+    api.itemFile(item.id, path).then(
+      (f) => live && (setFile(f), setError(null)),
+      (e: Error) => live && setError(e.message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [item.id, item.updatedAt, path]);
+  return (
+    <div className="inspect">
+      <div className="inspect-head file-head">
+        <button type="button" className="btn small" onClick={close} title={`Back to ${item.title}`}>
+          ← {item.title}
+        </button>
+        <div className="inspect-title">
+          <span className="inspect-kind">File</span>
+          <h2 title={path}>📄 {path}</h2>
+        </div>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {file && (file.binary ? <p className="muted">Not text ({Math.round(file.size / 1024)} KB). Open its folder to see it.</p> : <pre className="file-text">{file.text}</pre>)}
+    </div>
+  );
+}
+
