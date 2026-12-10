@@ -96,7 +96,8 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
       </div>
       {projects.length === 0 && loose.length === 0 && <p className="muted">No projects yet. Press + to make one: it becomes a folder, with its initiatives and entries as folders inside it. A folder you make there yourself becomes a project too.</p>}
       {naming && (
-        <NewProjectDialog
+        <NewItemDialog
+          parent={null}
           close={() => setNaming(false)}
           made={(p) => {
             setNaming(false);
@@ -215,29 +216,40 @@ function ProjectPanel({ project, items, onClick }: { project: Item; items: reado
   );
 }
 
-/** Names a new project, then makes it (and its folder). */
-function NewProjectDialog({ close, made }: { close: () => void; made: (p: Item) => void }) {
+const NEW_KINDS: { kind: ItemKind; label: string; hint: string; example: string }[] = [
+  { kind: 'project', label: 'Project', hint: 'A folder in the projects folder, with its initiatives and entries as folders inside it.', example: 'e.g. Snap' },
+  { kind: 'initiative', label: 'Initiative', hint: 'A folder inside it, for a body of work: its entries go inside.', example: 'e.g. Draft swap' },
+  { kind: 'entry', label: 'Entry', hint: 'A folder for one piece of work, from idea (concept) through exploration to execution.', example: 'e.g. Pick the swap UI' },
+  { kind: 'task', label: 'Task', hint: 'A quick to-do, kept in Workbench (not a folder).', example: 'e.g. Ask design for mocks' },
+];
+
+/** Names a new project (`parent` null) or a new item under `parent`, picking its kind when there's a choice, then makes it. */
+export function NewItemDialog({ parent, close, made }: { parent: Item | null; close: () => void; made: (item: Item) => void }) {
+  const kinds = NEW_KINDS.filter((k) => (parent ? canHold(parent.kind, k.kind) : k.kind === 'project'));
+  const [kind, setKind] = useState<ItemKind>(kinds[0]!.kind);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const chosen = kinds.find((k) => k.kind === kind) ?? kinds[0]!;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || busy) return;
     setBusy(true);
     try {
-      made(await api.addItem({ kind: 'project', title, parentId: null }));
+      made(await api.addItem({ kind: chosen.kind, title, parentId: parent?.id ?? null }));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
     }
   };
+  const label = (k: ItemKind) => (k === 'initiative' && parent?.kind === 'initiative' ? 'Sub-initiative' : NEW_KINDS.find((x) => x.kind === k)!.label);
   return (
     <div className="overlay" onClick={close}>
       <form
         className="dialog"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="new-project-title"
+        aria-labelledby="new-item-title"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -247,25 +259,35 @@ function NewProjectDialog({ close, made }: { close: () => void; made: (p: Item) 
         }}
         onSubmit={submit}
       >
-        <h2 id="new-project-title">New project</h2>
+        <h2 id="new-item-title">{parent ? <>Add to {parent.title}</> : 'New project'}</h2>
+        {kinds.length > 1 && (
+          <div className="kind-choice" role="radiogroup" aria-label="What to add">
+            {kinds.map((k) => (
+              <button key={k.kind} type="button" role="radio" aria-checked={k.kind === chosen.kind} className={`kind-option${k.kind === chosen.kind ? ' on' : ''}`} onClick={() => setKind(k.kind)}>
+                {label(k.kind)}
+              </button>
+            ))}
+          </div>
+        )}
         <label className="field">
-          <span>Name</span>
-          <input autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Snap" />
+          <span>{kinds.length > 1 ? 'Name' : `${label(chosen.kind)} name`}</span>
+          <input autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder={chosen.example} />
         </label>
-        <p className="muted small">It becomes a folder in the projects folder, with its initiatives and entries as folders inside it.</p>
+        <p className="muted small">{chosen.hint}</p>
         {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={close}>
             Cancel
           </button>
           <button type="submit" className="btn primary" disabled={!title.trim() || busy}>
-            {busy ? 'Making…' : 'Make it'}
+            {busy ? 'Adding…' : `Add ${label(chosen.kind).toLowerCase()}`}
           </button>
         </div>
       </form>
     </div>
   );
 }
+
 
 interface Ctx {
   items: Item[];

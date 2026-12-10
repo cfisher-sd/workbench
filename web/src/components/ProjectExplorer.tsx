@@ -1,10 +1,10 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { childrenOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
+import { canHold, childrenOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
 import { lookOf } from '../../../shared/look.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
-import { AddChild, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
+import { AddChild, NewItemDialog, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { TaskRow } from './TaskRow.tsx';
@@ -36,6 +36,8 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
   const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
   // The file open in the inspector, and the entry it's in: it shows only while that entry is selected.
   const [opened, setOpened] = useState<{ id: string; path: string } | null>(null);
+  // The item a child is being added to, in the dialog.
+  const [adding, setAdding] = useState<Item | null>(null);
   const shown = selected ?? project;
   const file = opened && opened.id === shown?.id ? opened.path : null;
 
@@ -74,14 +76,17 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
         <ul className="tree" role="tree">
           {project && (
             <li role="treeitem" aria-selected={shown?.id === project.id}>
-              <button type="button" id={`node-${project.id}`} className={`node node-project${shown?.id === project.id ? ' selected' : ''}`} onClick={() => select(project.id)}>
-                <span className="node-icon square" style={{ '--look-hue': lookOf(project.id).hue } as CSSProperties} aria-hidden="true" />
-                <span className="node-title">{project.title}</span>
-              </button>
+              <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}`}>
+                <button type="button" id={`node-${project.id}`} className="node node-project" onClick={() => select(project.id)}>
+                  <span className="node-icon square" style={{ '--look-hue': lookOf(project.id).hue } as CSSProperties} aria-hidden="true" />
+                  <span className="node-title">{project.title}</span>
+                </button>
+                <AddButton item={project} onAdd={setAdding} />
+              </div>
             </li>
           )}
           {top.map((i) => (
-            <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} />
+            <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} />
           ))}
           {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
         </ul>
@@ -98,7 +103,28 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
           <p className="muted">Initiatives outside any project (from Jira, say). Select one to see it; move it into a project from its details.</p>
         )}
       </section>
+      {adding && (
+        <NewItemDialog
+          parent={adding}
+          close={() => setAdding(null)}
+          made={(made) => {
+            setAdding(null);
+            // A new folder item is selected; a new task shows in its parent's inspector.
+            select(made.kind === 'task' ? (made.parentId ?? made.id) : made.id);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** The + on an explorer row (shown on hover): adds a child, in a dialog. Nothing for what can't hold anything, or is finished. */
+function AddButton({ item, onAdd }: { item: Item; onAdd: (item: Item) => void }) {
+  if (item.status !== 'open' || !(['initiative', 'entry', 'task'] as const).some((k) => canHold(item.kind, k))) return null;
+  return (
+    <button type="button" className="node-add" aria-label={`Add to ${item.title}`} title={`Add to ${item.title}`} onClick={() => onAdd(item)}>
+      +
+    </button>
   );
 }
 
@@ -111,6 +137,7 @@ function Node({
   isOpen,
   flip,
   openFile,
+  onAdd,
 }: {
   item: Item;
   items: readonly Item[];
@@ -120,6 +147,7 @@ function Node({
   isOpen: (i: Item) => boolean;
   flip: (id: string) => void;
   openFile: (entry: Item, path: string) => void;
+  onAdd: (item: Item) => void;
 }) {
   const kids = item.kind === 'entry' ? [] : folderChildren(items, item.id);
   const hasKids = item.kind === 'entry' ? item.files.length > 0 : kids.length > 0;
@@ -144,6 +172,7 @@ function Node({
           {stage && <span className={`node-stage stage-${stage}`}>{LIFECYCLES.find((l) => l.stage === stage)!.title}</span>}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}
         </button>
+        <AddButton item={item} onAdd={onAdd} />
       </div>
       {open && (
         <ul role="group">
@@ -161,7 +190,7 @@ function Node({
                   </div>
                 </li>
               ))
-            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} />)}
+            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={onAdd} />)}
         </ul>
       )}
     </li>

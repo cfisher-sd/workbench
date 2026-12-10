@@ -198,6 +198,9 @@ Tasks, and every item's history and flags, stay in the database.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives (open ones
     by most recent activity, then finished ones), their sub-initiatives and entries, and each entry's
     files (▸ unfolds them). Initiatives show their colour; entries a dot and the name of their stage.
+    Pointing at a row highlights it and shows a **+**: it opens a dialog to add something under it,
+    picking what when there's a choice (an initiative in a project; an entry, sub-initiative or task in
+    an initiative; a task in an entry). What you add is selected.
   - **The inspector**, on the right, shows what you select: its kind, title and stage, what's inside
     it (press one to go there), an add box (an initiative in a project; an entry or sub-initiative in an
     initiative), its tasks (with their own add box), and all its details: title, notes, dates, stage,
