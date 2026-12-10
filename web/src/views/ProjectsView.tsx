@@ -150,7 +150,6 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
   const openTop = initiativeOrder(items, top.filter((i) => i.status === 'open'));
   const closedTop = top.filter((i) => i.status !== 'open');
   const ctx: Ctx = { items, now, toggled, toggle, editing, setEditing, onError: setError };
-  const act = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
 
   return (
     <section className="page init-page board-page">
@@ -158,18 +157,7 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
         <div {...look(project.id, 'board-head')}>
           <Breadcrumbs items={items} at={project} />
           <span className="row-actions">
-            <button
-              type="button"
-              className={`btn small icon-btn pin-btn${project.pinnedFirst ? ' on' : ''}`}
-              aria-pressed={project.pinnedFirst}
-              aria-label={project.pinnedFirst ? `Unpin ${project.title}` : `Pin ${project.title}`}
-              title={project.pinnedFirst ? 'Pinned: first in Projects. Press to unpin.' : 'Pin it first in Projects'}
-              onClick={() => act(api.updateItem(project.id, { pinnedFirst: !project.pinnedFirst }))}
-            >
-              📌
-            </button>
             <RevealButton item={project} onError={setError} />
-            <EditButton item={project} editing={editing === project.id} onClick={() => setEditing(editing === project.id ? null : project.id)} />
           </span>
         </div>
       ) : (
@@ -189,8 +177,7 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
           </span>
         </div>
       )}
-      {project && editing === project.id && <ItemDetail key={project.id} item={project} items={items} onError={setError} />}
-      {project?.notes && editing !== project.id && <p className="item-details board-notes">{project.notes}</p>}
+      {project?.notes && <p className="item-details board-notes">{project.notes}</p>}
       {error && <p className="error">{error}</p>}
       <div className="init-board">
         {openTop.length === 0 && (

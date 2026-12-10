@@ -190,11 +190,11 @@ Tasks, and every item's history and flags, stay in the database.
 ### Projects
 
 - **The Projects tab** shows a panel per project, each with its colour band, its open initiatives and
-  its entries by stage (📌 pinned ones first, then the most recently active). The dashed **+** panel
+  its entries by stage, the most recently active first. The dashed **+** panel
   asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
   Initiatives outside any project (Jira makes them that way) get a **No project** panel.
 - **A project full screen:** pressing its panel (or its name in the sidebar) opens it: a header in its
-  colour with 📌, 📂 (its folder in Finder) and ✎, its stage counts and links, an
+  colour with 📂 (its folder in Finder), its stage counts and links, an
   **Add an initiative** box, and its initiatives as a board: each a full-height column, scrolling sideways, pinned ones
   first, then the most recently active (a change to it or anything under it). A column's header (the same
   height on every column) has the title, 📌, ⤢ and ✎; under it, how many open entries are at each stage,
