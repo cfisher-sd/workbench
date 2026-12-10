@@ -118,6 +118,7 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
   let selected = target ? (items.find((i) => i.id === target) ?? null) : null;
   if (selected?.kind === 'task') selected = items.find((i) => i.id === selected!.parentId) ?? null;
   const at = selected ?? project;
+  const [renaming, setRenaming] = useState<Item | null>(null);
   return (
     <section className="page init-page board-page">
       <Breadcrumbs
@@ -131,11 +132,15 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
                   ⤢
                 </button>
               )}
+              <button type="button" className="btn small icon-btn" title="Rename" aria-label={`Rename ${at.title}`} onClick={() => setRenaming(at)}>
+                ✎
+              </button>
               <RevealButton item={at} onError={setError} />
             </>
           ) : undefined
         }
       />
+      {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
       {error && <p className="error">{error}</p>}
       <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} />
     </section>
@@ -298,6 +303,59 @@ export function NewItemDialog({ parent, close, made }: { parent: Item | null; cl
   );
 }
 
+/** Renames an item; for a project, initiative or thread its folder is renamed to match. */
+export function RenameDialog({ item, close }: { item: Item; close: () => void }) {
+  const [title, setTitle] = useState(item.title);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changed = title.trim() !== '' && title.trim() !== item.title;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!changed || busy) return;
+    setBusy(true);
+    try {
+      await api.updateItem(item.id, { title: title.trim() });
+      close();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="overlay" onClick={close}>
+      <form
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rename-title"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            close();
+          }
+        }}
+        onSubmit={submit}
+      >
+        <h2 id="rename-title">Rename {item.kind}</h2>
+        <label className="field">
+          <span>Name</span>
+          <input autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} onFocus={(e) => e.currentTarget.select()} />
+        </label>
+        {item.kind !== 'task' && <p className="muted small">Its folder is renamed to match.</p>}
+        {error && <p className="error">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" className="btn primary" disabled={!changed || busy}>
+            {busy ? 'Renaming…' : 'Rename'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
 
 interface Ctx {
   items: Item[];

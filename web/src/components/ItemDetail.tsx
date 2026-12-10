@@ -16,6 +16,23 @@ export function linkFromText(text: string): LinkDraft | null {
   return null;
 }
 
+/** An item's description (its notes), saved when you leave the box. */
+export function DescriptionField({ item, onError, rows }: { item: Item; onError: (msg: string | null) => void; rows: number }) {
+  const [notes, setNotes] = useState(item.notes);
+  return (
+    <label className="field">
+      <span>Description</span>
+      <textarea
+        rows={rows}
+        value={notes}
+        placeholder="What it is, and why"
+        onChange={(e) => setNotes(e.target.value)}
+        onBlur={() => notes !== item.notes && api.updateItem(item.id, { notes }).then(() => onError(null), (e: Error) => onError(e.message))}
+      />
+    </label>
+  );
+}
+
 /** Everything about one item, editable: shared by the Projects and Tasks tabs. */
 export function ItemDetail({
   item,
@@ -23,6 +40,7 @@ export function ItemDetail({
   onError,
   onOpenFile,
   noDelete,
+  inspector,
 }: {
   item: Item;
   items: readonly Item[];
@@ -30,9 +48,10 @@ export function ItemDetail({
   onOpenFile?: (path: string) => void;
   /** Deleting is offered elsewhere (the inspector's footer). */
   noDelete?: boolean;
+  /** In the inspector: its name is the last breadcrumb (renamed from there) and its description sits at the top. */
+  inspector?: boolean;
 }) {
   const [title, setTitle] = useState(item.title);
-  const [notes, setNotes] = useState(item.notes);
   const [linkText, setLinkText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -60,14 +79,15 @@ export function ItemDetail({
 
   return (
     <div className="item-detail">
-      <label className="field">
-        <span>Title</span>
-        <input value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== item.title && act(api.updateItem(item.id, { title }))} />
-      </label>
-      <label className="field">
-        <span>Notes</span>
-        <textarea rows={big ? 6 : 3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== item.notes && act(api.updateItem(item.id, { notes }))} />
-      </label>
+      {!inspector && (
+        <>
+          <DescriptionField item={item} onError={onError} rows={big ? 6 : 3} />
+          <label className="field">
+            <span>Title</span>
+            <input value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== item.title && act(api.updateItem(item.id, { title }))} />
+          </label>
+        </>
+      )}
       <div className="detail-row">
         {item.kind !== 'project' && (
           <label className="field inline">

@@ -207,10 +207,11 @@ Tasks, and every item's history and flags, stay in the database.
     Pointing at a row highlights it and shows a **+**: it opens a dialog to add something under it,
     picking what when there's a choice (an initiative in a project; a thread, sub-initiative or task in
     an initiative; a task in a thread). What you add is selected.
-  - **The inspector**, on the right, shows what you select (its title is the last breadcrumb, which
-    holds its 📂, and ⤢ for an initiative): a thread's stage as a pill in its colour, what's inside
+  - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
+    holds ✎ to rename it in a dialog, its 📂, and ⤢ for an initiative): a thread's stage as a pill in
+    its colour, its description (saved when you leave the box), what's inside
     it (press one to go there), an add box (an initiative in a project; a thread or sub-initiative in an
-    initiative), its tasks (with their own add box), and all its details: title, notes, dates, stage,
+    initiative), its tasks (with their own add box), and the rest of its details: dates, stage,
     folder and files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
     **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder
     goes to `.trash` in the projects folder with everything in it, and its tasks move up to the nearest
@@ -228,7 +229,7 @@ Tasks, and every item's history and flags, stay in the database.
   in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
   thread to another column to set its stage (back to the worked-out one clears it). A thread in a
   sub-initiative names it.
-- **Breadcrumbs** are the bar at the top of Projects, a project and an initiative: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with the buttons for what's shown in it (📂 its folder; ⤢ an initiative's threads by stage; ✎ on that board): **Projects › the project ›
+- **Breadcrumbs** are the bar at the top of Projects, a project and an initiative: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with the buttons for what's shown in it (✎ rename, on a project, initiative or thread; 📂 its folder; ⤢ an initiative's threads by stage; ✎ opens its details on that board): **Projects › the project ›
   each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
 - **Tasks** are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
@@ -236,7 +237,7 @@ Tasks, and every item's history and flags, stay in the database.
   today or overdue, or Jira reopened it; then it names what it's under (click to open it there).
 
 Any item can link to **any number** of Jira tickets (a key like `SNAP-123` or a Jira link), web links,
-and agent sessions. Open an item to edit its title, notes, due date and where it sits, add or remove
+and agent sessions. Open an item to edit its description (its notes), title, due date and where it sits, add or remove
 links, mark it done or dropped, change what kind it is (where it sits and what it holds allow), or
 delete it. Each item keeps a short history.
 

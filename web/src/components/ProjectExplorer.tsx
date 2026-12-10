@@ -6,7 +6,7 @@ import { useNow } from '../useNow.ts';
 import { AddChild, LOOSE, NewItemDialog, StageCounts } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
-import { ItemDetail } from './ItemDetail.tsx';
+import { DescriptionField, ItemDetail } from './ItemDetail.tsx';
 import { TaskRow } from './TaskRow.tsx';
 
 /** Selecting an item shows it in the inspector, and puts it in the address (so the breadcrumbs follow). */
@@ -304,6 +304,10 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
         <FlagNote item={item} />
       </div>
 
+      <section className="inspect-section">
+        <DescriptionField item={item} onError={onError} rows={item.kind === 'task' ? 3 : 6} />
+      </section>
+
       {under.length > 0 && (
         <section className="inspect-section">
           <h3>Inside</h3>
@@ -359,7 +363,7 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
 
       <section className="inspect-section">
         <h3>Details</h3>
-        <ItemDetail item={item} items={items} onError={onError} onOpenFile={openFile} noDelete />
+        <ItemDetail item={item} items={items} onError={onError} onOpenFile={openFile} noDelete inspector />
       </section>
     </div>
   );
