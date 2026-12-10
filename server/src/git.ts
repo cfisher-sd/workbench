@@ -4,7 +4,7 @@
 
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import type { Repo, WorktreeInfo } from '../../shared/agents.ts';
+import type { BranchChanges, Commit, FileChange, Repo, WorktreeInfo } from '../../shared/agents.ts';
 import { run, type Runner } from './exec.ts';
 
 export class GitError extends Error {
@@ -54,6 +54,55 @@ export function parseWorktreeList(text: string): RawWorktree[] {
   }
   return out;
 }
+
+/**
+ * Files that differ from the merge base: `git diff --name-status` and `--numstat` (both with -z and
+ * --no-renames) merged, plus untracked files from `git status --porcelain -z`.
+ */
+export function parseChanges(nameStatus: string, numstat: string, status: string): { files: FileChange[]; uncommitted: number } {
+  const files = new Map<string, FileChange>();
+  const ns = nameStatus.split('\0');
+  for (let i = 0; i + 1 < ns.length; i += 2) {
+    const code = ns[i]!.trim().charAt(0);
+    const file = ns[i + 1]!;
+    if (!file) continue;
+    const st = code === 'A' || code === 'D' || code === 'T' ? code : 'M';
+    files.set(file, { path: file, status: st, added: null, removed: null });
+  }
+  for (const rec of numstat.split('\0')) {
+    const m = /^(-|\d+)\t(-|\d+)\t(.+)$/s.exec(rec.replace(/^\n/, ''));
+    if (!m) continue;
+    const f = files.get(m[3]!);
+    if (f) {
+      f.added = m[1] === '-' ? null : Number(m[1]);
+      f.removed = m[2] === '-' ? null : Number(m[2]);
+    }
+  }
+  let uncommitted = 0;
+  for (const rec of status.split('\0')) {
+    if (rec.length < 4) continue;
+    const xy = rec.slice(0, 2);
+    const file = rec.slice(3);
+    if (xy === '??') {
+      if (!files.has(file)) files.set(file, { path: file, status: '?', added: null, removed: null });
+    } else if (xy !== '!!') uncommitted++;
+  }
+  return { files: [...files.values()].sort((a, b) => a.path.localeCompare(b.path)), uncommitted };
+}
+
+/** `git log --format=%H%x1f%s%x1f%cI%x1e`. */
+export function parseLog(text: string): Commit[] {
+  return text
+    .split('\x1e')
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .map((r) => {
+      const [sha = '', subject = '', at = ''] = r.split('\x1f');
+      return { sha, subject, at };
+    });
+}
+
+const MAX_DIFF = 400_000;
 
 /** Runs up to `limit` at once. */
 async function pool<T, R>(items: readonly T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
@@ -185,9 +234,9 @@ export class Git {
   /**
    * Removes an added worktree, never the checkout itself, and never one with uncommitted changes. With
    * `deleteBranch`, the branch goes too, only if it's merged (in the base, or its remote branch is
-   * gone); an unmerged one is kept, and named in the answer.
+   * gone, or `prMerged`: its pull request was merged); an unmerged one is kept, and named in the answer.
    */
-  async removeWorktree(repo: Repo, dest: string, deleteBranch: boolean): Promise<{ keptBranch: string | null }> {
+  async removeWorktree(repo: Repo, dest: string, deleteBranch: boolean, prMerged = false): Promise<{ keptBranch: string | null }> {
     const all = await this.inspect(repo);
     const w = all.find((x) => realPath(x.path) === realPath(dest));
     if (!w) throw new GitError('That isn’t a worktree of this repo.', 404);
@@ -198,12 +247,56 @@ export class Git {
     } else {
       if (w.changes === null) throw new GitError('Couldn’t read that worktree’s status, so it stays.');
       if (w.changes > 0) throw new GitError(`It has ${w.changes} uncommitted change${w.changes === 1 ? '' : 's'}. Commit or discard them first.`);
+      const untracked = (await this.quiet(dest, ['status', '--porcelain', '--untracked-files=normal']))?.split('\n').filter((l) => l.startsWith('??')).length ?? 0;
+      if (untracked > 0) throw new GitError(`It has ${untracked} untracked file${untracked === 1 ? '' : 's'} that would be lost. Commit or delete ${untracked === 1 ? 'it' : 'them'} first.`);
       await this.git(repo.path, ['worktree', 'remove', dest], 5 * MIN);
     }
     if (!deleteBranch || !w.branch) return { keptBranch: null };
-    if (!w.merged) return { keptBranch: w.branch };
+    // A squash-merged pull request leaves the branch's commits out of the base: its PR says it's merged.
+    if (!w.merged && !prMerged) return { keptBranch: w.branch };
     await this.git(repo.path, ['branch', '-D', w.branch]);
     return { keptBranch: null };
+  }
+
+  /** What `branch` in the worktree `dir` holds against origin/<base>, committed or not, and against its remote branch. */
+  async changes(repo: Repo, dir: string, branch: string): Promise<Omit<BranchChanges, 'draft'>> {
+    const base = `origin/${repo.base}`;
+    const [head, counts, nameStatus, numstat, status, log, remote] = await Promise.all([
+      this.quiet(dir, ['symbolic-ref', '--quiet', '--short', 'HEAD']),
+      this.git(dir, ['rev-list', '--left-right', '--count', `${base}...${branch}`]),
+      this.git(dir, ['diff', '--merge-base', base, '--no-renames', '--name-status', '-z'], 2 * MIN),
+      this.git(dir, ['diff', '--merge-base', base, '--no-renames', '--numstat', '-z'], 2 * MIN),
+      this.git(dir, ['status', '--porcelain', '-z', '--untracked-files=all'], 2 * MIN),
+      this.git(dir, ['log', '--format=%H%x1f%s%x1f%cI%x1e', '-n', '200', `${base}..${branch}`]),
+      this.quiet(dir, ['rev-list', '--left-right', '--count', `refs/remotes/origin/${branch}...${branch}`]),
+    ]);
+    const [behind = 0, ahead = 0] = counts.trim().split(/\s+/).map(Number);
+    const r = remote?.trim().split(/\s+/).map(Number);
+    return {
+      base,
+      head: head?.trim() || null,
+      ahead,
+      behind,
+      ...parseChanges(nameStatus, numstat, status),
+      commits: parseLog(log),
+      remote: r && r.length === 2 ? { behind: r[0]!, ahead: r[1]! } : null,
+    };
+  }
+
+  /** One file's diff against the merge base (working tree, so uncommitted edits show), cut at 400 KB. */
+  async diff(repo: Repo, dir: string, file: string): Promise<{ text: string; cut: boolean }> {
+    let text = await this.git(dir, ['diff', '--merge-base', `origin/${repo.base}`, '--no-renames', '--no-color', '--', file], 2 * MIN);
+    if (!text) {
+      // Untracked: show it as all new.
+      const r = await this.runner('git', ['-C', dir, 'diff', '--no-index', '--no-color', '--', '/dev/null', file], { timeoutMs: MIN });
+      text = r.code <= 1 ? r.stdout : '';
+    }
+    return text.length > MAX_DIFF ? { text: text.slice(0, MAX_DIFF), cut: true } : { text, cut: false };
+  }
+
+  /** Pushes the branch to origin and tracks it. Never forces: a branch that went its own way there is refused. */
+  async push(dir: string, branch: string): Promise<void> {
+    await this.git(dir, ['push', '--set-upstream', 'origin', `refs/heads/${branch}:refs/heads/${branch}`], 10 * MIN);
   }
 
   async prune(repoPath: string): Promise<void> {

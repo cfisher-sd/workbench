@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -8,10 +9,11 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import type { Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
-import { sessionPrompt } from '../../shared/agents.ts';
+import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, type ChatContext, type Session } from '../../shared/agents.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { BackupService } from './backup.ts';
 import { Git } from './git.ts';
+import { GitHub } from './github.ts';
 import { TerminalHost } from './pty.ts';
 import fastifyWebsocket from '@fastify/websocket';
 import { CalendarService, calendarGreen } from './calendar.ts';
@@ -50,6 +52,8 @@ export interface AppOptions {
   fetchImpl?: typeof fetch;
   /** What runs as `claude` in a session's terminal. Tests pass a stand-in script. */
   claudeBin?: string;
+  /** What runs as `gh`: tests use a stand-in. */
+  ghBin?: string;
   /** Polls the calendar and watches for meetings. Off in tests, which drive them by hand. */
   background?: boolean;
 }
@@ -138,22 +142,29 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     play: opts.play ?? (async () => {}),
   });
   await watcher.load();
+  /** Agent sessions light the Agents tab; chats light Assistant. */
+  function setAgentLights(sessions: readonly Session[]): void {
+    lights.setSignal('agents', agentsSignal(sessions.filter((s) => s.kind === 'agent')));
+    lights.setSignal('assistant', agentsSignal(sessions.filter((s) => s.kind === 'chat')));
+  }
   const agents = new AgentService({
     db,
     dataDir: opts.dataDir,
     git: new Git(),
+    github: new GitHub(undefined, opts.ghBin),
     terms: new TerminalHost(),
     port: opts.port,
     claudeBin: opts.claudeBin,
     settings: () => settings.get().agents,
     onChange: (sessions) => {
       hub.publish({ type: 'agents', sessions });
-      lights.setSignal('agents', agentsSignal(sessions));
+      setAgentLights(sessions);
     },
   });
   agents.load();
-  lights.setSignal('agents', agentsSignal(agents.list()));
+  setAgentLights(agents.list());
   let lightTimer: NodeJS.Timeout | null = null;
+  let prTimer: NodeJS.Timeout | null = null;
   if (opts.background) {
     calendar.start();
     watcher.start();
@@ -163,6 +174,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       updateCalendarLight();
       updateTasksLight();
     }, 30_000);
+    // Open pull requests are checked now and then, so a merge shows without opening the session.
+    prTimer = setInterval(() => void agents.refreshOpenPrs().then(() => linkPrs(agents.list())), 10 * 60_000);
   }
   app.addHook('onClose', async () => {
     calendar.stop();
@@ -170,6 +183,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     jiraSvc.stop();
     backups.stop();
     if (lightTimer) clearInterval(lightTimer);
+    if (prTimer) clearInterval(prTimer);
   });
   const startedAt = new Date().toISOString();
   let testCount = 0;
@@ -508,6 +522,26 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.delete<{ Params: { id: string; linkId: string } }>('/api/items/:id/links/:linkId', async (req) => items.removeLink(req.params.id, req.params.linkId));
 
   // ---------- Agents: sessions in worktrees ----------
+  /** A gone session's link comes off its item. Its pull request's link stays. */
+  async function unlinkSession(id: string): Promise<void> {
+    for (const item of items.list()) {
+      const link = item.links.find((l) => l.type === 'session' && l.sessionId === id);
+      if (link) await items.removeLink(item.id, link.id);
+    }
+  }
+  /** A session's pull request goes on its task or initiative as a link, once. */
+  async function linkPrs(list: readonly Session[]): Promise<void> {
+    for (const s of list) {
+      if (!s.pr || !s.itemId) continue;
+      const item = items.list().find((i) => i.id === s.itemId);
+      if (!item || item.links.some((l) => l.type === 'url' && l.url === s.pr!.url)) continue;
+      try {
+        await items.addLink(item.id, { type: 'url', url: s.pr.url, label: `PR #${s.pr.number}` });
+      } catch {
+        // Full of links: the PR still shows on the session.
+      }
+    }
+  }
   app.get('/api/agents', async () => agents.list());
   // A session for an initiative or task, a Workshop item, or on its own. Its prompt is written here,
   // from the item's notes and linked tickets.
@@ -590,10 +624,69 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
   app.post<{ Params: { id: string }; Body: { worktree?: unknown; branch?: unknown } }>('/api/agents/sessions/:id/remove', async (req) => {
     const { note } = await agents.remove(req.params.id, { worktree: req.body?.worktree === true, branch: req.body?.branch === true });
-    for (const item of items.list()) {
-      const link = item.links.find((l) => l.type === 'session' && l.sessionId === req.params.id);
-      if (link) await items.removeLink(item.id, link.id);
-    }
+    await unlinkSession(req.params.id);
+    return { ok: true, note };
+  });
+  // A chat: Claude Code in a folder, about an initiative or task or anything, with no branch.
+  app.post<{ Body: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown } }>('/api/agents/chats', async (req, reply) => {
+    const b = req.body ?? {};
+    const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
+    const all = items.list();
+    const tickets = jiraSvc.get().tickets;
+    const context: ChatContext | null = item && {
+      kind: item.kind,
+      title: item.title,
+      status: item.status,
+      due: item.due,
+      notes: item.notes,
+      parent: all.find((i) => i.id === item.parentId)?.title ?? null,
+      children: all.filter((i) => i.parentId === item.id).map((i) => ({ kind: i.kind, title: i.title, status: i.status, due: i.due })),
+      tickets: item.links.flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: tickets[l.key]?.summary, status: tickets[l.key]?.status, url: l.url }] : [])),
+      links: item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])),
+    };
+    const question = typeof b.question === 'string' ? b.question.slice(0, 20_000) : '';
+    const folder = (typeof b.folder === 'string' && b.folder.trim()) || defaultChatFolder(settings.get().agents) || os.homedir();
+    if (typeof b.title !== 'undefined' && typeof b.title !== 'string') return reply.code(400).send({ error: 'The title must be text.' });
+    const chat = agents.createChat({ title: chatTitle(typeof b.title === 'string' ? b.title : '', question, context), folder, itemId: item?.id ?? null, prompt: chatPrompt({ question, folder, context }) });
+    if (item) await items.addLink(item.id, { type: 'session', sessionId: chat.id });
+    return chat;
+  });
+  // Finishing: what the branch holds, its pull request, and cleaning up once it's merged.
+  app.get<{ Params: { id: string } }>('/api/agents/sessions/:id/changes', async (req) => {
+    const s = agents.get(req.params.id);
+    const changes = await agents.changes(s.id);
+    const site = settings.get().jira.site;
+    const draft = prDraft({ title: s.title, ticket: s.ticket, ticketUrl: s.ticket && site ? ticketUrl(site, s.ticket) : null, commits: changes.commits });
+    return { ...changes, draft };
+  });
+  app.get<{ Params: { id: string }; Querystring: { file?: string } }>('/api/agents/sessions/:id/diff', async (req, reply) => {
+    const file = req.query.file;
+    if (typeof file !== 'string' || !file || file.length > 1000) return reply.code(400).send({ error: 'Which file?' });
+    return agents.diff(req.params.id, file);
+  });
+  app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/push', async (req) => {
+    await agents.push(req.params.id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/pr/refresh', async (req) => {
+    const s = await agents.refreshPr(req.params.id);
+    await linkPrs([s]);
+    return s;
+  });
+  app.post<{ Params: { id: string }; Body: { title?: unknown; body?: unknown; draft?: unknown } }>('/api/agents/sessions/:id/pr', async (req, reply) => {
+    const { title, body, draft } = req.body ?? {};
+    if (typeof title !== 'string' || typeof body !== 'string') return reply.code(400).send({ error: 'A pull request needs a title and a description.' });
+    const s = await agents.openPr(req.params.id, { title, body, draft: draft !== false });
+    await linkPrs([s]);
+    return s;
+  });
+  app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/pr/ask', async (req) => {
+    agents.askForPr(req.params.id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/finish', async (req) => {
+    const { note } = await agents.finish(req.params.id);
+    await unlinkSession(req.params.id);
     return { ok: true, note };
   });
   app.get('/api/agents/worktrees', async () => agents.worktrees());

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cleanDirs, slugify, type PermissionMode, type Repo } from '../../../shared/agents.ts';
+import { cleanDirs, defaultChatFolder, slugify, type PermissionMode, type Repo } from '../../../shared/agents.ts';
 import type { Settings } from '../../../shared/settings.ts';
 import { api } from '../api.ts';
 
@@ -10,6 +10,7 @@ const MODES: { id: PermissionMode; label: string }[] = [
   { id: 'acceptEdits', label: 'Accept edits (asks before commands)' },
   { id: 'auto', label: 'Auto (approves routine calls itself)' },
   { id: 'manual', label: 'Manual (asks for everything)' },
+  { id: 'plan', label: 'Plan (reads and talks; asks before changing anything)' },
 ];
 
 /** Settings → Agents: the repos sessions work in, and how Claude Code opens. */
@@ -32,6 +33,7 @@ export function AgentSettings({ settings, save }: { settings: Settings; save: Sa
         </div>
         <p className="muted small">Claude runs in a terminal inside Workbench, on each session’s page. Approvals and questions show there, and light the Agents tab red.</p>
       </div>
+      <ChatSettings settings={settings} save={save} />
       {a.repos.map((r) => (
         <RepoCard key={r.id} repo={r} onSave={(next) => setRepos(a.repos.map((x) => (x.id === r.id ? next : x)))} onRemove={() => setRepos(a.repos.filter((x) => x.id !== r.id))} />
       ))}
@@ -152,6 +154,42 @@ function AddRepo({ existing, onAdd }: { existing: Repo[]; onAdd: (r: Repo) => Pr
         </button>
       </div>
       {msg && <p className={msg.ok ? 'ok' : 'error'}>{msg.text}</p>}
+    </div>
+  );
+}
+
+/** Where chats start, and how much they may do. */
+function ChatSettings({ settings, save }: { settings: Settings; save: Save }) {
+  const a = settings.agents;
+  const [folder, setFolder] = useState(a.chatFolder);
+  const [error, setError] = useState<string | null>(null);
+  const fallback = defaultChatFolder({ ...a, chatFolder: '' });
+  const saveFolder = async () => {
+    const f = folder.trim();
+    if (f && !f.startsWith('/')) {
+      setError('Use a full path, starting with /.');
+      return;
+    }
+    setError(null);
+    await save({ ...settings, agents: { ...a, chatFolder: f } });
+  };
+  return (
+    <div className="card">
+      <h2>Chats</h2>
+      <div className="form-grid">
+        <label htmlFor="ag-chat-folder">Chat folder</label>
+        <input id="ag-chat-folder" value={folder} onChange={(e) => setFolder(e.target.value)} onBlur={() => void saveFolder()} placeholder={fallback ?? 'Your home folder'} />
+        <label htmlFor="ag-chat-mode">Permission mode</label>
+        <select id="ag-chat-mode" value={a.chatPermissionMode} onChange={(e) => void save({ ...settings, agents: { ...a, chatPermissionMode: e.target.value as PermissionMode } })}>
+          {MODES.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {error && <p className="error small">{error}</p>}
+      <p className="muted small">A chat is Claude Code in a folder with no branch, for talking through code, architecture or an artifact. Empty folder means the one holding your first repo{fallback ? ` (${fallback})` : ''}, so Claude can read every repo in it.</p>
     </div>
   );
 }

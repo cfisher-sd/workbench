@@ -1,13 +1,14 @@
 // Agents sessions: each a branch and worktree made from a repo's host checkout, plus the Claude Code
-// session that works in it. Creating one runs in the background (a big repo's checkout takes minutes);
+// session that works in it; and chats, Claude Code in a folder with no branch. Creating one runs in the background (a big repo's checkout takes minutes);
 // the session shows its step meanwhile. Kept in the sessions table.
 
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { branchName, cleanDirs, isValidBranch, worktreePath, type Activity, type AgentSettings, type Repo, type Session, type WorktreeInfo } from '../../shared/agents.ts';
+import { branchName, cleanDirs, isValidBranch, normalizePr, prRequest, worktreePath, type Activity, type AgentSettings, type BranchChanges, type PullRequest, type Repo, type Session, type WorktreeInfo } from '../../shared/agents.ts';
 import type { Db } from './db.ts';
 import { GitError, realPath, type Git } from './git.ts';
+import { GitHubError, type GitHub } from './github.ts';
 import type { TerminalHost } from './pty.ts';
 import { HOOK_EVENTS, writeLauncher, type HookEvent } from './terminal.ts';
 
@@ -48,6 +49,8 @@ interface Row {
   started_at: string | null;
   created_at: string;
   updated_at: string;
+  pr: string | null;
+  kind: Session['kind'];
 }
 
 function fromRow(r: Row): Session {
@@ -57,8 +60,15 @@ function fromRow(r: Row): Session {
   } catch {
     // Treated as a full worktree.
   }
+  let pr: PullRequest | null = null;
+  try {
+    pr = r.pr ? normalizePr(JSON.parse(r.pr), r.updated_at) : null;
+  } catch {
+    // Read again from GitHub on the next refresh.
+  }
   return {
     id: r.id,
+    kind: r.kind === 'chat' ? 'chat' : 'agent',
     claudeId: r.claude_id,
     title: r.title,
     repoId: r.repo_id,
@@ -78,6 +88,7 @@ function fromRow(r: Row): Session {
     activity: null,
     activityNote: null,
     activityAt: null,
+    pr,
   };
 }
 
@@ -100,6 +111,7 @@ export class AgentService {
     db: Db;
     dataDir: string;
     git: Git;
+    github: GitHub;
     terms: TerminalHost;
     port: number;
     settings: () => AgentSettings;
@@ -145,10 +157,10 @@ export class AgentService {
   private write(s: Session): void {
     if (this.stopping) return;
     this.deps.db.run(
-      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET title = excluded.title, status = excluded.status, note = excluded.note, started_at = excluded.started_at, updated_at = excluded.updated_at`,
-      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt,
+      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET title = excluded.title, status = excluded.status, note = excluded.note, started_at = excluded.started_at, updated_at = excluded.updated_at, pr = excluded.pr`,
+      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind,
     );
     const i = this.sessions.findIndex((x) => x.id === s.id);
     this.sessions = i < 0 ? [...this.sessions, s] : this.sessions.map((x) => (x.id === s.id ? s : x));
@@ -176,6 +188,7 @@ export class AgentService {
     const at = this.now();
     const base: Omit<Session, 'prompt'> = {
       id: randomUUID(),
+      kind: 'agent',
       claudeId: randomUUID(),
       title,
       repoId: repo.id,
@@ -194,6 +207,7 @@ export class AgentService {
       activity: null,
       activityNote: null,
       activityAt: null,
+      pr: null,
     };
     const session: Session = { ...base, prompt: input.prompt(base) };
     this.write(session);
@@ -216,6 +230,46 @@ export class AgentService {
     return session;
   }
 
+  /** A chat: Claude Code in `folder`, with no branch or worktree of its own. Claude starts at once. */
+  createChat(input: { title: string; folder: string; itemId: string | null; prompt: string }): Session {
+    const folder = input.folder.trim().replace(/(.)\/+$/, '$1');
+    if (!folder.startsWith('/')) throw new AgentError(400, 'The folder must be a full path, starting with /.');
+    let dir = false;
+    try {
+      dir = statSync(folder).isDirectory();
+    } catch {
+      // Not there.
+    }
+    if (!dir) throw new AgentError(400, `There’s no folder at ${folder}.`);
+    const at = this.now();
+    const chat: Session = {
+      id: randomUUID(),
+      kind: 'chat',
+      claudeId: randomUUID(),
+      title: input.title,
+      repoId: '',
+      branch: '',
+      worktree: folder,
+      dirs: [],
+      itemId: input.itemId,
+      workItemId: null,
+      ticket: null,
+      prompt: input.prompt,
+      status: 'ready',
+      note: null,
+      startedAt: null,
+      createdAt: at,
+      updatedAt: at,
+      terminal: false,
+      activity: null,
+      activityNote: null,
+      activityAt: null,
+      pr: null,
+    };
+    this.write(chat);
+    return this.startTerminal(chat.id);
+  }
+
   /** Waits for every worktree being made (tests, and shutdown). */
   async settled(): Promise<void> {
     await Promise.all([...this.creating]);
@@ -229,10 +283,11 @@ export class AgentService {
     const s = this.get(id);
     if (this.deps.terms.has(id)) return s;
     if (s.status !== 'ready') throw new AgentError(400, s.status === 'creating' ? 'Its worktree isn’t ready yet.' : 'This session failed to start. Remove it and try again.');
-    if (!existsSync(s.worktree)) throw new AgentError(400, `Its worktree is gone: ${s.worktree}`);
+    if (!existsSync(s.worktree)) throw new AgentError(400, s.kind === 'chat' ? `Its folder is gone: ${s.worktree}` : `Its worktree is gone: ${s.worktree}`);
     const token = randomBytes(24).toString('hex');
     this.tokens.set(id, token);
-    const script = writeLauncher({ dataDir: this.deps.dataDir, session: s, mode: this.deps.settings().permissionMode, port: this.deps.port, token, claudeBin: this.deps.claudeBin });
+    const a = this.deps.settings();
+    const script = writeLauncher({ dataDir: this.deps.dataDir, session: s, mode: s.kind === 'chat' ? a.chatPermissionMode : a.permissionMode, port: this.deps.port, token, claudeBin: this.deps.claudeBin });
     this.deps.terms.spawn(
       id,
       { file: '/bin/zsh', args: [script], cwd: s.worktree, env: { ...cleanEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor', WORKBENCH_SESSION: id }, cols: size?.cols, rows: size?.rows },
@@ -316,9 +371,10 @@ export class AgentService {
     if (s.status === 'creating') throw new AgentError(400, 'Wait until its worktree is made.');
     if (this.deps.terms.has(id)) throw new AgentError(400, 'Claude is still running. Close it first.');
     let note: string | null = null;
-    if (opts.worktree && s.status === 'ready' && existsSync(s.worktree)) {
+    // A chat's folder isn't Workbench's: only the chat goes.
+    if (s.kind === 'agent' && opts.worktree && s.status === 'ready' && existsSync(s.worktree)) {
       try {
-        const r = await this.deps.git.removeWorktree(this.repo(s.repoId), s.worktree, opts.branch);
+        const r = await this.deps.git.removeWorktree(this.repo(s.repoId), s.worktree, opts.branch, s.pr?.state === 'MERGED');
         if (r.keptBranch) note = `Kept ${r.keptBranch}: it has commits that aren’t merged.`;
       } catch (err) {
         if (err instanceof GitError) throw new AgentError(err.status, err.message);
@@ -333,9 +389,110 @@ export class AgentService {
     return { note };
   }
 
+  /** A ready session whose worktree is still there. */
+  private workable(id: string): Session {
+    const s = this.get(id);
+    if (s.kind === 'chat') throw new AgentError(400, 'A chat has no branch.');
+    if (s.status !== 'ready') throw new AgentError(400, s.status === 'creating' ? 'Its worktree isn’t ready yet.' : 'This session failed to start.');
+    if (!existsSync(s.worktree)) throw new AgentError(400, `Its worktree is gone: ${s.worktree}`);
+    return s;
+  }
+
+  private async gitCall<T>(p: Promise<T>): Promise<T> {
+    try {
+      return await p;
+    } catch (err) {
+      if (err instanceof GitError || err instanceof GitHubError) throw new AgentError(err.status, err.message);
+      throw err;
+    }
+  }
+
+  /** What the session's branch holds against its base, without the suggested pull request. */
+  async changes(id: string): Promise<Omit<BranchChanges, 'draft'>> {
+    const s = this.workable(id);
+    return this.gitCall(this.deps.git.changes(this.repo(s.repoId), s.worktree, s.branch));
+  }
+
+  /** One changed file's diff. Only a file the branch changed: anything else is refused. */
+  async diff(id: string, file: string): Promise<{ text: string; cut: boolean }> {
+    const s = this.workable(id);
+    const changes = await this.changes(id);
+    if (!changes.files.some((f) => f.path === file)) throw new AgentError(404, 'That file isn’t changed on this branch.');
+    return this.gitCall(this.deps.git.diff(this.repo(s.repoId), s.worktree, file));
+  }
+
+  /** Pushes the session's branch to origin. */
+  async push(id: string): Promise<void> {
+    const s = this.workable(id);
+    await this.gitCall(this.deps.git.push(s.worktree, s.branch));
+  }
+
+  /** Looks its pull request up on GitHub (one Claude opened is found too). */
+  async refreshPr(id: string): Promise<Session> {
+    const s = this.workable(id);
+    const pr = await this.gitCall(this.deps.github.find(s.worktree, s.branch, this.now()));
+    // A closed-and-gone lookup keeps the last one seen, so a merged PR stays merged.
+    if (!pr && s.pr) return s;
+    return this.patch(id, { pr });
+  }
+
+  /** Pushes the branch and opens a pull request into the base. */
+  async openPr(id: string, o: { title: string; body: string; draft: boolean }): Promise<Session> {
+    const s = this.workable(id);
+    if (s.pr?.state === 'OPEN') throw new AgentError(409, `It already has pull request #${s.pr.number}.`);
+    const title = o.title.trim().replace(/\s+/g, ' ').slice(0, 250);
+    if (!title) throw new AgentError(400, 'A pull request needs a title.');
+    const repo = this.repo(s.repoId);
+    const changes = await this.changes(id);
+    if (changes.ahead === 0) throw new AgentError(400, `The branch has no commits that aren’t on origin/${repo.base}. Ask Claude to commit first.`);
+    await this.push(id);
+    const pr = await this.gitCall(this.deps.github.create(s.worktree, { base: repo.base, head: s.branch, title, body: o.body.slice(0, 60_000), draft: o.draft }, this.now()));
+    return this.patch(id, { pr });
+  }
+
+  /** Asks the session's Claude, in its terminal, to push and open the pull request itself. */
+  askForPr(id: string): void {
+    const s = this.get(id);
+    if (!this.deps.terms.has(id)) throw new AgentError(400, 'Claude isn’t running. Resume it first.');
+    this.say(id, prRequest(s, this.repo(s.repoId).base));
+  }
+
+  /** Types a message into Claude's prompt and sends it. Enter goes separately, or it lands as a pasted newline. */
+  private say(id: string, text: string): void {
+    this.deps.terms.write(id, text);
+    setTimeout(() => {
+      if (this.deps.terms.has(id)) this.deps.terms.write(id, '\r');
+    }, 150);
+  }
+
+  /** Checks every open pull request (a timer calls this). Errors are left for the next go. */
+  async refreshOpenPrs(): Promise<void> {
+    for (const s of this.sessions.filter((x) => x.pr?.state === 'OPEN' && x.status === 'ready' && existsSync(x.worktree))) {
+      try {
+        await this.refreshPr(s.id);
+      } catch {
+        // gh offline or signed out: try again later.
+      }
+    }
+  }
+
+  /**
+   * Done with a session: closes Claude if it's running, then removes the session, its worktree and its
+   * branch (the branch only if merged; else it's kept and named).
+   */
+  async finish(id: string): Promise<{ note: string | null }> {
+    if (this.get(id).kind === 'chat') throw new AgentError(400, 'A chat has nothing to finish. Remove it instead.');
+    if (this.deps.terms.has(id)) {
+      this.deps.terms.hangup(id);
+      for (let i = 0; i < 50 && this.deps.terms.has(id); i++) await new Promise((r) => setTimeout(r, 100));
+      if (this.deps.terms.has(id)) throw new AgentError(409, 'Claude didn’t close. Close it in the terminal, then try again.');
+    }
+    return this.remove(id, { worktree: true, branch: true });
+  }
+
   /** Every worktree of every repo, marked with the session working in it. */
   async worktrees(): Promise<{ repoId: string; error: string | null; worktrees: WorktreeInfo[] }[]> {
-    const byPath = new Map(this.sessions.map((s) => [realPath(s.worktree), s.id]));
+    const byPath = new Map(this.sessions.filter((s) => s.kind === 'agent').map((s) => [realPath(s.worktree), s.id]));
     return Promise.all(
       this.deps.settings().repos.map(async (repo) => {
         try {
@@ -350,7 +507,7 @@ export class AgentService {
 
   /** Removes a worktree from the Worktrees page. One a session works in goes through remove(). */
   async removeWorktree(repoId: string, dest: string, deleteBranch: boolean): Promise<{ note: string | null }> {
-    if (this.sessions.some((s) => realPath(s.worktree) === realPath(dest))) throw new AgentError(400, 'A session works there. Remove the session instead.');
+    if (this.sessions.some((s) => s.kind === 'agent' && realPath(s.worktree) === realPath(dest))) throw new AgentError(400, 'A session works there. Remove the session instead.');
     try {
       const r = await this.deps.git.removeWorktree(this.repo(repoId), dest, deleteBranch);
       return { note: r.keptBranch ? `Kept ${r.keptBranch}: it has commits that aren’t merged.` : null };
@@ -381,7 +538,10 @@ export function agentsSignal(sessions: readonly Session[]): { green: { key: stri
   const needs = sessions.find((s) => s.activity === 'needs-you');
   const failed = sessions.find((s) => s.status === 'failed');
   return {
-    green: sessions.filter((s) => s.activity === 'idle').map((s) => ({ key: `idle:${s.id}@${s.activityAt}`, text: `${s.title}: Claude finished its turn` })),
+    green: [
+      ...sessions.filter((s) => s.activity === 'idle').map((s) => ({ key: `idle:${s.id}@${s.activityAt}`, text: `${s.title}: Claude finished its turn` })),
+      ...sessions.filter((s) => s.pr?.state === 'MERGED').map((s) => ({ key: `merged:${s.id}`, text: `${s.title}: pull request merged. Finish it to clean up.` })),
+    ],
     red: needs ? `${needs.title}: ${needs.activityNote ?? 'needs you'}` : failed ? `${failed.title}: ${failed.note ?? 'failed'}` : null,
   };
 }

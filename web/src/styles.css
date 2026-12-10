@@ -430,3 +430,33 @@ a.pill { text-decoration: none; }
 .terminal .xterm { height: 100%; }
 .terminal-note { margin: 0 0 6px; }
 .terminal-idle { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; margin-top: 10px; border: 1px dashed var(--line); border-radius: 10px; min-height: 200px; }
+
+/* Finishing a session: changes, pull request, Finish */
+.pill.pr-open, .pill.pr-draft { border-color: var(--brass-dim); color: var(--brass); text-decoration: none; }
+.pill.pr-merged { border-color: var(--green); color: var(--green); text-decoration: none; }
+.pill.pr-closed { color: var(--muted); text-decoration: none; }
+.warn-text { color: var(--brass); }
+.merged-note { border: 1px solid var(--green); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+.changes { display: flex; flex-direction: column; gap: 8px; }
+.changes h2 { font-size: 14px; margin: 16px 0 4px; }
+.changes-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.changes-head p { margin: 0; }
+.finish-box { border: 1px solid var(--green); border-radius: 8px; padding: 10px 12px; background: var(--panel); }
+.finish-box p { margin: 0 0 8px; }
+.pr-box p { margin: 0 0 8px; }
+.pr-form { display: grid; gap: 6px; max-width: 760px; }
+.pr-form textarea { font-family: var(--mono); font-size: 12px; }
+.file-list, .commit-list { list-style: none; margin: 0; padding: 0; }
+.commit-list li { padding: 3px 0; font-size: 13px; }
+.file-row { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 5px 2px; color: var(--text); text-align: left; cursor: pointer; }
+.file-row:hover { background: var(--panel); }
+.file-path { flex: 1; overflow-wrap: anywhere; font-size: 12px; }
+.file-counts { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.file-status { font-family: var(--mono); font-size: 11px; width: 16px; text-align: center; color: var(--muted); }
+.file-status.fs-A, .file-status.fs-u { color: var(--green); }
+.file-status.fs-D { color: var(--red); }
+.file-status.fs-M { color: var(--brass); }
+.diff-add { color: var(--green); }
+.diff-del { color: var(--red); }
+.diff-hunk { color: var(--muted); }
+pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow: auto; max-height: 520px; white-space: pre; }

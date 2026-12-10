@@ -12,11 +12,12 @@ shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
 | Calendar, with meeting warnings | 2 ✅ |
 | Slack | 2b |
 | Initiatives and Tasks | 3 ✅ (local; Jira sync next) |
-| Agents: sessions in worktrees, terminal view, decisions and artifacts, finishing | 4–7 |
-| Assistant | 8 |
+| Agents: sessions in worktrees, terminal view, finishing with a pull request | 4–7 ✅ |
+| Assistant: chats with Claude about code, initiatives and artifacts | 8 ✅ |
 | Local PR review, Conductor, Bakery | 9–10 |
 
-The **Workshop**, **Calendar**, **Initiatives** and **Tasks** tabs are built: see below.
+The **Workshop**, **Calendar**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs are built:
+see below.
 
 ## Requirements
 
@@ -214,16 +215,40 @@ session** on the Agents tab.
   the conversation is saved, and **Resume** carries on with `claude --resume`. The launcher is a script
   in the data folder, `sessions/<id>/open.sh`, which picks start or resume by whether Claude Code has the
   conversation; you can run it from any terminal too.
-- **Removing a session** needs Claude closed first. It optionally removes its worktree (refused with uncommitted changes) and its
-  branch (only if merged). The item's link to it goes.
+- **Changes and pull request**, the second tab on a session's page, shows what the branch holds
+  against `origin/<base>`: commits ahead and behind, uncommitted changes, whether it's pushed, and every
+  file that differs (committed or not, plus untracked ones) with its diff a click away. Only files the
+  branch changed can be shown.
+- **Opening a pull request:** fill in the title and description (drafted from the ticket and commits)
+  and **Push and open pull request**: Workbench pushes the branch (never forcing) and runs
+  `gh pr create`, a draft unless you untick it. Or **Ask Claude to open it**, which types the request
+  into the session's terminal so Claude commits what's left and writes the description itself, following
+  the repo's template; **Refresh** finds the pull request it made. Pull requests go through the GitHub
+  CLI and its own sign-in (`gh auth login`); Workbench holds no GitHub token. The pull request shows on
+  the session and goes on its task or initiative as a link. Later commits get a **Push** button.
+- **Finish:** open pull requests are checked every 10 minutes and whenever the tab opens. Once one is
+  merged (or the branch has nothing the base lacks), the Agents light goes green and **Finish** closes
+  Claude and removes the session, its worktree and its branch. A squash merge's branch counts as merged
+  because its pull request says so. Finish still refuses with uncommitted changes or untracked files.
+- **Removing a session** needs Claude closed first. It optionally removes its worktree (refused with
+  uncommitted changes or untracked files) and its branch (only if merged, in git or by its pull
+  request). The item's link to it goes; a pull request link stays.
+- **Chats**, on the **Assistant** tab, are Claude Code with no branch: for talking through code,
+  architecture, an initiative or an artifact. Start one with **New chat** there, or **Chat** on any task
+  or initiative, which gives Claude the item's notes, status, what's under it, its Jira tickets and its links. A chat runs in
+  the **chat folder** (Settings → Agents; empty means the folder holding your first repo, so Claude can
+  read every repo there), a repo's checkout, or any folder you pick. Claude is told it's a conversation:
+  read what helps, change nothing unless asked. Chats have their own permission mode; **Plan** keeps
+  Claude to reading and talking. Claude Code brings your connectors, so a chat can read and revise
+  claude.ai artifacts: paste a link, or link one on the initiative. A chat runs in the same in-page
+  terminal as a session, with the same Stop, Close and Resume; they light the Assistant tab. Removing one only takes it off
+  the list; its folder isn't touched and the conversation stays in Claude's history.
 - **Worktrees** lists every worktree of every repo: branch, uncommitted changes, ahead/behind the
   base, sparse, merged (no commits beyond the base, or its remote branch was deleted, which is what a
   squash merge on GitHub leaves after **Fetch**), and the session working there. **Safe to remove**
   filters to merged, clean ones with no session; **Prune** tidies worktrees whose folder is gone.
   Removing always asks first, never touches a checkout itself, a locked worktree or one with changes,
   and deletes a branch only if it's merged.
-
-Coming next: finish: the diff, merge or pull request, then clean up.
 
 ## Workshop
 

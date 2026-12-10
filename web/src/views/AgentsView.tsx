@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { branchName, worktreePath, type Repo, type Session, type WorktreeInfo } from '../../../shared/agents.ts';
+import { branchName, defaultChatFolder, worktreePath, type Repo, type Session, type WorktreeInfo } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
 import type { Settings } from '../../../shared/settings.ts';
 import type { WorkItem } from '../../../shared/workItems.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { ago } from '../time.ts';
+import { ChangesPanel, PrChip } from '../components/ChangesPanel.tsx';
 // xterm.js is big: loaded only when a session's page opens.
 const TerminalPane = lazy(() => import('../components/TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
 
@@ -14,12 +15,18 @@ interface Props {
   settings: Settings;
   items: readonly Item[];
   workItems: readonly WorkItem[];
-  /** "new", "new:item:<id>" or "new:work:<id>" opens the form for it; a session's id opens its page. */
+  /**
+   * "new", "new:item:<id>" or "new:work:<id>" opens the new-session form for it, "chat" or "chat:item:<id>"
+   * the new-chat form; a session's id opens its page.
+   */
   focus?: string;
 }
 
 /** A note to show once on the session list, after a session page goes away (Remove kept a branch). */
 let flash: string | null = null;
+
+/** Chats live on the Assistant tab, agent sessions on Agents. */
+export const homeTab = (s: Pick<Session, 'kind'>) => (s.kind === 'chat' ? 'assistant' : 'agents') as 'assistant' | 'agents';
 
 /** Sessions, each a Claude Code session in its own worktree; and every worktree of your repos. */
 export function AgentsView({ sessions, settings, items, workItems, focus }: Props) {
@@ -31,45 +38,118 @@ export function AgentsView({ sessions, settings, items, workItems, focus }: Prop
   });
   const [view, setView] = useState<'sessions' | 'worktrees'>('sessions');
   const starting = focus?.startsWith('new') ? focus : null;
+  const agentSessions = sessions.filter((x) => x.kind === 'agent');
   const now = Date.now();
   const open = focus && !starting ? sessions.find((x) => x.id === focus) : undefined;
   if (open) return <SessionPage s={open} repo={repos.find((r) => r.id === open.repoId)} item={items.find((i) => i.id === open.itemId)} work={workItems.find((w) => w.id === open.workItemId)} />;
-
-  if (repos.length === 0) {
-    return (
-      <section className="page">
-        <h1>Agents</h1>
-        <div className="card">
-          <p>Add a repo first: Settings → Agents. Sessions get a worktree made from a repo’s checkout.</p>
-          <button type="button" className="btn primary small" onClick={() => go({ kind: 'settings', section: 'agents' })}>
-            Open Settings → Agents
-          </button>
-        </div>
-      </section>
-    );
-  }
 
   return (
     <section className="page">
       <div className="page-head">
         <h1>Agents</h1>
         {!starting && (
-          <button type="button" className="btn primary small" onClick={() => go({ kind: 'tab', tab: 'agents', focus: 'new' })}>
-            New session
-          </button>
+          <div className="row-actions">
+            {repos.length > 0 && (
+              <button type="button" className="btn primary small" onClick={() => go({ kind: 'tab', tab: 'agents', focus: 'new' })}>
+                New session
+              </button>
+            )}
+          </div>
         )}
       </div>
-      {starting && <NewSession key={starting} focus={starting} repos={repos} items={items} workItems={workItems} />}
+      {repos.length === 0 && (
+        <div className="card">
+          <p>To start agent sessions, add a repo first: Settings → Agents. Each session gets a worktree made from a repo’s checkout.</p>
+          <button type="button" className="btn primary small" onClick={() => go({ kind: 'settings', section: 'agents' })}>
+            Open Settings → Agents
+          </button>
+        </div>
+      )}
+      {starting && repos.length > 0 && <NewSession key={starting} focus={starting} repos={repos} items={items} workItems={workItems} />}
       <div className="subtabs" role="tablist">
         {(['sessions', 'worktrees'] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={`subtab${view === v ? ' current' : ''}`} onClick={() => setView(v)}>
-            {v === 'sessions' ? `Sessions (${sessions.length})` : 'Worktrees'}
+            {v === 'sessions' ? `Sessions (${agentSessions.length})` : 'Worktrees'}
           </button>
         ))}
       </div>
       {error && <p className="error">{error}</p>}
-      {view === 'sessions' ? <SessionList sessions={sessions} repos={repos} items={items} workItems={workItems} now={now} onError={setError} /> : <Worktrees repos={repos} sessions={sessions} onError={setError} />}
+      {view === 'sessions' ? <SessionList sessions={agentSessions} repos={repos} items={items} workItems={workItems} now={now} onError={setError} /> : <Worktrees repos={repos} sessions={sessions} onError={setError} />}
     </section>
+  );
+}
+
+/** A chat: Claude Code in a folder, about an initiative or task or anything, with nothing to merge. */
+export function NewChat({ focus, settings, items }: { focus: string; settings: Settings; items: readonly Item[] }) {
+  const id = focus.startsWith('item:') ? focus.slice(5) : undefined;
+  const item = id ? items.find((i) => i.id === id) : undefined;
+  const a = settings.agents;
+  const fallback = defaultChatFolder(a);
+  const [where, setWhere] = useState<string>('default');
+  const [other, setOther] = useState('');
+  const [title, setTitle] = useState('');
+  const [question, setQuestion] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const folder = where === 'default' ? '' : where === 'other' ? other.trim() : (a.repos.find((r) => r.id === where)?.path ?? '');
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const made = await api.startChat({ title, question, folder: folder || undefined, itemId: item?.id });
+      go({ kind: 'tab', tab: 'assistant', focus: made.id });
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="card new-session" onSubmit={submit}>
+      <h2>New chat{item ? ` about “${item.title}”` : ''}</h2>
+      <div className="form-grid">
+        <label htmlFor="nc-q">Ask</label>
+        <textarea
+          id="nc-q"
+          rows={4}
+          autoFocus
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
+          }}
+          placeholder={item ? 'Optional. Leave it empty and Claude reads up, then says where it stands.' : 'What do you want to talk about? Code, architecture, an artifact (paste its link)…'}
+        />
+        <label htmlFor="nc-where">Folder</label>
+        <div>
+          <select id="nc-where" value={where} onChange={(e) => setWhere(e.target.value)}>
+            <option value="default">Chat folder{fallback ? ` (${fallback})` : ' (home)'}</option>
+            {a.repos.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} checkout ({r.path})
+              </option>
+            ))}
+            <option value="other">Another folder…</option>
+          </select>
+          {where === 'other' && <input value={other} onChange={(e) => setOther(e.target.value)} placeholder="/Users/you/somewhere" aria-label="Folder" />}
+        </div>
+        <label htmlFor="nc-title">Title</label>
+        <input id="nc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={item ? `Chat: ${item.title}` : 'Optional: from the question'} />
+      </div>
+      <p className="muted small">
+        Claude can read what’s in the folder and is told not to change anything unless you ask.{item ? ' It gets the item’s notes, what’s under it, its tickets and links.' : ''} Settings → Agents sets the chat folder and permission mode.
+      </p>
+      {error && <p className="error">{error}</p>}
+      <div className="row-actions">
+        <button type="submit" className="btn primary small" disabled={busy || (where === 'other' && !other.trim())}>
+          {busy ? 'Starting…' : 'Start chat'}
+        </button>
+        <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'assistant' })}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -172,8 +252,8 @@ function NewSession({ focus, repos, items, workItems }: { focus: string; repos: 
   );
 }
 
-function SessionList({ sessions, repos, items, workItems, now, onError }: { sessions: Session[]; repos: Repo[]; items: readonly Item[]; workItems: readonly WorkItem[]; now: number; onError: (m: string | null) => void }) {
-  if (sessions.length === 0) return <p className="muted">No sessions yet. Start one here, or with Start session on a task, initiative or Workshop item.</p>;
+export function SessionList({ sessions, repos, items, workItems, now, onError, empty }: { sessions: Session[]; repos: Repo[]; items: readonly Item[]; workItems: readonly WorkItem[]; now: number; onError: (m: string | null) => void; empty?: string }) {
+  if (sessions.length === 0) return <p className="muted">{empty ?? 'No sessions yet. Start one here, or with Start session on a task, initiative or Workshop item.'}</p>;
   return (
     <ul className="sessions">
       {[...sessions].reverse().map((s) => (
@@ -199,17 +279,27 @@ function SessionRow({ s, repo, item, work, now }: { s: Session; repo?: Repo; ite
     <li className={`card session status-${s.status}`}>
       <div className="session-head">
         <div className="session-title">
-          <a href={`#/agents/${encodeURIComponent(s.id)}`}>
+          <a href={`#/${homeTab(s)}/${encodeURIComponent(s.id)}`}>
             <strong>{s.title}</strong>
           </a>
           <ActivityChip s={s} />
+          <PrChip s={s} />
         </div>
-        <button type="button" className="btn primary small" disabled={s.status === 'creating'} onClick={() => go({ kind: 'tab', tab: 'agents', focus: s.id })}>
+        <button type="button" className="btn primary small" disabled={s.status === 'creating'} onClick={() => go({ kind: 'tab', tab: homeTab(s), focus: s.id })}>
           Open
         </button>
       </div>
       <p className="muted small session-facts">
-        {repo?.name ?? s.repoId} · <code>{s.branch}</code> · {ago(s.createdAt, now)}
+        {s.kind === 'chat' ? (
+          <>
+            Chat in <code className="path">{s.worktree}</code>
+          </>
+        ) : (
+          <>
+            {repo?.name ?? s.repoId} · <code>{s.branch}</code>
+          </>
+        )}{' '}
+        · {ago(s.createdAt, now)}
         {item && <> · {item.kind === 'task' ? 'Task' : 'Initiative'}</>}
         {work && <> · Workshop item</>}
       </p>
@@ -221,12 +311,13 @@ function SessionRow({ s, repo, item, work, now }: { s: Session; repo?: Repo; ite
 }
 
 /** One session: Claude's terminal, with what it's doing and the buttons to steer it. */
-function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; item?: Item; work?: WorkItem }) {
+export function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; item?: Item; work?: WorkItem }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [withWorktree, setWithWorktree] = useState(true);
   const [withBranch, setWithBranch] = useState(false);
+  const [pane, setPane] = useState<'terminal' | 'changes'>('terminal');
   const act = async (p: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -241,11 +332,12 @@ function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; item?: 
     <section className="page wide session-page">
       <div className="session-bar">
         <div className="session-title">
-          <a href="#/agents" className="muted" aria-label="All sessions">
+          <a href={`#/${homeTab(s)}`} className="muted" aria-label={s.kind === 'chat' ? 'All chats' : 'All sessions'}>
             ←
           </a>
           <h1>{s.title}</h1>
           <ActivityChip s={s} />
+          <PrChip s={s} />
         </div>
         <div className="row-actions wrap">
           {s.terminal ? (
@@ -273,7 +365,15 @@ function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; item?: 
         </div>
       </div>
       <p className="muted small session-facts">
-        {repo?.name ?? s.repoId} · <code>{s.branch}</code> · <code className="path">{s.worktree}</code>
+        {s.kind === 'chat' ? (
+          <>
+            Chat in <code className="path">{s.worktree}</code>
+          </>
+        ) : (
+          <>
+            {repo?.name ?? s.repoId} · <code>{s.branch}</code> · <code className="path">{s.worktree}</code>
+          </>
+        )}
         {s.dirs.length > 0 && <> · sparse: {s.dirs.join(', ')}</>}
         {item && (
           <>
@@ -290,7 +390,20 @@ function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; item?: 
       </p>
       {error && <p className="error">{error}</p>}
       {s.activity === 'needs-you' && <p className="needs-you">{s.activityNote ?? 'Claude needs you'}: answer in the terminal below.</p>}
-      {removing && (
+      {removing && s.kind === 'chat' && (
+        <div className="confirm">
+          <p className="small">Remove this chat from Workbench? Its folder isn’t touched, and the conversation stays in Claude’s history.</p>
+          <div className="row-actions">
+            <button type="button" className="btn danger small" disabled={busy} onClick={() => act(() => api.removeSession(s.id, { worktree: false, branch: false }).then(() => go({ kind: 'tab', tab: 'assistant' })))}>
+              Remove chat
+            </button>
+            <button type="button" className="btn small" onClick={() => setRemoving(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {removing && s.kind === 'agent' && (
         <div className="confirm">
           <label className="check">
             <input type="checkbox" checked={withWorktree} onChange={(e) => setWithWorktree(e.target.checked)} /> Remove its worktree (refused if it has uncommitted changes)
@@ -320,9 +433,37 @@ function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; item?: 
           </div>
         </div>
       )}
+      {s.pr?.state === 'MERGED' && pane === 'terminal' && (
+        <p className="merged-note">
+          Pull request #{s.pr.number} is merged.{' '}
+          <button type="button" className="link-btn inline" onClick={() => setPane('changes')}>
+            Finish the session
+          </button>{' '}
+          to clean up.
+        </p>
+      )}
+      {s.status === 'ready' && s.kind === 'agent' && (
+        <div className="subtabs" role="tablist">
+          {(['terminal', 'changes'] as const).map((v) => (
+            <button key={v} type="button" role="tab" aria-selected={pane === v} className={`subtab${pane === v ? ' current' : ''}`} onClick={() => setPane(v)}>
+              {v === 'terminal' ? 'Claude' : 'Changes and pull request'}
+            </button>
+          ))}
+        </div>
+      )}
+      {s.status === 'ready' && s.kind === 'agent' && pane === 'changes' && (
+        <ChangesPanel
+          s={s}
+          onFinish={(note) => {
+            flash = note;
+            go({ kind: 'tab', tab: 'agents' });
+          }}
+        />
+      )}
       {s.status === 'creating' && <div className="terminal-idle muted">{s.note ?? 'Making the worktree'}… Claude starts when it’s ready.</div>}
       {s.status === 'failed' && <div className="terminal-idle error">{s.note}</div>}
       {s.status === 'ready' &&
+        pane === 'terminal' &&
         (s.terminal ? (
           <Suspense fallback={<div className="terminal-idle muted">Loading the terminal…</div>}>
             <TerminalPane key={s.id} sessionId={s.id} onEnded={() => {}} />

@@ -1,8 +1,9 @@
-// Agents: Claude Code sessions, each in its own git worktree made from a host checkout. Repos and their
-// worktree rules live in settings; sessions in the database. Pure helpers here; git and processes are
-// the server's.
+// Agents: Claude Code sessions, each in its own git worktree made from a host checkout, and chats: Claude
+// Code in a folder, with no branch, for talking things through. Repos and their worktree rules live in
+// settings; sessions in the database. Pure helpers here; git and processes are the server's.
 
-export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'manual';
+export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'manual' | 'plan';
+const MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'auto', 'manual', 'plan'];
 
 export interface SparsePreset {
   name: string;
@@ -31,10 +32,22 @@ export interface Repo {
 export interface AgentSettings {
   repos: Repo[];
   permissionMode: PermissionMode;
+  /** Where a chat starts unless you pick another folder; empty means the folder holding the first repo. */
+  chatFolder: string;
+  chatPermissionMode: PermissionMode;
 }
 
 export function defaultAgentSettings(): AgentSettings {
-  return { repos: [], permissionMode: 'default' };
+  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default' };
+}
+
+/** The folder a new chat starts in: the setting, else the folder holding the first repo, else null (home). */
+export function defaultChatFolder(a: Pick<AgentSettings, 'chatFolder' | 'repos'>): string | null {
+  if (a.chatFolder) return a.chatFolder;
+  const first = a.repos[0]?.path;
+  if (!first) return null;
+  const parent = first.replace(/\/+$/, '').replace(/\/[^/]+$/, '');
+  return parent || null;
 }
 
 export type SessionStatus = 'creating' | 'ready' | 'failed';
@@ -42,13 +55,20 @@ export type SessionStatus = 'creating' | 'ready' | 'failed';
 /** What Claude is doing, from its hooks, while its terminal runs. Null while it waits at the prompt (a resume). */
 export type Activity = 'working' | 'needs-you' | 'idle';
 
+export type SessionKind = 'agent' | 'chat';
+
 export interface Session {
   id: string;
+  /** An agent works on a branch in its own worktree; a chat just talks, in a folder. */
+  kind: SessionKind;
   /** Claude Code's session id: the first open starts it with this id, later ones resume it. */
   claudeId: string;
   title: string;
+  /** Empty for a chat. */
   repoId: string;
+  /** Empty for a chat. */
   branch: string;
+  /** Where Claude runs: the worktree, or a chat's folder. */
   worktree: string;
   /** Sparse folders, or empty for a full worktree. */
   dirs: string[];
@@ -71,6 +91,52 @@ export interface Session {
   /** "Claude needs your permission to use Bash", or why the terminal ended. */
   activityNote: string | null;
   activityAt: string | null;
+  /** Its pull request on GitHub, as last seen. */
+  pr: PullRequest | null;
+}
+
+export type PrState = 'OPEN' | 'CLOSED' | 'MERGED';
+
+export interface PullRequest {
+  number: number;
+  url: string;
+  title: string;
+  state: PrState;
+  draft: boolean;
+  checkedAt: string;
+}
+
+/** One file that differs from where the branch started, committed or not. */
+export interface FileChange {
+  path: string;
+  /** A added, M modified, D deleted, T type changed, ? untracked (not added to git yet). */
+  status: 'A' | 'M' | 'D' | 'T' | '?';
+  /** Lines; null for a binary file or an untracked one. */
+  added: number | null;
+  removed: number | null;
+}
+
+export interface Commit {
+  sha: string;
+  subject: string;
+  at: string;
+}
+
+/** What a session's branch holds, against origin/<base> and its own remote branch. */
+export interface BranchChanges {
+  base: string;
+  /** The branch the worktree is on now; Claude may have switched. */
+  head: string | null;
+  ahead: number;
+  behind: number;
+  /** Tracked files changed and not committed. */
+  uncommitted: number;
+  files: FileChange[];
+  commits: Commit[];
+  /** origin/<branch>: null when it hasn't been pushed. */
+  remote: { ahead: number; behind: number } | null;
+  /** Suggested title and description for a pull request. */
+  draft: { title: string; body: string };
 }
 
 /** One `git worktree list` entry, with what Workbench could learn about it. */
@@ -188,9 +254,12 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     const repo = normalizeRepo(x);
     if (repo && !repos.some((o) => o.id === repo.id)) repos.push(repo);
   }
+  const chatFolder = str(r.chatFolder, '');
   return {
     repos: repos.slice(0, 20),
-    permissionMode: (['default', 'acceptEdits', 'auto', 'manual'] as const).find((m) => m === r.permissionMode) ?? d.permissionMode,
+    permissionMode: MODES.find((m) => m === r.permissionMode) ?? d.permissionMode,
+    chatFolder: chatFolder.startsWith('/') ? chatFolder.replace(/(.)\/+$/, '$1') : '',
+    chatPermissionMode: MODES.find((m) => m === r.chatPermissionMode) ?? d.chatPermissionMode,
   };
 }
 
@@ -227,5 +296,102 @@ export function sessionPrompt(opts: {
     '',
     'Start by reading what’s relevant and telling me your plan, then wait for me to say go.',
   );
+  return lines.join('\n');
+}
+
+const PR_STATES: readonly PrState[] = ['OPEN', 'CLOSED', 'MERGED'];
+
+/** A pull request from `gh pr view --json number,url,title,state,isDraft`, or null if it isn't one. */
+export function normalizePr(raw: unknown, checkedAt: string): PullRequest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const state = PR_STATES.find((x) => x === r.state);
+  if (typeof r.number !== 'number' || !Number.isInteger(r.number) || typeof r.url !== 'string' || !/^https:\/\//.test(r.url) || !state) return null;
+  return {
+    number: r.number,
+    url: r.url,
+    title: typeof r.title === 'string' ? r.title.slice(0, 300) : '',
+    state,
+    draft: r.isDraft === true || r.draft === true,
+    checkedAt: typeof r.checkedAt === 'string' ? r.checkedAt : checkedAt,
+  };
+}
+
+/** A pull request's title and description from the session and its commits. */
+export function prDraft(opts: { title: string; ticket: string | null; ticketUrl: string | null; commits: readonly Commit[] }): { title: string; body: string } {
+  const title = opts.ticket && !opts.title.toUpperCase().startsWith(opts.ticket) ? `${opts.ticket}: ${opts.title}` : opts.title;
+  const lines: string[] = [];
+  if (opts.ticket) lines.push(opts.ticketUrl ? `Jira: [${opts.ticket}](${opts.ticketUrl})` : `Jira: ${opts.ticket}`, '');
+  lines.push('## Changes', '');
+  // Oldest first reads as the story of the branch.
+  const commits = [...opts.commits].reverse();
+  if (commits.length === 0) lines.push('- ');
+  for (const c of commits.slice(0, 30)) lines.push(`- ${c.subject}`);
+  if (commits.length > 30) lines.push(`- …and ${commits.length - 30} more`);
+  return { title: title.slice(0, 250), body: lines.join('\n') };
+}
+
+/** What to ask the session's Claude when you want it to open the pull request itself. */
+export function prRequest(s: Pick<Session, 'branch' | 'ticket'>, base: string): string {
+  return [
+    `Please commit anything left, push this branch (git push -u origin ${s.branch}), and open a draft pull request against ${base} with gh pr create --draft.`,
+    `Write the title and description from the changes${s.ticket ? `; start the title with ${s.ticket} and link the Jira ticket in the description` : ''}.`,
+    'Follow the repo’s pull request template if it has one. Tell me the link when it’s open.',
+  ].join(' ');
+}
+
+/** Done with it: its pull request is merged, or nothing on the branch is missing from the base. */
+export function isMerged(s: Pick<Session, 'pr'>, changes: Pick<BranchChanges, 'ahead' | 'uncommitted'> | null): boolean {
+  if (s.pr?.state === 'MERGED') return true;
+  return changes !== null && changes.ahead === 0 && changes.uncommitted === 0;
+}
+
+/** What a chat is about: an initiative or task, with what's under it and linked to it. */
+export interface ChatContext {
+  kind: 'initiative' | 'task';
+  title: string;
+  status: string;
+  due: string | null;
+  notes: string;
+  parent: string | null;
+  children: { kind: 'initiative' | 'task'; title: string; status: string; due: string | null }[];
+  tickets: { key: string; summary?: string; status?: string; url?: string | null }[];
+  links: { label: string; url: string }[];
+}
+
+/** The title a chat gets when you don't give one: its item's, else the question's first line. */
+export function chatTitle(title: string, question: string, context: Pick<ChatContext, 'title'> | null): string {
+  const first = question.trim().split('\n')[0]!.trim();
+  const cut = first.length > 80 ? `${first.slice(0, 80).replace(/\s+\S*$/, '')}…` : first;
+  return (title.trim() || (context ? `Chat: ${context.title}` : '') || cut || 'Chat').replace(/\s+/g, ' ').slice(0, 200);
+}
+
+/** What a chat's Claude Code is told first. */
+export function chatPrompt(o: { question: string; folder: string; context: ChatContext | null }): string {
+  const lines: string[] = [];
+  const c = o.context;
+  if (c) {
+    lines.push(`We’re talking about my ${c.kind} “${c.title}” (${c.status}${c.due ? `, due ${c.due}` : ''}${c.parent ? `, under “${c.parent}”` : ''}).`);
+    if (c.notes.trim()) lines.push('', 'My notes on it:', c.notes.trim());
+    if (c.children.length > 0) {
+      lines.push('', 'Under it:');
+      for (const x of c.children) lines.push(`- ${x.kind === 'task' ? 'Task' : 'Initiative'}: ${x.title} (${x.status}${x.due ? `, due ${x.due}` : ''})`);
+    }
+    if (c.tickets.length > 0) {
+      lines.push('', 'Jira tickets:');
+      for (const t of c.tickets) lines.push(`- ${t.key}${t.summary ? `: ${t.summary}` : ''}${t.status ? ` [${t.status}]` : ''}${t.url ? ` (${t.url})` : ''}`);
+      lines.push('Read them with the Atlassian tools when it helps.');
+    }
+    if (c.links.length > 0) {
+      lines.push('', 'Links:');
+      for (const l of c.links) lines.push(`- ${l.label}: ${l.url}`);
+      if (c.links.some((l) => /claude\.ai\/.*artifact|\/artifacts?\//.test(l.url))) lines.push('Artifact links can be read and revised with the artifacts tools.');
+    }
+    lines.push('');
+  }
+  lines.push(
+    `This is a conversation, not a coding task. You’re in ${o.folder}; read code and files there as much as helps, but don’t change, commit or push anything unless I ask.`,
+  );
+  lines.push('', o.question.trim() || (c ? 'Read up on it, then tell me in a few lines where it stands and wait for my question.' : 'Say hello in one line and wait for my question.'));
   return lines.join('\n');
 }

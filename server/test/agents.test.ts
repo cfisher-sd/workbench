@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { branchName, normalizeAgentSettings, slugify, worktreePath, type Repo } from '../../shared/agents.ts';
 import { buildApp, type App } from '../src/app.ts';
-import { parseWorktreeList } from '../src/git.ts';
+import { parseChanges, parseLog, parseWorktreeList } from '../src/git.ts';
 import { MemorySecrets } from '../src/secrets.ts';
 import { hookSettings, launcherScript, sq } from '../src/terminal.ts';
 
@@ -17,6 +17,7 @@ let dir: string;
 let host: string;
 let built: App;
 let fakeClaude: string;
+let fakeGh: string;
 const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
 
@@ -47,7 +48,23 @@ beforeEach(async () => {
   // Stands in for claude: says how it was started, then echoes each line typed into it.
   fakeClaude = path.join(dir, 'fake-claude');
   writeFileSync(fakeClaude, '#!/bin/sh\necho "FAKE $*"\nwhile read line; do echo "got:$line"; done\n', { mode: 0o755 });
-  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude });
+  // Stands in for gh: logs its arguments; `pr create` makes PR #7, `pr view` shows whatever gh-state holds.
+  fakeGh = path.join(dir, 'fake-gh');
+  writeFileSync(
+    fakeGh,
+    [
+      '#!/bin/sh',
+      `d=${JSON.stringify(dir)}`,
+      'printf "%s\\n" "$*" >> "$d/gh-log"',
+      'case "$1 $2" in',
+      '  "pr view") if [ -f "$d/gh-state" ]; then cat "$d/gh-state"; else echo "no pull requests found for branch \\"$3\\"" >&2; exit 1; fi ;;',
+      '  "pr create") echo \'{"number":7,"url":"https://github.com/o/r/pull/7","title":"T","state":"OPEN","isDraft":true}\' > "$d/gh-state"; echo https://github.com/o/r/pull/7 ;;',
+      'esac',
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
+  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: fakeGh });
   const settings = (await call('GET', '/api/settings')).json();
   await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo()], permissionMode: 'auto' } });
 });
@@ -261,3 +278,123 @@ async function screenText(id: string, text: string): Promise<string> {
   });
   return snap;
 }
+
+describe('finishing', () => {
+  it('parses changes and logs', () => {
+    const { files, uncommitted } = parseChanges('M\0a b.cs\0A\0new.cs\0D\0gone.cs\0', '1\t2\ta b.cs\0' + '3\t0\tnew.cs\0-\t-\tgone.cs\0', ' M a b.cs\0?? scratch.txt\0');
+    expect(files).toEqual([
+      { path: 'a b.cs', status: 'M', added: 1, removed: 2 },
+      { path: 'gone.cs', status: 'D', added: null, removed: null },
+      { path: 'new.cs', status: 'A', added: 3, removed: 0 },
+      { path: 'scratch.txt', status: '?', added: null, removed: null },
+    ]);
+    expect(uncommitted).toBe(1);
+    expect(parseLog('abc\x1fFix it\x1f2026-12-09T10:00:00Z\x1e\n')).toEqual([{ sha: 'abc', subject: 'Fix it', at: '2026-12-09T10:00:00Z' }]);
+  });
+
+  it('shows the branch, opens a pull request, and finishes once it is merged', async () => {
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'Fix prices' })).json();
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', itemId: task.id, ticket: 'SNAP-4' })).json();
+    await built.agents.settled();
+    const wt = s.worktree as string;
+
+    // Nothing yet: no pull request on GitHub, nothing committed.
+    expect((await call('POST', `/api/agents/sessions/${s.id}/pr/refresh`)).json().pr).toBeNull();
+    expect((await call('POST', `/api/agents/sessions/${s.id}/pr`, { title: 'x', body: '' })).statusCode).toBe(400);
+
+    writeFileSync(path.join(wt, 'Backend', 'a.cs'), 'a2\n');
+    git(wt, 'commit', '-q', '-am', 'Fix the prices');
+    writeFileSync(path.join(wt, 'Backend', 'new.cs'), 'new\n');
+    writeFileSync(path.join(wt, 'README.md'), 'edited\n');
+
+    const c = (await call('GET', `/api/agents/sessions/${s.id}/changes`)).json();
+    expect(c).toMatchObject({ base: 'origin/main', head: s.branch, ahead: 1, behind: 0, uncommitted: 1, remote: null });
+    expect(c.files).toEqual([
+      { path: 'Backend/a.cs', status: 'M', added: 1, removed: 1 },
+      { path: 'Backend/new.cs', status: '?', added: null, removed: null },
+      { path: 'README.md', status: 'M', added: 1, removed: 1 },
+    ]);
+    expect(c.commits.map((x: { subject: string }) => x.subject)).toEqual(['Fix the prices']);
+    expect(c.draft.title).toBe('SNAP-4: Fix prices');
+    expect(c.draft.body).toContain('- Fix the prices');
+
+    expect((await call('GET', `/api/agents/sessions/${s.id}/diff?file=Backend/a.cs`)).json().text).toContain('+a2');
+    expect((await call('GET', `/api/agents/sessions/${s.id}/diff?file=Backend/new.cs`)).json().text).toContain('+new');
+    // Only files the branch changed: never another file, inside the worktree or out.
+    expect((await call('GET', `/api/agents/sessions/${s.id}/diff?file=Client/b.cs`)).statusCode).toBe(404);
+    expect((await call('GET', `/api/agents/sessions/${s.id}/diff?file=${encodeURIComponent('../../etc/passwd')}`)).statusCode).toBe(404);
+
+    // Opening it pushes the branch, makes the PR with gh, and links it on the task.
+    const opened = (await call('POST', `/api/agents/sessions/${s.id}/pr`, { title: 'SNAP-4: Fix prices', body: 'Body', draft: true })).json();
+    expect(opened.pr).toMatchObject({ number: 7, state: 'OPEN', draft: true });
+    expect(git(path.join(dir, 'origin'), 'branch', '--list', s.branch)).toContain(s.branch);
+    const log = readFileSync(path.join(dir, 'gh-log'), 'utf8');
+    expect(log).toContain(`pr create --base main --head ${s.branch} --title SNAP-4: Fix prices --body Body --draft`);
+    expect(built.items.get(task.id).links).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'url', url: 'https://github.com/o/r/pull/7', label: 'PR #7' })]));
+    expect((await call('POST', `/api/agents/sessions/${s.id}/pr`, { title: 'again', body: '' })).statusCode).toBe(409);
+    expect((await call('GET', `/api/agents/sessions/${s.id}/changes`)).json().remote).toEqual({ ahead: 0, behind: 0 });
+
+    // Squash-merged on GitHub: the branch's own commits never reach main, but the PR says merged.
+    writeFileSync(path.join(dir, 'gh-state'), JSON.stringify({ number: 7, url: 'https://github.com/o/r/pull/7', title: 'T', state: 'MERGED', isDraft: false }));
+    expect((await call('POST', `/api/agents/sessions/${s.id}/pr/refresh`)).json().pr.state).toBe('MERGED');
+    expect(built.lights.signal('agents').green.some((g) => g.key === `merged:${s.id}`)).toBe(true);
+
+    // Finish refuses while a change isn't committed; Claude is closed by then either way.
+    const blocked = await call('POST', `/api/agents/sessions/${s.id}/finish`);
+    expect(blocked.statusCode).toBe(400);
+    expect(blocked.json().error).toContain('uncommitted');
+    git(wt, 'checkout', '--', 'README.md');
+    expect((await call('POST', `/api/agents/sessions/${s.id}/finish`)).json().error).toContain('1 untracked file that would be lost');
+    rmSync(path.join(wt, 'Backend', 'new.cs'));
+    const done = await call('POST', `/api/agents/sessions/${s.id}/finish`);
+    expect(done.json()).toEqual({ ok: true, note: null });
+    expect(existsSync(wt)).toBe(false);
+    expect(git(host, 'branch', '--list', s.branch)).toBe('');
+    expect((await call('GET', '/api/agents')).json()).toEqual([]);
+    const links = built.items.get(task.id).links;
+    expect(links.map((l) => l.type)).toEqual(['url']);
+  });
+});
+
+describe('chats', () => {
+  it('starts Claude in a folder with the item as context, and goes without touching anything', async () => {
+    const settings = (await call('GET', '/api/settings')).json();
+    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, chatPermissionMode: 'plan' } });
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Shop revamp', notes: 'Prices and bundles' })).json();
+    await call('POST', '/api/items', { kind: 'task', title: 'Bundle API', parentId: init.id });
+    await call('POST', `/api/items/${init.id}/links`, { type: 'url', url: 'https://claude.ai/artifact/abc', label: 'Design doc' });
+
+    const chat = (await call('POST', '/api/agents/chats', { itemId: init.id, question: 'What’s left?' })).json();
+    expect(chat).toMatchObject({ kind: 'chat', title: 'Chat: Shop revamp', status: 'ready', terminal: true, branch: '', repoId: '' });
+    // No chat folder set: the folder holding the first repo.
+    expect(chat.worktree).toBe(dir);
+    expect(chat.prompt).toContain('my initiative “Shop revamp”');
+    expect(chat.prompt).toContain('- Task: Bundle API (open)');
+    expect(chat.prompt).toContain('Design doc: https://claude.ai/artifact/abc');
+    expect(chat.prompt).toContain('artifacts tools');
+    expect(chat.prompt.endsWith('What’s left?')).toBe(true);
+    expect(built.items.get(init.id).links.some((l) => l.type === 'session' && l.sessionId === chat.id)).toBe(true);
+    await screenText(chat.id, `--permission-mode plan`);
+
+    // No branch: nothing to diff, push or finish, and it never marks a worktree.
+    expect((await call('GET', `/api/agents/sessions/${chat.id}/changes`)).statusCode).toBe(400);
+    expect((await call('POST', `/api/agents/sessions/${chat.id}/finish`)).statusCode).toBe(400);
+    const wts = (await call('GET', '/api/agents/worktrees')).json();
+    expect(wts[0].worktrees.every((w: { sessionId: string | null }) => w.sessionId === null)).toBe(true);
+
+    await call('POST', `/api/agents/sessions/${chat.id}/close`);
+    await until(() => built.agents.get(chat.id).terminal === false);
+    expect((await call('POST', `/api/agents/sessions/${chat.id}/remove`, { worktree: true, branch: true })).json()).toEqual({ ok: true, note: null });
+    expect(existsSync(dir)).toBe(true);
+    expect(built.items.get(init.id).links.some((l) => l.type === 'session')).toBe(false);
+  });
+
+  it('refuses a folder that isn’t there', async () => {
+    expect((await call('POST', '/api/agents/chats', { folder: path.join(dir, 'nope') })).json().error).toMatch(/no folder/);
+    expect((await call('POST', '/api/agents/chats', { folder: 'relative' })).statusCode).toBe(400);
+    const c = (await call('POST', '/api/agents/chats', { folder: host, question: 'How is the build set up?\nMore detail' })).json();
+    expect(c).toMatchObject({ title: 'How is the build set up?', worktree: host });
+    await call('POST', `/api/agents/sessions/${c.id}/close`);
+    await until(() => built.agents.get(c.id).terminal === false);
+  });
+});

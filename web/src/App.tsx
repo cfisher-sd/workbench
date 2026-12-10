@@ -8,6 +8,7 @@ import type { Item } from '../../shared/items.ts';
 import type { JiraState } from '../../shared/jira.ts';
 import type { Session } from '../../shared/agents.ts';
 import { AgentsView } from './views/AgentsView.tsx';
+import { AssistantView } from './views/AssistantView.tsx';
 import { JiraTickets } from './jiraContext.ts';
 import type { WorkItem } from '../../shared/workItems.ts';
 import { TAB_LABELS, visibleTabs } from '../../shared/tabs.ts';
@@ -147,7 +148,8 @@ export function App() {
         {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} jira={jira} />}
         {route.kind === 'tab' && route.tab === 'initiatives' && <InitiativesView items={items} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'agents' && settings && <AgentsView sessions={sessions} settings={settings} items={items} workItems={workItems} focus={route.focus} />}
-        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives', 'agents'].includes(route.tab) && <Placeholder tab={route.tab} />}
+        {route.kind === 'tab' && route.tab === 'assistant' && settings && <AssistantView sessions={sessions} settings={settings} items={items} focus={route.focus} />}
+        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives', 'agents', 'assistant'].includes(route.tab) && <Placeholder tab={route.tab} />}
         {route.kind === 'settings' && (
           <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} jira={jira} />
         )}

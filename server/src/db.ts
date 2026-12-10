@@ -92,6 +92,10 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX sessions_item ON sessions(item_id);
   `,
+  // 3: a session's pull request, as JSON.
+  `ALTER TABLE sessions ADD COLUMN pr TEXT;`,
+  // 4: chats, which have a folder and no branch.
+  `ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'agent' CHECK (kind IN ('agent', 'chat'));`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

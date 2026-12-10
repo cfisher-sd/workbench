@@ -4,7 +4,7 @@ import type { AlertState } from '../../shared/meetings.ts';
 import type { Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
-import type { Session, WorktreeInfo } from '../../shared/agents.ts';
+import type { BranchChanges, Session, WorktreeInfo } from '../../shared/agents.ts';
 import type { JiraState } from '../../shared/jira.ts';
 
 export interface DataInfo {
@@ -84,6 +84,14 @@ export const api = {
   interruptClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/interrupt`, {}),
   closeClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/close`, {}),
   removeSession: (id: string, o: { worktree: boolean; branch: boolean }) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/remove`, o),
+  startChat: (b: { title?: string; question?: string; folder?: string; itemId?: string }) => request<Session>('POST', '/api/agents/chats', b),
+  changes: (id: string) => request<BranchChanges>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/changes`),
+  diff: (id: string, file: string) => request<{ text: string; cut: boolean }>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/diff?file=${encodeURIComponent(file)}`),
+  pushBranch: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/push`, {}),
+  refreshPr: (id: string) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/pr/refresh`, {}),
+  openPr: (id: string, b: { title: string; body: string; draft: boolean }) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/pr`, b),
+  askForPr: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/pr/ask`, {}),
+  finishSession: (id: string) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/finish`, {}),
   worktrees: () => request<{ repoId: string; error: string | null; worktrees: WorktreeInfo[] }[]>('GET', '/api/agents/worktrees'),
   removeWorktree: (repoId: string, path: string, deleteBranch: boolean) => request<{ ok: true; note: string | null }>('POST', '/api/agents/worktrees/remove', { repoId, path, deleteBranch }),
   pruneRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/prune`, {}),
