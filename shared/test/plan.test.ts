@@ -104,8 +104,8 @@ describe('Slack on the plan', () => {
   it('titles a message by who and where, keeps its words apart, and still tells Claude them', () => {
     const slack = [{ id: 'dm:D1:1', kind: 'dm', channelId: 'D1', channelName: 'Sam', author: 'Sam', text: 'Can you   look at\nthe deploy?', at, permalink: 'https://x.slack.com/archives/D1/p1765360800000100', handled: null }] as never;
     const s = planSources({ ...input, slack }).find((x) => x.kind === 'slack')!;
-    expect([s.title, s.quote]).toEqual(['DM from Sam', 'Can you look at the deploy?']);
-    expect(planPrompt({ ...input, slack }, [s])).toContain('- [slack:dm:D1:1] DM from Sam: “Can you look at the deploy?” (');
+    expect([s.title, s.quote]).toEqual(['Sam', 'Can you look at the deploy?']);
+    expect(planPrompt({ ...input, slack }, [s])).toContain('- [slack:dm:D1:1] Sam: “Can you look at the deploy?” (a DM to me, ');
   });
 });
 
@@ -114,9 +114,11 @@ describe('splitOldSlack', () => {
     const src = (kind: string, title: string) => ({ ref: `${kind}:1`, kind, title, detail: '', url: null, id: null, score: { total: 0, parts: [] } }) as never;
     const plan = { day: '2026-12-10', summary: '', schedule: [], proposalId: null, attention: [
       { source: src('slack', 'Sam in #deploys: “Is it out? “soon”, he said”'), why: '', action: '', when: 'now' },
+      { source: src('slack', 'DM from Pat: “Lunch?”'), why: '', action: '', when: 'now' },
+      { source: { ref: 'slack:2', kind: 'slack', title: 'DM from Lee', quote: 'Hi', detail: '', url: null, id: null, score: { total: 0, parts: [] } }, why: '', action: '', when: 'now' },
       { source: src('task', 'Fix: “quotes”'), why: '', action: '', when: 'now' },
     ] } as never;
     const out = splitOldSlack(plan);
-    expect(out.attention.map((e) => [e.source.title, e.source.quote])).toEqual([['Sam in #deploys', 'Is it out? “soon”, he said'], ['Fix: “quotes”', undefined]]);
+    expect(out.attention.map((e) => [e.source.title, e.source.quote])).toEqual([['Sam in #deploys', 'Is it out? “soon”, he said'], ['Pat', 'Lunch?'], ['Lee', 'Hi'], ['Fix: “quotes”', undefined]]);
   });
 });

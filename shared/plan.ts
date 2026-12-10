@@ -162,7 +162,7 @@ export function planSources(b: PlanInput): PlanSource[] {
     out.push({ ref: `review:${r.url}`, kind: 'review', title: `${r.repo}#${r.number} ${r.title}`, detail: `review requested by ${r.author}${r.draft ? ', draft' : ''}, updated ${r.updatedAt.slice(0, 10)}`, url: r.url, id: null, score: score.review(r) });
   }
   for (const m of b.slack ?? []) {
-    out.push({ ref: `slack:${m.id}`, kind: 'slack', title: m.kind === 'dm' ? `DM from ${m.author}` : `${m.author} in ${m.channelName}`, quote: oneLine(m.text, 600), detail: `${m.at.slice(0, 16).replace('T', ' ')} UTC, not answered`, url: m.permalink, id: null, score: score.slack(m) });
+    out.push({ ref: `slack:${m.id}`, kind: 'slack', title: m.kind === 'dm' ? m.author : `${m.author} in ${m.channelName}`, quote: oneLine(m.text, 600), detail: `${m.kind === 'dm' ? 'a DM to me, ' : ''}${m.at.slice(0, 16).replace('T', ' ')} UTC, not answered`, url: m.permalink, id: null, score: score.slack(m) });
   }
   // What you tagged scores higher, whatever else it has.
   return out.map((src) => {
@@ -276,12 +276,13 @@ export function planPrompt(b: PlanInput, sources: readonly PlanSource[]): string
   ].join('\n');
 }
 
-/** A plan saved before Slack titles and words were apart ("DM from Sam: “…”"): split now. */
+/** A plan saved before Slack titles and words were apart ("DM from Sam: “…”"): split now, a DM titled by its sender. */
 export function splitOldSlack(plan: DayPlan): DayPlan {
   const split = (s: PlanSource): PlanSource => {
-    if (s.kind !== 'slack' || s.quote !== undefined) return s;
+    if (s.kind !== 'slack') return s;
+    if (s.quote !== undefined) return s.title.startsWith('DM from ') ? { ...s, title: s.title.slice(8) } : s;
     const m = /^(.*?): “([\s\S]*)”$/.exec(s.title);
-    return m ? { ...s, title: m[1]!, quote: m[2]! } : s;
+    return m ? { ...s, title: m[1]!.replace(/^DM from /, ''), quote: m[2]! } : s;
   };
   return { ...plan, attention: plan.attention.map((e) => ({ ...e, source: split(e.source) })) };
 }
