@@ -48,7 +48,7 @@ export const VERSION = '0.1.0';
 export interface AppOptions {
   port: number;
   dataDir: string;
-  /** The projects folder: projects, initiatives and entries as folders. Defaults to `projects` in the data folder. */
+  /** The projects folder: projects, initiatives and threads as folders. Defaults to `projects` in the data folder. */
   projectsDir?: string;
   secrets: SecretStore;
   /** The built web bundle; a missing folder serves a page saying how to build it. */
@@ -506,7 +506,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return item;
   });
   app.post<{ Params: { id: string } }>('/api/items/:id/flag/clear', async (req) => items.clearFlag(req.params.id));
-  // A file in a project's, initiative's or entry's folder, as text (only inside that folder).
+  // A file in a project's, initiative's or thread's folder, as text (only inside that folder).
   app.get<{ Params: { id: string }; Querystring: { path?: string } }>('/api/items/:id/file', async (req, reply) => {
     const item = items.get(req.params.id);
     if (!item.path) return reply.code(400).send({ error: 'A task has no folder.' });
@@ -514,7 +514,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (!file) return reply.code(404).send({ error: 'No such file in its folder, or it’s too big to show.' });
     return file;
   });
-  // A project's, initiative's or entry's folder, opened in Finder.
+  // A project's, initiative's or thread's folder, opened in Finder.
   app.post<{ Params: { id: string } }>('/api/items/:id/reveal', async (req, reply) => {
     const item = items.get(req.params.id);
     if (!item.path) return reply.code(400).send({ error: 'A task has no folder.' });
@@ -1058,7 +1058,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       home: item.path ? items.tree.abs(item.path) : null,
     };
     const question = typeof b.question === 'string' ? b.question.slice(0, 20_000) : '';
-    // A chat about a project, initiative or entry runs in its folder, so what it writes stays with it.
+    // A chat about a project, initiative or thread runs in its folder, so what it writes stays with it.
     const folder = (typeof b.folder === 'string' && b.folder.trim()) || context?.home || defaultChatFolder(settings.get().agents) || os.homedir();
     if (typeof b.title !== 'undefined' && typeof b.title !== 'string') return reply.code(400).send({ error: 'The title must be text.' });
     const chat = agents.createChat({ title: chatTitle(typeof b.title === 'string' ? b.title : '', question, context), folder, itemId: item?.id ?? null, prompt: chatPrompt({ question, folder, context }) });

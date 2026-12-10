@@ -409,7 +409,7 @@ input[type='range'] { max-width: 240px; padding: 0; }
 .init-col .initiative > .init-meta { display: flex; margin: 4px 0 0 28px; }
 .init-col .init-body { margin-left: 12px; }
 .init-col-foot { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--panel); border-radius: 0 0 11px 11px; }
-/* One initiative full screen: a header, then its entries in a column per stage, and its tasks; each scrolls on its own. */
+/* One initiative full screen: a header, then its threads in a column per stage, and its tasks; each scrolls on its own. */
 .board-head { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; flex: none; }
 .board-title { flex: 1; min-width: 0; }
 .board-title h1 { margin: 0; font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -430,9 +430,9 @@ input[type='range'] { max-width: 240px; padding: 0; }
 .board-col-title .count { color: var(--muted); }
 .board-cards { list-style: none; margin: 0; padding: 0 10px 10px; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .board-empty { border: 1px dashed var(--line); border-radius: 8px; padding: 14px; text-align: center; }
-.board-cards .entry, .board-cards .task-row { margin: 0; }
-.board-cards .entry[draggable='true'] { cursor: grab; }
-.board-cards .entry[draggable='true']:active { cursor: grabbing; }
+.board-cards .thread, .board-cards .task-row { margin: 0; }
+.board-cards .thread[draggable='true'] { cursor: grab; }
+.board-cards .thread[draggable='true']:active { cursor: grabbing; }
 .board-col > .add-child { padding: 0 10px 10px; }
 .pill.stage-doing { border-color: #6aa8ff; color: #a9c4ee; }
 .pill.stage-blocked { border-color: var(--red); color: var(--red); }
@@ -674,25 +674,25 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .project-panel.new:hover { border-color: var(--brass); color: var(--brass); }
 .board-page > .item-detail, .init-page > .item-detail { margin: 0 0 12px; flex: none; max-height: 40vh; overflow-y: auto; }
 
-/* Entries: a card with its stage on the left edge. */
+/* Threads: a card with its stage on the left edge. */
 .stage-chip { --c: var(--concept); display: inline-block; flex: none; border: 1px solid var(--c); color: var(--c); border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
 .stage-chip.stage-exploration { --c: var(--exploration); }
 .stage-chip.stage-execution { --c: var(--execution); }
 .stage-counts { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .board-col-title .stage-chip { font-size: 13px; text-transform: none; letter-spacing: 0; }
-.entries { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.card.entry { --c: var(--concept); padding: 8px 10px 8px 12px; border-left: 4px solid var(--c); background: var(--panel-2); }
-.card.entry.stage-exploration { --c: var(--exploration); }
-.card.entry.stage-execution { --c: var(--execution); }
-.card.entry.is-done .entry-title { color: var(--muted); text-decoration: line-through; }
-.entry-head { display: flex; align-items: center; gap: 8px; }
-.entry-title { flex: 1; min-width: 0; background: none; border: 0; padding: 0; font: inherit; font-weight: 500; text-align: left; overflow-wrap: anywhere; cursor: pointer; color: inherit; }
-.entry-title:hover { color: var(--brass); }
-.entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.entry-meta:empty { display: none; }
-.entry .flag-note { margin: 6px 0 0; }
-.entry-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
-.entry-body .tasks { margin: 0; }
+.threads { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.card.thread { --c: var(--concept); padding: 8px 10px 8px 12px; border-left: 4px solid var(--c); background: var(--panel-2); }
+.card.thread.stage-exploration { --c: var(--exploration); }
+.card.thread.stage-execution { --c: var(--execution); }
+.card.thread.is-done .thread-title { color: var(--muted); text-decoration: line-through; }
+.thread-head { display: flex; align-items: center; gap: 8px; }
+.thread-title { flex: 1; min-width: 0; background: none; border: 0; padding: 0; font: inherit; font-weight: 500; text-align: left; overflow-wrap: anywhere; cursor: pointer; color: inherit; }
+.thread-title:hover { color: var(--brass); }
+.thread-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.thread-meta:empty { display: none; }
+.thread .flag-note { margin: 6px 0 0; }
+.thread-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.thread-body .tasks { margin: 0; }
 .add-child { display: flex; gap: 6px; align-items: center; }
 .add-child select { width: auto; flex: none; font-size: 13px; padding: 4px 6px; }
 .add-child .add-row.compact { flex: 1; min-width: 0; }
@@ -814,3 +814,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 .kind-option { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
 .kind-option:hover { border-color: var(--brass-dim); color: inherit; }
 .kind-option.on { border-color: var(--brass); color: var(--brass); background: color-mix(in srgb, var(--brass) 12%, var(--panel-2)); }
+/* Project, initiative and thread icons: a project's and initiative's in their own colour, a thread's in its stage's. */
+.item-icon { flex: none; color: hsl(var(--look-hue) 55% 62%); }
+.item-icon.icon-thread { color: var(--concept); }
+.item-icon.icon-thread.stage-exploration { color: var(--exploration); }
+.item-icon.icon-thread.stage-execution { color: var(--execution); }
+.crumb .item-icon { margin-right: 6px; }
+.crumb.current .item-icon { color: #fff; opacity: 0.9; }
+.crumb.current .item-icon.icon-thread { color: inherit; }
+.project-panel-title .item-icon { vertical-align: -3px; margin-right: 6px; }
+.inspect-head > .item-icon { opacity: 0.95; }
+.look .item-icon:not(.icon-thread) { color: hsl(var(--look-hue) 60% 78%); }

@@ -86,10 +86,10 @@ interface MetaRow {
   flag_text: string | null;
 }
 
-const KIND_NAME: Record<ItemKind, string> = { project: 'a project', initiative: 'an initiative', entry: 'an entry', task: 'a task' };
+const KIND_NAME: Record<ItemKind, string> = { project: 'a project', initiative: 'an initiative', thread: 'a thread', task: 'a task' };
 
 /**
- * Projects, initiatives and entries as folders in the projects folder (see ProjectTree), with their
+ * Projects, initiatives and threads as folders in the projects folder (see ProjectTree), with their
  * history and flags in item_meta; tasks in the items and item_links tables. Calls `onChange` with the
  * whole list after every change, including ones made to the folder from outside.
  */
@@ -194,7 +194,7 @@ export class ItemStore {
   async add(draft: Partial<ItemDraft>): Promise<Item> {
     const title = cleanTitle(draft.title);
     if (!title) throw new ItemError(400, 'An item needs a title.');
-    if (!ITEM_KINDS.includes(draft.kind as ItemKind)) throw new ItemError(400, 'Kind must be project, initiative, entry or task.');
+    if (!ITEM_KINDS.includes(draft.kind as ItemKind)) throw new ItemError(400, 'Kind must be project, initiative, thread or task.');
     const kind = draft.kind as ItemKind;
     const parentId = draft.parentId ?? null;
     this.checkParent(null, kind, parentId);
@@ -261,7 +261,7 @@ export class ItemStore {
     if (patch.lifecycle !== undefined && patch.lifecycle !== item.lifecycle) {
       const lifecycle = cleanLifecycle(patch.lifecycle);
       if (patch.lifecycle !== null && !lifecycle) throw new ItemError(400, 'Stage is concept, exploration, execution or null.');
-      if (item.kind !== 'entry' && lifecycle) throw new ItemError(400, 'Only an entry has a stage.');
+      if (item.kind !== 'thread' && lifecycle) throw new ItemError(400, 'Only a thread has a stage.');
       next.lifecycle = lifecycle;
       log.push(lifecycle ? `Set to ${lifecycle}` : 'Stage worked out again');
     }
@@ -274,12 +274,12 @@ export class ItemStore {
       if (patch.importance !== null && next.importance === null) throw new ItemError(400, 'Importance is 1, 2, 3 or null.');
     }
     if (patch.kind !== undefined && patch.kind !== item.kind) {
-      if (!ITEM_KINDS.includes(patch.kind)) throw new ItemError(400, 'Kind must be project, initiative, entry or task.');
+      if (!ITEM_KINDS.includes(patch.kind)) throw new ItemError(400, 'Kind must be project, initiative, thread or task.');
       if (this.items.some((i) => i.parentId === id && !canHold(patch.kind!, i.kind))) {
         throw new ItemError(400, `Move or remove what’s under it before making it ${KIND_NAME[patch.kind]}.`);
       }
       next.kind = patch.kind;
-      if (patch.kind !== 'entry') next.lifecycle = null;
+      if (patch.kind !== 'thread') next.lifecycle = null;
       if (patch.kind !== 'initiative' && patch.kind !== 'project') next.pinnedFirst = false;
       next.stage = 'todo';
       log.push(`Made ${KIND_NAME[patch.kind]}`);
@@ -320,7 +320,7 @@ export class ItemStore {
   }
 
   /**
-   * Deletes an item. A task's children can't exist; a project's, initiative's or entry's folder goes to
+   * Deletes an item. A task's children can't exist; a project's, initiative's or thread's folder goes to
    * the projects folder's .trash with everything in it, and the tasks under it move up to the nearest
    * initiative that stays (or the top level).
    */
@@ -472,7 +472,7 @@ export function tasksGreen(items: readonly Item[], now: Date): GreenItem[] {
     .map((i) => ({ key: `${i.id}@${i.due}`, text: i.due === today ? `${i.title} is due today` : `${i.title} is overdue` }));
 }
 
-/** Green for each flagged task, or flagged project, initiative or entry, keyed by the flag, so a new flag lights again. */
+/** Green for each flagged task, or flagged project, initiative or thread, keyed by the flag, so a new flag lights again. */
 export function flagsGreen(items: readonly Item[], kind: 'initiative' | 'task'): GreenItem[] {
   return items.filter((i) => (kind === 'task' ? i.kind === 'task' : i.kind !== 'task') && i.flag).map((i) => ({ key: `flag:${i.id}@${i.flag!.at}`, text: `${i.title}: ${i.flag!.text}` }));
 }

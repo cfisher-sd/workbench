@@ -161,28 +161,29 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
 
 ## Projects and Tasks
 
-Four kinds of item. **Projects** hold initiatives; **initiatives** hold sub-initiatives, entries and
-tasks; **entries** (a piece of work on its way from idea to done) hold tasks; **tasks** are short-term
+Four kinds of item. **Projects** hold initiatives; **initiatives** hold sub-initiatives, threads and
+tasks; **threads** (a piece of work on its way from idea to done) hold tasks; **tasks** are short-term
 to-dos. Initiatives can also sit outside any project (Jira makes them that way).
 
 ### The projects folder
 
-Projects, initiatives and entries are folders in the projects folder, `~/Workbench` (set
+Projects, initiatives and threads are folders in the projects folder, `~/Workbench` (set
 `WORKBENCH_PROJECTS_DIR` to move it; Settings → General shows where it is):
 
 ```
 ~/Workbench/
   Snap/                     project.md
     Draft swap/             initiative.md
-      Pick the UI/          entry.md, plus anything else: notes.md, plan.md, mockups/…
+      Pick the UI/          thread.md, plus anything else: notes.md, plan.md, mockups/…
 ```
 
-Each folder's own file (`project.md`, `initiative.md`, `entry.md`) holds its fields as YAML frontmatter
+Each folder's own file (`project.md`, `initiative.md`, `thread.md`; threads were once entries, and an
+old `entry.md` is renamed when it's read) holds its fields as YAML frontmatter
 (`id`, `title`, `status`, `stage`, `due`, `importance`, `pin`, `links` of `jira:`, `session:` or
 `url:` + `label:`, and so on) and its notes as the body. The id lives in the file, so renaming or moving
 a folder in Finder keeps the item. Workbench watches the folder: edit a file, add a file, or make a
 folder and it shows up straight away. A folder you make with no file of its own becomes a project at the
-top, an initiative inside a project, an entry inside an initiative, and gets its file. Renaming an item
+top, an initiative inside a project, a thread inside an initiative, and gets its file. Renaming an item
 renames its folder; moving it moves the folder with everything inside. Deleting one moves its folder
 (and everything in it) to `~/Workbench/.trash`, and its tasks move up to the nearest initiative.
 Tasks, and every item's history and flags, stay in the database.
@@ -190,7 +191,7 @@ Tasks, and every item's history and flags, stay in the database.
 ### Projects
 
 - **The Projects tab** shows a panel per project, each with its colour band, its open initiatives and
-  its entries by stage, the most recently active first. The dashed **+** panel
+  its threads by stage, the most recently active first. The dashed **+** panel
   asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
   Initiatives outside any project (Jira makes them that way) get a **No project** panel.
 - **A project** (its panel, or its name in the sidebar) opens as two panels under a header in its
@@ -198,13 +199,16 @@ Tasks, and every item's history and flags, stay in the database.
   Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
   double-click resets it); the width is kept.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives (open ones
-    by most recent activity, then finished ones), their sub-initiatives and entries, and each entry's
-    files (▸ unfolds them). Initiatives show their colour; entries a dot and the name of their stage.
+    by most recent activity, then finished ones), their sub-initiatives and threads, and each thread's
+    files (▸ unfolds them). Each kind has its icon: a box for a project and a flag for an initiative,
+    in their colour; a needle and thread for a thread, in its stage's colour (grey concept, blue
+    exploration, green execution), with the stage's name. The icons show in the inspector and
+    breadcrumbs too.
     Pointing at a row highlights it and shows a **+**: it opens a dialog to add something under it,
-    picking what when there's a choice (an initiative in a project; an entry, sub-initiative or task in
-    an initiative; a task in an entry). What you add is selected.
+    picking what when there's a choice (an initiative in a project; a thread, sub-initiative or task in
+    an initiative; a task in a thread). What you add is selected.
   - **The inspector**, on the right, shows what you select: its kind, title and stage, what's inside
-    it (press one to go there), an add box (an initiative in a project; an entry or sub-initiative in an
+    it (press one to go there), an add box (an initiative in a project; a thread or sub-initiative in an
     initiative), its tasks (with their own add box), and all its details: title, notes, dates, stage,
     folder and files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
     **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder
@@ -212,22 +216,22 @@ Tasks, and every item's history and flags, stay in the database.
     initiative (or to Tasks). Afterwards what held it is selected.
     A project has no target date, importance, keep-open box or folder there (those belong to its initiatives; its
     folder is the 📂 in the header).
-    Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its entry.
+    Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its thread.
     It reads again when the folder changes.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
-- **Entries** move through three stages, worked out from what they have: **Concept** (just an idea),
+- **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
   **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
-  (a Jira ticket linked). Set a stage by hand in its details to override that (a • marks it). **Chat** on an entry (or project or initiative) runs Claude in
+  (a Jira ticket linked). Set a stage by hand in its details to override that (a • marks it). **Chat** on a thread (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown, which moves it into exploration.
-- **An initiative's entries by stage:** ⤢ in an initiative's inspector shows its open entries at any depth
+- **An initiative's threads by stage:** ⤢ in an initiative's inspector shows its open threads at any depth
   in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
-  entry to another column to set its stage (back to the worked-out one clears it). An entry in a
+  thread to another column to set its stage (back to the worked-out one clears it). A thread in a
   sub-initiative names it.
 - **Breadcrumbs** make up the left of the header on Projects, a project and an initiative (the last one is the title), as chevron-shaped tags: **Projects › the project ›
-  each initiative (and entry) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
+  each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
 - **Tasks** are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
-  A task under an initiative or entry lives on Projects, and shows on Tasks too only when it's due
+  A task under an initiative or thread lives on Projects, and shows on Tasks too only when it's due
   today or overdue, or Jira reopened it; then it names what it's under (click to open it there).
 
 Any item can link to **any number** of Jira tickets (a key like `SNAP-123` or a Jira link), web links,
@@ -236,7 +240,7 @@ links, mark it done or dropped, change what kind it is (where it sits and what i
 delete it. Each item keeps a short history.
 
 The Tasks light turns green for tasks due today or overdue, for new tickets in the Jira inbox, and for
-tasks Jira reopened. The Projects light turns green for projects, initiatives and entries Jira reopened.
+tasks Jira reopened. The Projects light turns green for projects, initiatives and threads Jira reopened.
 
 ### Jira
 
@@ -338,7 +342,7 @@ session** on the Agents tab.
 - **Chats**, on the **Assistant** tab, are Claude Code with no branch: for talking through code,
   architecture, an initiative or an artifact. Start one with **New chat** there, or **Chat** on any task
   or initiative, which gives Claude the item's notes, status, what's under it, its Jira tickets and its links. A chat about a
-  project, initiative or entry runs in its folder, told to save notes and plans there; any other runs in
+  project, initiative or thread runs in its folder, told to save notes and plans there; any other runs in
   the **chat folder** (Settings → Agents; empty means the folder holding your first repo, so Claude can
   read every repo there), a repo's checkout, or any folder you pick. Claude is told it's a conversation:
   read what helps, change nothing unless asked. Chats have their own permission mode; **Plan** keeps
@@ -491,7 +495,7 @@ A normal Chrome tab keeps ⌘1–⌘9 for itself, so use the app window (`npm ru
 ## Data and backups
 
 Everything Workbench keeps is in one SQLite file, `workbench.db`, through Node's built-in
-`node:sqlite`: no database server, nothing to install. Projects, initiatives and entries are the
+`node:sqlite`: no database server, nothing to install. Projects, initiatives and threads are the
 exception: they're folders in the projects folder (see above), which backups don't copy. Tasks, their links, Workshop
 items and Jira tickets have tables; settings, light acknowledgements and meeting alert state are JSON
 documents in a `docs` table. Each change is written in a transaction, and Auto-sort files each ticket

@@ -6,35 +6,36 @@ import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
 import { AddChild, LOOSE, NewItemDialog, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
+import { ItemIcon } from './ItemIcon.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { TaskRow } from './TaskRow.tsx';
 
-const KIND_LABEL: Record<Item['kind'], string> = { project: 'Project', initiative: 'Initiative', entry: 'Entry', task: 'Task' };
+const KIND_LABEL: Record<Item['kind'], string> = { project: 'Project', initiative: 'Initiative', thread: 'Thread', task: 'Task' };
 
 /** Selecting an item shows it in the inspector, and puts it in the address (so the breadcrumbs follow). */
 function select(id: string) {
   go({ kind: 'tab', tab: 'projects', focus: id });
 }
 
-/** What a folder item holds, as the explorer lists it: sub-initiatives (open, by activity, then closed), then entries. */
+/** What a folder item holds, as the explorer lists it: sub-initiatives (open, by activity, then closed), then threads. */
 function folderChildren(items: readonly Item[], parentId: string | null): Item[] {
-  const kids = childrenOf(items, parentId).filter((k) => k.kind === 'initiative' || k.kind === 'entry');
+  const kids = childrenOf(items, parentId).filter((k) => k.kind === 'initiative' || k.kind === 'thread');
   const inits = kids.filter((k) => k.kind === 'initiative');
-  const entries = kids.filter((k) => k.kind === 'entry');
-  return [...initiativeOrder(items, inits.filter((k) => k.status === 'open')), ...entries.filter((k) => k.status === 'open'), ...inits.filter((k) => k.status !== 'open'), ...entries.filter((k) => k.status !== 'open')];
+  const threads = kids.filter((k) => k.kind === 'thread');
+  return [...initiativeOrder(items, inits.filter((k) => k.status === 'open')), ...threads.filter((k) => k.status === 'open'), ...inits.filter((k) => k.status !== 'open'), ...threads.filter((k) => k.status !== 'open')];
 }
 
 /**
  * A project as two panels: on the left an explorer laid out like its folder (initiatives, their
- * sub-initiatives and entries, each entry's files); on the right an inspector showing whatever you
+ * sub-initiatives and threads, each thread's files); on the right an inspector showing whatever you
  * selected. `selected` null is the project itself (or, outside any project, nothing).
  */
 export function ProjectExplorer({ project, selected, items }: { project: Item | null; selected: Item | null; items: Item[] }) {
   const now = new Date(useNow(60_000));
   const [error, setError] = useState<string | null>(null);
-  // Initiatives start open and entries folded; this holds the ones you flipped.
+  // Initiatives start open and threads folded; this holds the ones you flipped.
   const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
-  // The file open in the inspector, and the entry it's in: it shows only while that entry is selected.
+  // The file open in the inspector, and the thread it's in: it shows only while that thread is selected.
   const [opened, setOpened] = useState<{ id: string; path: string } | null>(null);
   // The item a child is being added to, in the dialog.
   const [adding, setAdding] = useState<Item | null>(null);
@@ -57,7 +58,7 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
-  const isOpen = (i: Item) => (i.kind === 'entry') === flipped.has(i.id);
+  const isOpen = (i: Item) => (i.kind === 'thread') === flipped.has(i.id);
   const flip = (id: string) =>
     setFlipped((cur) => {
       const next = new Set(cur);
@@ -65,9 +66,9 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
       else next.add(id);
       return next;
     });
-  const openFile = (entry: Item, path: string) => {
-    setOpened({ id: entry.id, path });
-    if (selected?.id !== entry.id) select(entry.id);
+  const openFile = (thread: Item, path: string) => {
+    setOpened({ id: thread.id, path });
+    if (selected?.id !== thread.id) select(thread.id);
   };
 
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
@@ -82,7 +83,7 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
               <li role="treeitem" aria-selected={shown?.id === project.id}>
                 <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}`}>
                   <button type="button" id={`node-${project.id}`} className="node node-project" onClick={() => select(project.id)}>
-                    <span className="node-icon square" style={{ '--look-hue': lookOf(project.id).hue } as CSSProperties} aria-hidden="true" />
+                    <ItemIcon item={project} />
                     <span className="node-title">{project.title}</span>
                   </button>
                   <AddButton item={project} onAdd={setAdding} />
@@ -210,7 +211,7 @@ function useSplit() {
 
 /** The + on an explorer row (shown on hover): adds a child, in a dialog. Nothing for what can't hold anything, or is finished. */
 function AddButton({ item, onAdd }: { item: Item; onAdd: (item: Item) => void }) {
-  if (item.status !== 'open' || !(['initiative', 'entry', 'task'] as const).some((k) => canHold(item.kind, k))) return null;
+  if (item.status !== 'open' || !(['initiative', 'thread', 'task'] as const).some((k) => canHold(item.kind, k))) return null;
   return (
     <button type="button" className="node-add" aria-label={`Add to ${item.title}`} title={`Add to ${item.title}`} onClick={() => onAdd(item)}>
       +
@@ -236,13 +237,13 @@ function Node({
   file: string | null;
   isOpen: (i: Item) => boolean;
   flip: (id: string) => void;
-  openFile: (entry: Item, path: string) => void;
+  openFile: (thread: Item, path: string) => void;
   onAdd: (item: Item) => void;
 }) {
-  const kids = item.kind === 'entry' ? [] : folderChildren(items, item.id);
-  const hasKids = item.kind === 'entry' ? item.files.length > 0 : kids.length > 0;
+  const kids = item.kind === 'thread' ? [] : folderChildren(items, item.id);
+  const hasKids = item.kind === 'thread' ? item.files.length > 0 : kids.length > 0;
   const open = hasKids && isOpen(item);
-  const stage = item.kind === 'entry' ? lifecycleOf(item) : null;
+  const stage = item.kind === 'thread' ? lifecycleOf(item) : null;
   const done = item.status !== 'open';
   const isSelected = selected === item.id;
   const pad = { '--depth': depth } as CSSProperties;
@@ -253,11 +254,7 @@ function Node({
           {hasKids ? (open ? '▾' : '▸') : ''}
         </button>
         <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => select(item.id)} onDoubleClick={() => hasKids && flip(item.id)}>
-          {item.kind === 'initiative' ? (
-            <span className="node-icon square" style={{ '--look-hue': lookOf(item.id).hue } as CSSProperties} aria-hidden="true" />
-          ) : (
-            <span className={`node-icon dot stage-${stage}`} aria-hidden="true" />
-          )}
+          <ItemIcon item={item} />
           <span className="node-title">{item.title}</span>
           {stage && <span className={`node-stage stage-${stage}`}>{LIFECYCLES.find((l) => l.stage === stage)!.title}</span>}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}
@@ -266,7 +263,7 @@ function Node({
       </div>
       {open && (
         <ul role="group">
-          {item.kind === 'entry'
+          {item.kind === 'thread'
             ? item.files.map((f) => (
                 <li key={f} role="treeitem" aria-selected={isSelected && file === f}>
                   <div className={`node-row${isSelected && file === f ? ' selected' : ''}`} style={{ '--depth': depth + 1 } as CSSProperties}>
@@ -287,18 +284,19 @@ function Node({
   );
 }
 
-/** The inspector for one project, initiative or entry: its header, details, what's under it, and its tasks. */
+/** The inspector for one project, initiative or thread: its header, details, what's under it, and its tasks. */
 function Inspect({ item, items, now, onError, openFile }: { item: Item; items: Item[]; now: Date; onError: (m: string | null) => void; openFile: (path: string) => void }) {
   const [openTask, setOpenTask] = useState<string | null>(null);
-  const stage = item.kind === 'entry' ? lifecycleOf(item) : null;
+  const stage = item.kind === 'thread' ? lifecycleOf(item) : null;
   const under = folderChildren(items, item.id);
   const tasks = childrenOf(items, item.id).filter((t) => t.kind === 'task');
   const openTasks = tasks.filter((t) => t.status === 'open');
   const closedTasks = tasks.filter((t) => t.status !== 'open');
-  const hue = item.kind === 'entry' ? null : lookOf(item.id);
+  const hue = item.kind === 'thread' ? null : lookOf(item.id);
   return (
     <div className="inspect">
       <div className={`inspect-head${hue ? ` look look-${hue.pattern}` : ` stage-${stage}`}`} style={hue ? ({ '--look-hue': hue.hue } as CSSProperties) : undefined}>
+        <ItemIcon item={item} size={28} />
         <div className="inspect-title">
           <span className="inspect-kind">
             {KIND_LABEL[item.kind]}
@@ -314,7 +312,7 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
         )}
         <span className="row-actions">
           {item.kind === 'initiative' && (
-            <button type="button" className="btn small icon-btn" title="Its entries by stage, full screen" aria-label={`Open ${item.title}’s entries by stage`} onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${item.id}` })}>
+            <button type="button" className="btn small icon-btn" title="Its threads by stage, full screen" aria-label={`Open ${item.title}’s threads by stage`} onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${item.id}` })}>
               ⤢
             </button>
           )}
@@ -322,7 +320,7 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
         </span>
       </div>
       <div className="inspect-meta">
-        {item.kind !== 'entry' && <StageCounts items={items} id={item.id} />}
+        {item.kind !== 'thread' && <StageCounts items={items} id={item.id} />}
         {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
         <FlagNote item={item} />
       </div>
@@ -332,15 +330,11 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
           <h3>Inside</h3>
           <ul className="inspect-list">
             {under.map((k) => {
-              const s = k.kind === 'entry' ? lifecycleOf(k) : null;
+              const s = k.kind === 'thread' ? lifecycleOf(k) : null;
               return (
                 <li key={k.id}>
                   <button type="button" className={`inspect-child${k.status !== 'open' ? ' is-done' : ''}`} onClick={() => select(k.id)}>
-                    {k.kind === 'initiative' ? (
-                      <span className="node-icon square" style={{ '--look-hue': lookOf(k.id).hue } as CSSProperties} aria-hidden="true" />
-                    ) : (
-                      <span className={`node-icon dot stage-${s}`} aria-hidden="true" />
-                    )}
+                    <ItemIcon item={k} />
                     <span className="node-title">{k.title}</span>
                     {s && <span className={`node-stage stage-${s}`}>{LIFECYCLES.find((l) => l.stage === s)!.title}</span>}
                   </button>
@@ -350,9 +344,9 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
           </ul>
         </section>
       )}
-      {item.status === 'open' && item.kind !== 'entry' && (
+      {item.status === 'open' && item.kind !== 'thread' && (
         <div className="inspect-add">
-          {item.kind === 'project' ? <AddChild parent={item} onError={onError} /> : <AddChild parent={item} onError={onError} only={['entry', 'initiative']} />}
+          {item.kind === 'project' ? <AddChild parent={item} onError={onError} /> : <AddChild parent={item} onError={onError} only={['thread', 'initiative']} />}
         </div>
       )}
 
@@ -404,7 +398,7 @@ function DeleteDialog({ item, items, close, done }: { item: Item; items: readonl
   while (home && !canHold(home.kind, 'task')) home = items.find((i) => i.id === home!.parentId);
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const inside = [
-    ...(folders.length > 0 ? [count(folders.length, 'initiative or entry', 'initiatives and entries')] : []),
+    ...(folders.length > 0 ? [count(folders.length, 'initiative or thread', 'initiatives and threads')] : []),
     ...(item.files.length > 0 ? [count(item.files.length, 'file')] : []),
   ];
   const confirm = async () => {
@@ -462,11 +456,11 @@ function DeleteDialog({ item, items, close, done }: { item: Item; items: readonl
   );
 }
 
-/** One file from an entry's folder, as text. */
+/** One file from a thread's folder, as text. */
 function FileView({ item, path, close }: { item: Item; path: string; close: () => void }) {
   const [file, setFile] = useState<{ text: string; binary: boolean; size: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Read again whenever the entry changes (the folder is watched, so an edit shows here).
+  // Read again whenever the thread changes (the folder is watched, so an edit shows here).
   useEffect(() => {
     let live = true;
     api.itemFile(item.id, path).then(

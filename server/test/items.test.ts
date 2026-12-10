@@ -129,14 +129,14 @@ describe('Tasks light', () => {
 });
 
 describe('item files', () => {
-  it('reads a file in an entry’s folder, and nothing outside it', async () => {
+  it('reads a file in a thread’s folder, and nothing outside it', async () => {
     const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'I' })).json();
-    const entry = (await call('POST', '/api/items', { kind: 'entry', title: 'E', parentId: init.id })).json();
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'E', parentId: init.id })).json();
     const folder = path.join(dir, 'projects', 'I', 'E');
     writeFileSync(path.join(folder, 'plan.md'), '# Plan');
     writeFileSync(path.join(dir, 'secret.txt'), 'no');
     symlinkSync(path.join(dir, 'secret.txt'), path.join(folder, 'link.txt'));
-    const read = (p: string) => call('GET', `/api/items/${entry.id}/file?path=${encodeURIComponent(p)}`);
+    const read = (p: string) => call('GET', `/api/items/${thread.id}/file?path=${encodeURIComponent(p)}`);
     expect((await read('plan.md')).json()).toMatchObject({ path: 'plan.md', text: '# Plan', binary: false });
     expect((await read('../../../secret.txt')).statusCode).toBe(404);
     expect((await read(path.join(dir, 'secret.txt'))).statusCode).toBe(404);

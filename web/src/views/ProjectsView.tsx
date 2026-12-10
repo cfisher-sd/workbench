@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { FlagNote } from '../components/FlagNote.tsx';
 import { InitiativeBoard } from '../components/InitiativeBoard.tsx';
 import { ProjectExplorer } from '../components/ProjectExplorer.tsx';
+import { ItemIcon } from '../components/ItemIcon.tsx';
 import { go } from '../route.ts';
 import { ItemDetail } from '../components/ItemDetail.tsx';
 import { LinkChips } from '../components/LinkChips.tsx';
@@ -76,7 +77,7 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
         <Breadcrumbs items={items} />
       </div>
       <p className="muted small board-note">
-        Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their entries folders inside those. Whatever you or an agent saves there shows up here.
+        Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their threads folders inside those. Whatever you or an agent saves there shows up here.
       </p>
       <div className="project-panels" role="list" aria-label="Projects">
         {projects.map((p) => (
@@ -94,7 +95,7 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
           <span aria-hidden="true">+</span>
         </button>
       </div>
-      {projects.length === 0 && loose.length === 0 && <p className="muted">No projects yet. Press + to make one: it becomes a folder, with its initiatives and entries as folders inside it. A folder you make there yourself becomes a project too.</p>}
+      {projects.length === 0 && loose.length === 0 && <p className="muted">No projects yet. Press + to make one: it becomes a folder, with its initiatives and threads as folders inside it. A folder you make there yourself becomes a project too.</p>}
       {naming && (
         <NewItemDialog
           parent={null}
@@ -140,19 +141,19 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
 }
 
 /**
- * Where you are: Projects, then the project (or No project), then each initiative (and entry) down to this one;
+ * Where you are: Projects, then the project (or No project), then each initiative (and thread) down to this one;
  * `at` left out is the list itself. Every crumb but the last opens that level; Escape goes up one.
  */
 export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item | null }) {
   const trail = at ? [...pathOf(items, at.id), at] : [];
   const project = trail[0]?.kind === 'project' ? trail[0] : null;
-  const below = trail.filter((i) => i.kind === 'initiative' || i.kind === 'entry');
-  const crumbs: { key: string; label: string; focus: string | undefined; hue?: number }[] = [
+  const below = trail.filter((i) => i.kind === 'initiative' || i.kind === 'thread');
+  const crumbs: { key: string; label: string; focus: string | undefined; hue?: number; item?: Item }[] = [
     { key: 'list', label: 'Projects', focus: undefined },
     ...(at === undefined
       ? []
-      : [project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
-    ...below.map((i) => ({ key: i.id, label: i.title, focus: i.id, hue: i.kind === 'initiative' ? lookOf(i.id).hue : undefined })),
+      : [project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue, item: project } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
+    ...below.map((i) => ({ key: i.id, label: i.title, focus: i.id, hue: i.kind === 'initiative' ? lookOf(i.id).hue : undefined, item: i })),
   ];
   const up = crumbs[crumbs.length - 2];
   useEffect(() => {
@@ -174,10 +175,12 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item |
             <li key={c.key} style={style}>
               {last ? (
                 <span className={`${cls} current`} aria-current="page" title={c.label}>
+                  {c.item && <ItemIcon item={c.item} size={15} />}
                   <span className="crumb-label">{c.label}</span>
                 </span>
               ) : (
                 <button type="button" className={cls} title={c === up ? `${c.label} (Esc)` : c.label} onClick={() => go({ kind: 'tab', tab: 'projects', focus: c.focus })}>
+                  {c.item && <ItemIcon item={c.item} size={14} />}
                   <span className="crumb-label">{c.label}</span>
                 </button>
               )}
@@ -189,7 +192,7 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item |
   );
 }
 
-/** A project as a panel: its colour, title, and how many initiatives and entries it holds. */
+/** A project as a panel: its colour, title, and how many initiatives and threads it holds. */
 function ProjectPanel({ project, items, onClick }: { project: Item; items: readonly Item[]; onClick: () => void }) {
   const inits = childrenOf(items, project.id).filter((i) => i.kind === 'initiative' && i.status === 'open').length;
   const { hue, pattern } = lookOf(project.id);
@@ -204,6 +207,7 @@ function ProjectPanel({ project, items, onClick }: { project: Item; items: reado
     >
       <span className={`project-panel-band look look-${pattern}`} aria-hidden="true" />
       <span className="project-panel-title">
+        <ItemIcon item={project} size={17} />
         {project.pinnedFirst && <span aria-hidden="true">📌 </span>}
         {project.title}
       </span>
@@ -217,9 +221,9 @@ function ProjectPanel({ project, items, onClick }: { project: Item; items: reado
 }
 
 const NEW_KINDS: { kind: ItemKind; label: string; hint: string; example: string }[] = [
-  { kind: 'project', label: 'Project', hint: 'A folder in the projects folder, with its initiatives and entries as folders inside it.', example: 'e.g. Snap' },
-  { kind: 'initiative', label: 'Initiative', hint: 'A folder inside it, for a body of work: its entries go inside.', example: 'e.g. Draft swap' },
-  { kind: 'entry', label: 'Entry', hint: 'A folder for one piece of work, from idea (concept) through exploration to execution.', example: 'e.g. Pick the swap UI' },
+  { kind: 'project', label: 'Project', hint: 'A folder in the projects folder, with its initiatives and threads as folders inside it.', example: 'e.g. Snap' },
+  { kind: 'initiative', label: 'Initiative', hint: 'A folder inside it, for a body of work: its threads go inside.', example: 'e.g. Draft swap' },
+  { kind: 'thread', label: 'Thread', hint: 'A folder for one piece of work, from idea (concept) through exploration to execution.', example: 'e.g. Pick the swap UI' },
   { kind: 'task', label: 'Task', hint: 'A quick to-do, kept in Workbench (not a folder).', example: 'e.g. Ask design for mocks' },
 ];
 
@@ -297,14 +301,14 @@ interface Ctx {
   onError: (m: string | null) => void;
 }
 
-/** How many open entries under an item are at each stage. */
+/** How many open threads under an item are at each stage. */
 export function StageCounts({ items, id }: { items: readonly Item[]; id: string }) {
-  const entries = descendantsOf(items, id).filter((i) => i.kind === 'entry' && i.status === 'open');
-  if (entries.length === 0) return null;
+  const threads = descendantsOf(items, id).filter((i) => i.kind === 'thread' && i.status === 'open');
+  if (threads.length === 0) return null;
   return (
-    <span className="stage-counts" title="Open entries by stage">
+    <span className="stage-counts" title="Open threads by stage">
       {LIFECYCLES.map(({ stage, title }) => {
-        const n = entries.filter((e) => lifecycleOf(e) === stage).length;
+        const n = threads.filter((e) => lifecycleOf(e) === stage).length;
         return n > 0 ? (
           <span key={stage} className={`stage-chip stage-${stage}`}>
             {n} {title.toLowerCase()}
@@ -315,10 +319,10 @@ export function StageCounts({ items, id }: { items: readonly Item[]; id: string 
   );
 }
 
-type EntryCtx = Pick<Ctx, 'items' | 'now' | 'editing' | 'setEditing' | 'onError'>;
+type ThreadCtx = Pick<Ctx, 'items' | 'now' | 'editing' | 'setEditing' | 'onError'>;
 
-/** An entry: its stage, title and what it has; its title or ✎ opens its details, files and tasks. */
-export function EntryCard({ item, ctx, move, extra, liProps }: { item: Item; ctx: EntryCtx; move?: { up: boolean; down: boolean }; extra?: ReactNode; liProps?: HTMLAttributes<HTMLLIElement> }) {
+/** A thread: its stage, title and what it has; its title or ✎ opens its details, files and tasks. */
+export function ThreadCard({ item, ctx, move, extra, liProps }: { item: Item; ctx: ThreadCtx; move?: { up: boolean; down: boolean }; extra?: ReactNode; liProps?: HTMLAttributes<HTMLLIElement> }) {
   const { items, now, editing, setEditing, onError } = ctx;
   const open = editing === item.id;
   const stage = lifecycleOf(item);
@@ -328,13 +332,13 @@ export function EntryCard({ item, ctx, move, extra, liProps }: { item: Item; ctx
   const done = tasks.length - openTasks.length;
   const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
   return (
-    <li {...liProps} id={`item-${item.id}`} className={`card entry stage-${stage}${item.status !== 'open' ? ' is-done' : ''}${open ? ' is-open' : ''}`}>
-      <div className="entry-head">
+    <li {...liProps} id={`item-${item.id}`} className={`card thread stage-${stage}${item.status !== 'open' ? ' is-done' : ''}${open ? ' is-open' : ''}`}>
+      <div className="thread-head">
         <span className={`stage-chip stage-${stage}`} title={item.lifecycle ? `${stageTitle}: set by you` : `${stageTitle}: worked out from what it has`}>
           {stageTitle}
           {item.lifecycle ? ' •' : ''}
         </span>
-        <button type="button" className="entry-title" aria-expanded={open} onClick={() => setEditing(open ? null : item.id)}>
+        <button type="button" className="thread-title" aria-expanded={open} onClick={() => setEditing(open ? null : item.id)}>
           {item.title}
         </button>
         <span className="row-actions">
@@ -351,7 +355,7 @@ export function EntryCard({ item, ctx, move, extra, liProps }: { item: Item; ctx
           <EditButton item={item} editing={open} onClick={() => setEditing(open ? null : item.id)} />
         </span>
       </div>
-      <div className="entry-meta">
+      <div className="thread-meta">
         {extra}
         {item.files.length > 0 && (
           <span className="pill" title={item.files.slice(0, 20).join('\n')}>
@@ -370,7 +374,7 @@ export function EntryCard({ item, ctx, move, extra, liProps }: { item: Item; ctx
       </div>
       <FlagNote item={item} />
       {open && (
-        <div className="entry-body">
+        <div className="thread-body">
           <ItemDetail key={item.id} item={item} items={items} onError={onError} />
           {openTasks.length > 0 && (
             <ul className="tasks">
@@ -412,12 +416,12 @@ export function EditButton({ item, editing, onClick }: { item: Item; editing: bo
 }
 
 const ADD_KINDS: { kind: ItemKind; label: string; placeholder: string }[] = [
-  { kind: 'entry', label: 'Entry', placeholder: 'Add an entry' },
+  { kind: 'thread', label: 'Thread', placeholder: 'Add a thread' },
   { kind: 'task', label: 'Task', placeholder: 'Add a task' },
   { kind: 'initiative', label: 'Sub-initiative', placeholder: 'Add a sub-initiative' },
 ];
 
-/** One box for adding to an initiative: an entry (the default), a task or a sub-initiative. */
+/** One box for adding to an initiative: a thread (the default), a task or a sub-initiative. */
 export function AddChild({ parent, onError, only }: { parent: Item; onError: (m: string | null) => void; only?: readonly ItemKind[] }) {
   const kinds = ADD_KINDS.filter((k) => canHold(parent.kind, k.kind) && (!only || only.includes(k.kind)));
   const [kind, setKind] = useState<ItemKind>(kinds[0]?.kind ?? 'task');

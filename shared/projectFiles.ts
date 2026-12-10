@@ -1,5 +1,5 @@
-// The projects folder: projects, initiatives and entries as folders, each with one markdown file named for
-// its kind (project.md, initiative.md, entry.md) holding its fields as YAML frontmatter and its notes as
+// The projects folder: projects, initiatives and threads as folders, each with one markdown file named for
+// its kind (project.md, initiative.md, thread.md) holding its fields as YAML frontmatter and its notes as
 // the body. Ids live inside the files, so folders can be renamed and moved freely.
 //
 //   ---
@@ -22,16 +22,16 @@ import { hashOf } from './look.ts';
 export type FileKind = Exclude<ItemKind, 'task'>;
 
 /** Each folder kind's own file. */
-export const MARKER: Record<FileKind, string> = { project: 'project.md', initiative: 'initiative.md', entry: 'entry.md' };
+export const MARKER: Record<FileKind, string> = { project: 'project.md', initiative: 'initiative.md', thread: 'thread.md' };
 
 /** The kind a folder's file names, or null. */
 export function kindOfMarker(name: string): FileKind | null {
-  return name === 'project.md' ? 'project' : name === 'initiative.md' ? 'initiative' : name === 'entry.md' ? 'entry' : null;
+  return name === 'project.md' ? 'project' : name === 'initiative.md' ? 'initiative' : name === 'thread.md' ? 'thread' : null;
 }
 
-/** What a folder with no file of its own becomes, by where it sits: a project at the top, then an initiative, then an entry. */
+/** What a folder with no file of its own becomes, by where it sits: a project at the top, then an initiative, then a thread. */
 export function kindForBareFolder(parent: ItemKind | null): FileKind | null {
-  return parent === null ? 'project' : parent === 'project' ? 'initiative' : parent === 'initiative' ? 'entry' : null;
+  return parent === null ? 'project' : parent === 'project' ? 'initiative' : parent === 'initiative' ? 'thread' : null;
 }
 
 /** A title as a folder name: no slashes, colons or leading dots, at most 80 characters. */

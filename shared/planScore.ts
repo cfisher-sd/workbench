@@ -88,12 +88,12 @@ export class Scorer {
     }
   }
 
-  /** The open initiative an item is, or sits under (through an entry, if it's in one). */
+  /** The open initiative an item is, or sits under (through a thread, if it's in one). */
   private initiativeOf(i: Item | undefined): Item | null {
     let cur = i;
     for (let depth = 0; cur && depth < 3; depth++) {
       if (cur.kind === 'initiative') return cur.status === 'open' ? cur : null;
-      if (cur.kind !== 'task' && cur.kind !== 'entry') return null;
+      if (cur.kind !== 'task' && cur.kind !== 'thread') return null;
       cur = cur.parentId ? this.byId.get(cur.parentId) : undefined;
     }
     return null;

@@ -52,7 +52,7 @@ describe('project files', () => {
     expect(nameFits('Shopping', 'Shop')).toBe(false);
   });
 
-  it('works out an entry’s stage from what it has, unless you set it', () => {
+  it('works out a thread’s stage from what it has, unless you set it', () => {
     const e = { lifecycle: null, links: [], notes: '', files: [] as string[] };
     expect(lifecycleOf(e)).toBe('concept');
     expect(lifecycleOf({ ...e, files: ['plan.md'] })).toBe('exploration');
@@ -63,11 +63,11 @@ describe('project files', () => {
 
   it('knows what holds what', () => {
     expect(canHold(null, 'project')).toBe(true);
-    expect(canHold(null, 'entry')).toBe(false);
+    expect(canHold(null, 'thread')).toBe(false);
     expect(canHold('project', 'initiative')).toBe(true);
     expect(canHold('project', 'task')).toBe(false);
-    expect(canHold('initiative', 'entry')).toBe(true);
-    expect(canHold('entry', 'task')).toBe(true);
-    expect(canHold('entry', 'entry')).toBe(false);
+    expect(canHold('initiative', 'thread')).toBe(true);
+    expect(canHold('thread', 'task')).toBe(true);
+    expect(canHold('thread', 'thread')).toBe(false);
   });
 });

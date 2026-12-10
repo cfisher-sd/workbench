@@ -75,7 +75,7 @@ export function ItemDetail({
             <input type="date" value={item.due ?? ''} onChange={(e) => act(api.updateItem(item.id, { due: e.target.value || null }))} />
           </label>
         )}
-        {item.kind === 'entry' && (
+        {item.kind === 'thread' && (
           <label className="field inline" title="Worked out from what it has unless you set it: concept, then exploration once it has a chat, notes or files, then execution once a Jira ticket is linked">
             <span>Stage</span>
             <select value={item.lifecycle ?? ''} onChange={(e) => act(api.updateItem(item.id, { lifecycle: (e.target.value || null) as Lifecycle | null }))}>
@@ -124,7 +124,7 @@ export function ItemDetail({
               Open folder
             </button>
           </div>
-          {item.kind === 'entry' && item.files.length > 0 && (
+          {item.kind === 'thread' && item.files.length > 0 && (
             <ul className="file-list small">
               {item.files.map((f) => (
                 <li key={f}>
@@ -207,7 +207,7 @@ export function ItemDetail({
           <select className="kind-select" aria-label="Kind" title="What it is" value={item.kind} onChange={(e) => act(api.updateItem(item.id, { kind: e.target.value as ItemKind }))}>
             {kinds.map((k) => (
               <option key={k} value={k}>
-                {k === item.kind ? `A ${k}` : `Make it a${k === 'initiative' || k === 'entry' ? 'n' : ''} ${k}`}
+                {k === item.kind ? `A ${k}` : `Make it a${k === 'initiative' ? 'n' : ''} ${k}`}
               </option>
             ))}
           </select>

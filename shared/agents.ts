@@ -380,16 +380,16 @@ export function isMerged(s: Pick<Session, 'pr'>, changes: Pick<BranchChanges, 'a
 
 /** What a chat is about: an initiative or task, with what's under it and linked to it. */
 export interface ChatContext {
-  kind: 'project' | 'initiative' | 'entry' | 'task';
+  kind: 'project' | 'initiative' | 'thread' | 'task';
   title: string;
   status: string;
   due: string | null;
   notes: string;
   parent: string | null;
-  children: { kind: 'project' | 'initiative' | 'entry' | 'task'; title: string; status: string; due: string | null }[];
+  children: { kind: 'project' | 'initiative' | 'thread' | 'task'; title: string; status: string; due: string | null }[];
   tickets: { key: string; summary?: string; status?: string; url?: string | null }[];
   links: { label: string; url: string }[];
-  /** Its own folder (a project's, initiative's or entry's), when the chat runs there. */
+  /** Its own folder (a project's, initiative's or thread's), when the chat runs there. */
   home?: string | null;
 }
 

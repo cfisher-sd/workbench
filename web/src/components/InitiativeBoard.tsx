@@ -3,17 +3,17 @@ import { descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item, ty
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
-import { AddChild, Breadcrumbs, EditButton, EntryCard, look, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
+import { AddChild, Breadcrumbs, EditButton, ThreadCard, look, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { LinkChips } from './LinkChips.tsx';
 import { TaskRow } from './TaskRow.tsx';
 
-const DRAG_TYPE = 'application/x-workbench-entry';
+const DRAG_TYPE = 'application/x-workbench-thread';
 
 /**
- * One initiative, full screen: its open entries at any depth in Concept, Exploration and Execution, and
- * its open tasks beside them. An entry's stage is worked out from what it has; dragging it to another
+ * One initiative, full screen: its open threads at any depth in Concept, Exploration and Execution, and
+ * its open tasks beside them. A thread's stage is worked out from what it has; dragging it to another
  * column sets it by hand (dragging it back to the worked-out one clears that). The breadcrumbs (or
  * Escape) go back up.
  */
@@ -24,9 +24,9 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
   const [over, setOver] = useState<Lifecycle | null>(null);
   // Back to its project, this initiative in view.
   const below = descendantsOf(items, item.id);
-  const entries = below.filter((i) => i.kind === 'entry' && i.status === 'open');
+  const threads = below.filter((i) => i.kind === 'thread' && i.status === 'open');
   const tasks = below.filter((i) => i.kind === 'task' && i.status === 'open');
-  const finished = below.filter((i) => (i.kind === 'entry' || i.kind === 'task') && i.status === 'done').length;
+  const finished = below.filter((i) => (i.kind === 'thread' || i.kind === 'task') && i.status === 'done').length;
   const setStage = (e: Item, stage: Lifecycle) => {
     if (lifecycleOf(e) === stage) return;
     const auto = lifecycleOf({ ...e, lifecycle: null });
@@ -35,7 +35,7 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
   const drop = (stage: Lifecycle) => (ev: DragEvent) => {
     ev.preventDefault();
     setOver(null);
-    const e = entries.find((x) => x.id === ev.dataTransfer.getData(DRAG_TYPE));
+    const e = threads.find((x) => x.id === ev.dataTransfer.getData(DRAG_TYPE));
     if (e) setStage(e, stage);
   };
   const ctx = { items, now, editing, setEditing, onError: setError };
@@ -71,7 +71,7 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
 
       <div className="board-columns">
         {LIFECYCLES.map(({ stage, title }) => {
-          const cards = entries.filter((e) => lifecycleOf(e) === stage);
+          const cards = threads.filter((e) => lifecycleOf(e) === stage);
           return (
             <section
               key={stage}
@@ -88,9 +88,9 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
               <h2 className="board-col-title">
                 <span className={`stage-chip stage-${stage}`}>{title}</span> <span className="count">{cards.length}</span>
               </h2>
-              <ul className="board-cards entries">
+              <ul className="board-cards threads">
                 {cards.map((e) => (
-                  <EntryCard
+                  <ThreadCard
                     key={e.id}
                     item={e}
                     ctx={ctx}
@@ -106,7 +106,7 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
                 ))}
                 {cards.length === 0 && <li className="muted small board-empty">{STAGE_HINT[stage]}</li>}
               </ul>
-              {stage === 'concept' && item.status === 'open' && <AddChild parent={item} onError={setError} only={['entry']} />}
+              {stage === 'concept' && item.status === 'open' && <AddChild parent={item} onError={setError} only={['thread']} />}
             </section>
           );
         })}
@@ -128,7 +128,7 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
 }
 
 const STAGE_HINT: Record<Lifecycle, string> = {
-  concept: 'New entries start here.',
-  exploration: 'Entries with a chat, notes or files.',
-  execution: 'Entries with Jira tickets.',
+  concept: 'New threads start here.',
+  exploration: 'Threads with a chat, notes or files.',
+  execution: 'Threads with Jira tickets.',
 };

@@ -1,7 +1,7 @@
-// Projects, initiatives, entries and tasks: one kind of item. Projects hold initiatives; initiatives hold
-// sub-initiatives, entries and tasks; entries (pieces of work moving from concept through exploration to
+// Projects, initiatives, threads and tasks: one kind of item. Projects hold initiatives; initiatives hold
+// sub-initiatives, threads and tasks; threads (pieces of work moving from concept through exploration to
 // execution) hold tasks. All of them link to Jira tickets, agent sessions and URLs the same way.
-// Projects, initiatives and entries are folders under the projects folder (see shared/projectFiles.ts);
+// Projects, initiatives and threads are folders under the projects folder (see shared/projectFiles.ts);
 // tasks are rows in SQLite.
 
 export const TITLE_MAX = 300;
@@ -10,8 +10,8 @@ export const MAX_LINKS = 50;
 /** Done and dropped tasks stay listed this long. */
 export const DONE_WINDOW_DAYS = 14;
 
-export type ItemKind = 'project' | 'initiative' | 'entry' | 'task';
-export const ITEM_KINDS: readonly ItemKind[] = ['project', 'initiative', 'entry', 'task'];
+export type ItemKind = 'project' | 'initiative' | 'thread' | 'task';
+export const ITEM_KINDS: readonly ItemKind[] = ['project', 'initiative', 'thread', 'task'];
 
 /** Kept as a folder of files, not a database row. */
 export function isFileKind(kind: ItemKind): boolean {
@@ -22,8 +22,8 @@ export function isFileKind(kind: ItemKind): boolean {
 const HOLDS: Record<ItemKind | 'top', readonly ItemKind[]> = {
   top: ['project', 'initiative', 'task'],
   project: ['initiative'],
-  initiative: ['initiative', 'entry', 'task'],
-  entry: ['task'],
+  initiative: ['initiative', 'thread', 'task'],
+  thread: ['task'],
   task: [],
 };
 
@@ -31,7 +31,7 @@ export function canHold(parent: ItemKind | null, child: ItemKind): boolean {
   return HOLDS[parent ?? 'top'].includes(child);
 }
 
-/** Where an entry stands: an idea, being explored (chats, notes, files), or being executed (Jira tickets). */
+/** Where a thread stands: an idea, being explored (chats, notes, files), or being executed (Jira tickets). */
 export type Lifecycle = 'concept' | 'exploration' | 'execution';
 export const LIFECYCLES: readonly { stage: Lifecycle; title: string }[] = [
   { stage: 'concept', title: 'Concept' },
@@ -44,7 +44,7 @@ export function cleanLifecycle(v: unknown): Lifecycle | null {
 }
 
 /**
- * An entry's stage: yours when you set one; otherwise execution once a Jira ticket is linked, exploration
+ * A thread's stage: yours when you set one; otherwise execution once a Jira ticket is linked, exploration
  * once there's a chat or session, notes, or any other file in its folder, and concept before that.
  */
 export function lifecycleOf(item: Pick<Item, 'lifecycle' | 'links' | 'notes' | 'files'>): Lifecycle {
@@ -91,11 +91,11 @@ export interface Item {
   pinnedFirst: boolean;
   /** An open task's stage; kept while it's done, so reopening puts it back. */
   stage: TaskStage;
-  /** An entry's lifecycle stage set by hand; null means worked out (see lifecycleOf). */
+  /** A thread's lifecycle stage set by hand; null means worked out (see lifecycleOf). */
   lifecycle: Lifecycle | null;
-  /** A project's, initiative's or entry's folder, relative to the projects folder; null for a task. */
+  /** A project's, initiative's or thread's folder, relative to the projects folder; null for a task. */
   path: string | null;
-  /** The other files in an entry's folder, relative to it: notes, plans, whatever exploring produced. */
+  /** The other files in a thread's folder, relative to it: notes, plans, whatever exploring produced. */
   files: string[];
   createdAt: string;
   updatedAt: string;
@@ -223,9 +223,9 @@ export function normalizeItem(raw: unknown): Item | null {
     importance: cleanImportance(r.importance),
     pinnedFirst: r.pinnedFirst === true,
     stage: cleanStage(r.stage) ?? 'todo',
-    lifecycle: r.kind === 'entry' ? cleanLifecycle(r.lifecycle) : null,
+    lifecycle: r.kind === 'thread' ? cleanLifecycle(r.lifecycle) : null,
     path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
-    files: r.kind === 'entry' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
+    files: r.kind === 'thread' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
     createdAt: r.createdAt,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
     doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,
