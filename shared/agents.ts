@@ -39,10 +39,12 @@ export interface AgentSettings {
   daily: boolean;
   /** When, local time, HH:MM. */
   dailyAt: string;
+  /** The model Plan my day runs on: an alias like sonnet or opus. */
+  planModel: string;
 }
 
 export function defaultAgentSettings(): AgentSettings {
-  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default', daily: true, dailyAt: '08:30' };
+  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default', daily: true, dailyAt: '08:30', planModel: 'sonnet' };
 }
 
 /** The folder a new chat starts in: the setting, else the folder holding the first repo, else null (home). */
@@ -268,6 +270,7 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     chatPermissionMode: MODES.find((m) => m === r.chatPermissionMode) ?? d.chatPermissionMode,
     daily: typeof r.daily === 'boolean' ? r.daily : d.daily,
     dailyAt: typeof r.dailyAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.dailyAt) ? r.dailyAt : d.dailyAt,
+    planModel: typeof r.planModel === 'string' && /^[a-z0-9.[\]-]{2,60}$/i.test(r.planModel) ? r.planModel : d.planModel,
   };
 }
 

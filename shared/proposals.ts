@@ -25,8 +25,8 @@ export interface ProposalRow {
 
 export interface Proposal {
   id: string;
-  /** The chat or session that proposed it. */
-  sessionId: string;
+  /** The chat or session that proposed it; null for a day plan, which has none. */
+  sessionId: string | null;
   sessionTitle: string;
   summary: string;
   createdAt: string;

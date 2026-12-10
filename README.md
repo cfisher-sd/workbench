@@ -15,6 +15,7 @@ shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
 | Agents: sessions in worktrees, terminal view, finishing with a pull request | 4–7 ✅ |
 | Assistant: chats with Claude about code, initiatives and artifacts | 8 ✅ |
 | Workbench connector: sessions find and propose tasks, chats start agents | ✅ |
+| Plan my day: a headless run lists what needs you, with a schedule | ✅ |
 | Local PR review, Conductor, Bakery | 9–10 |
 
 The **Workshop**, **Calendar**, **Slack**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs
@@ -285,6 +286,19 @@ session** on the Agents tab.
 
 Claude, for talking things through rather than changing code. On the tab:
 
+- **Plan my day:** one press and Claude reads everything Workbench knows (today's meetings, open tasks,
+  your Jira tickets, agent sessions and chats, review requests, and Slack if it's on). It then answers
+  with what needs you, in order (**Now**, **Today**, **This week**), each with a next step, plus a
+  schedule for the rest of today. It's a headless run like Slack's (`claude -p`, Sonnet by default;
+  Settings → Agents), so there's no session to see or close: it ends when it answers, and the plan
+  appears on the card. It takes 10 seconds to a couple of minutes and roughly 10–30¢.
+  - It may read Jira, Confluence and Slack to judge urgency. Their write tools are hidden, and
+    everything else is denied.
+  - Claude only points at the things it was shown, by reference. Every title, link and button on the
+    plan (Open, Review in chat, Open in Jira, Open in Slack, Join) comes from Workbench, so it can't
+    invent a link.
+  - Tasks it thinks you're missing go to **Proposed tasks** below, so you review them first.
+  - A finished plan lights the Assistant tab. The last plan is kept; **Plan again** replaces it.
 - **Today's thread:** on weekday mornings (08:30 by default; Settings → Agents) Workbench starts a chat
   with what it knows about the day: today's meetings (declined ones left out), tasks due or overdue,
   flagged items, new Jira tickets, agent sessions that need you or whose pull request merged, and pull

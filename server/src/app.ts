@@ -13,6 +13,7 @@ import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, type 
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
+import { PlanService } from './plan.ts';
 import { BackupService } from './backup.ts';
 import { Git } from './git.ts';
 import { GitHub } from './github.ts';
@@ -158,7 +159,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const chats = agentsSignal(sessions.filter((s) => s.kind === 'chat'));
     const asked = reviews.get().items.map((r) => ({ key: `review:${r.url}`, text: `Review requested: ${r.repo}#${r.number} ${r.title}` }));
     const proposed = proposals.get().flatMap((p) => (p.status === 'open' ? [{ key: `proposal:${p.id}`, text: `Proposed tasks: ${p.summary} (${p.rows.length})` }] : []));
-    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked, ...proposed] });
+    const p = plan?.get();
+    const planned = p?.plan && p.finishedAt && !p.error && !p.running ? [{ key: `plan:${p.finishedAt}`, text: 'Your day plan is ready' }] : [];
+    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked, ...proposed, ...planned] });
   }
   const slackSignal = (s: SlackState) => ({
     red: null,
@@ -188,6 +191,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       setAgentLights(agents.list());
     },
   });
+  // Set once the services it plans from exist (below); the lights read it.
+  let plan: PlanService | undefined;
   const proposals = new ProposalService({
     db,
     items,
@@ -718,21 +723,63 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     await unlinkSession(req.params.id);
     return { ok: true, note };
   });
+  // ---------- Assistant: plan my day ----------
+  function todaysMeetings(now: Date) {
+    const cal = calendar.get();
+    const today = localDay(now);
+    return {
+      calendarLive: cal.kind === 'live',
+      meetings: cal.kind === 'live' ? cal.items.filter((m) => localDay(new Date(m.start)) === today || (m.allDay && m.start.slice(0, 10) <= today && m.end.slice(0, 10) > today)) : [],
+    };
+  }
+  plan = new PlanService({
+    db,
+    bridge: new ClaudeBridge(opts.dataDir, opts.bridgeBin),
+    model: () => settings.get().agents.planModel,
+    freshen: async () => {
+      const sl = settings.get().slack;
+      const stale = !slack.get().fetchedAt || Date.now() - Date.parse(slack.get().fetchedAt!) > 15 * 60_000;
+      await Promise.all([reviews.refresh(), sl.enabled && stale ? slack.refresh() : Promise.resolve()]);
+    },
+    input: (now) => {
+      const jira = jiraSvc.get();
+      return {
+        now,
+        ...todaysMeetings(now),
+        items: items.list(),
+        tickets: Object.values(jira.tickets).filter((t) => t.mine && t.category !== 'done' && !t.missing),
+        inbox: jira.inbox,
+        sessions: agents.list(),
+        reviews: reviews.get().items,
+        slack: settings.get().slack.enabled ? waitingOnYou(slack.get().items) : null,
+      };
+    },
+    propose: async (summary, tasks) => (await proposals.propose({ id: null, title: 'your day plan' }, summary, tasks, { lenient: true })).id,
+    onChange: (state) => {
+      hub.publish({ type: 'plan', plan: state });
+      setAgentLights(agents.list());
+    },
+  });
+  app.get('/api/assistant/plan', async () => plan!.get());
+  // Starts it and answers at once; the plan arrives on the events stream.
+  app.post('/api/assistant/plan', async () => {
+    void plan!.run();
+    return plan!.get();
+  });
+
   // ---------- Assistant: the day's thread and review requests ----------
   /** Today's thread, started with a briefing if there isn't one yet. */
   function startDay(now = new Date()): Session {
     const today = localDay(now);
     const existing = agents.list().find((s) => s.day === today);
     if (existing) return existing;
-    const cal = calendar.get();
     const all = items.list();
     const jira = jiraSvc.get();
     const folder = defaultChatFolder(settings.get().agents) || os.homedir();
     const prompt = briefingPrompt(
       {
         now,
-        calendarLive: cal.kind === 'live',
-        meetings: cal.kind === 'live' ? cal.items.filter((m) => localDay(new Date(m.start)) === today || (m.allDay && m.start.slice(0, 10) <= today && m.end.slice(0, 10) > today)) : [],
+        ...todaysMeetings(now),
         due: all.filter((i) => i.kind === 'task' && i.status === 'open' && i.due !== null && i.due <= today),
         flagged: all.filter((i) => i.status === 'open' && i.flag !== null),
         inbox: jira.inbox.flatMap((k) => (jira.tickets[k] ? [jira.tickets[k]] : [])),

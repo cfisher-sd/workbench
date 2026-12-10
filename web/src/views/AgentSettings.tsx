@@ -194,6 +194,14 @@ function ChatSettings({ settings, save }: { settings: Settings; save: Save }) {
             </option>
           ))}
         </select>
+        <label htmlFor="ag-plan-model">Plan my day model</label>
+        <select id="ag-plan-model" value={a.planModel} onChange={(e) => void save({ ...settings, agents: { ...a, planModel: e.target.value } })}>
+          {[...new Set(['sonnet', 'opus', 'haiku', a.planModel])].map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
       </div>
       {error && <p className="error small">{error}</p>}
       <p className="muted small">A chat is Claude Code in a folder with no branch, for talking through code, architecture or an artifact. Empty folder means the one holding your first repo{fallback ? ` (${fallback})` : ''}, so Claude can read every repo in it.</p>

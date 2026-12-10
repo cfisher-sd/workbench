@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import type { Session } from '../agents.ts';
+import { normalizeItems } from '../items.ts';
+import { planFrom, planPrompt, planSources, type PlanInput } from '../plan.ts';
+
+const at = '2026-12-10T10:00:00.000Z';
+const now = new Date(2026, 11, 10, 9, 0);
+const items = normalizeItems([
+  { id: 'later', kind: 'task', title: 'Someday', createdAt: at },
+  { id: 'due', kind: 'task', title: 'Due today', due: '2026-12-10', createdAt: at },
+  { id: 'flag', kind: 'task', title: 'Reopened', flag: { at, text: 'Reopened in Jira' }, createdAt: at },
+  { id: 'done', kind: 'task', title: 'Finished', status: 'done', createdAt: at },
+  { id: 'init', kind: 'initiative', title: 'Big thing', createdAt: at },
+]);
+const session = { id: 's1', kind: 'agent', title: 'Fix login', branch: 't/fix', status: 'ready', activity: 'needs-you', activityNote: 'Approve a command', terminal: true, pr: null } as unknown as Session;
+const input: PlanInput = {
+  now,
+  calendarLive: true,
+  meetings: [
+    { id: 'm1', title: 'Standup', start: new Date(2026, 11, 10, 10).toISOString(), end: new Date(2026, 11, 10, 10, 15).toISOString(), allDay: false, joinUrl: 'https://meet.example/x' },
+    { id: 'm2', title: 'Declined', start: at, end: at, allDay: false, responseStatus: 'declined' },
+  ],
+  items,
+  tickets: [{ key: 'SNAP-1', summary: 'Crash', status: 'To Do', category: 'new', issueType: 'Bug', level: 0, parent: null, assignee: 'me', mine: true, updated: at, url: 'https://x.atlassian.net/browse/SNAP-1' }],
+  inbox: ['SNAP-1'],
+  sessions: [session],
+  reviews: [],
+  slack: null,
+};
+
+describe('Plan my day', () => {
+  it('lists what Claude may point at: flagged and due first, declined meetings and done tasks left out', () => {
+    const s = planSources(input);
+    expect(s.map((x) => x.ref)).toEqual(['meeting:m1', 'task:flag', 'task:due', 'task:later', 'jira:SNAP-1', 'session:s1']);
+    expect(s[0]).toMatchObject({ detail: '10:00–10:15', url: 'https://meet.example/x' });
+    expect(s.find((x) => x.ref === 'jira:SNAP-1')!.detail).toBe('Bug, To Do, new to me (not on a task yet)');
+    expect(s.find((x) => x.ref === 'session:s1')!.detail).toBe('agent on t/fix: needs me: Approve a command');
+    const prompt = planPrompt(input, s);
+    expect(prompt).toContain('Slack: not connected');
+    expect(prompt).toContain('- init: Big thing');
+    expect(prompt).toContain('Change nothing');
+  });
+
+  it('keeps only known refs, once each, and sane times', () => {
+    const sources = planSources(input);
+    const p = planFrom(
+      {
+        summary: '  Busy   day ',
+        attention: [
+          { ref: 'task:due', why: 'due', action: 'do it', when: 'now' },
+          { ref: 'task:nope', why: '', action: '', when: 'now' },
+          { ref: 'task:due', why: 'dup', action: '', when: 'today' },
+          { ref: 'jira:SNAP-1', why: 'new', action: 'triage', when: 'whenever' },
+        ],
+        schedule: [
+          { start: '10:00', end: '10:15', label: 'Standup', ref: 'meeting:m1' },
+          { start: '09:00', end: '09:00', label: 'zero length' },
+          { start: '9:00', end: '10:00', label: 'bad time' },
+          { start: '08:00', end: '09:00', label: 'Early', ref: 'made:up' },
+        ],
+        newTasks: [{ title: 'x' }],
+      },
+      sources,
+      '2026-12-10',
+    );
+    expect(p.summary).toBe('Busy day');
+    expect(p.attention.map((e) => [e.source.ref, e.when])).toEqual([
+      ['task:due', 'now'],
+      ['jira:SNAP-1', 'today'],
+    ]);
+    expect(p.schedule).toEqual([
+      { start: '08:00', end: '09:00', label: 'Early', ref: null },
+      { start: '10:00', end: '10:15', label: 'Standup', ref: 'meeting:m1' },
+    ]);
+    expect(p.newTasks).toHaveLength(1);
+    expect(planFrom(null, sources, 'd')).toMatchObject({ summary: '', attention: [], schedule: [], newTasks: [] });
+  });
+});

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
 import type { Proposal } from '../../../shared/proposals.ts';
+import type { PlanState } from '../../../shared/plan.ts';
+import { DayPlan } from '../components/DayPlan.tsx';
 import type { ReviewRequest, ReviewState } from '../../../shared/reviews.ts';
 import type { Settings } from '../../../shared/settings.ts';
 import { api } from '../api.ts';
@@ -14,10 +16,10 @@ function localDay(d: Date): string {
 }
 
 /**
- * The day's thread, tasks your chats proposed, review requests to talk through, and chats: Claude Code in a
+ * Plan my day, the day's thread, tasks your chats proposed, review requests to talk through, and chats: Claude Code in a
  * folder, with no branch.
  */
-export function AssistantView({ sessions, reviews, settings, items, proposals, focus }: { sessions: Session[]; reviews: ReviewState; settings: Settings; items: readonly Item[]; proposals: readonly Proposal[]; focus?: string }) {
+export function AssistantView({ sessions, reviews, settings, items, proposals, plan, focus }: { sessions: Session[]; reviews: ReviewState; settings: Settings; items: readonly Item[]; proposals: readonly Proposal[]; plan: PlanState; focus?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const chats = sessions.filter((s) => s.kind === 'chat');
@@ -53,6 +55,8 @@ export function AssistantView({ sessions, reviews, settings, items, proposals, f
       </div>
       {starting && <NewChat key={starting} focus={starting} settings={settings} items={items} />}
       {error && <p className="error">{error}</p>}
+
+      <DayPlan plan={plan} sessions={sessions} />
 
       <div className="card today">
         {thread ? (
@@ -167,8 +171,7 @@ function ProposalCard({ p, items, now }: { p: Proposal; items: readonly Item[]; 
         <div>
           <strong>Proposed: {p.summary}</strong>
           <p className="muted small">
-            From{' '}
-            <a href={`#/assistant/${encodeURIComponent(p.sessionId)}`}>{p.sessionTitle}</a> · {ago(p.createdAt, now)}. Nothing is added until you press Add.
+            From {p.sessionId ? <a href={`#/assistant/${encodeURIComponent(p.sessionId)}`}>{p.sessionTitle}</a> : p.sessionTitle} · {ago(p.createdAt, now)}. Nothing is added until you press Add.
           </p>
         </div>
       </div>

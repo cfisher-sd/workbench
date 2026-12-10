@@ -3,7 +3,6 @@
 // existing items rows point at.
 
 import { randomUUID } from 'node:crypto';
-import type { Session } from '../../shared/agents.ts';
 import { addedNote, MAX_ROWS, proposalRow, pruneProposals, type Proposal, type ProposalRow } from '../../shared/proposals.ts';
 import type { Db } from './db.ts';
 import type { ItemStore } from './items.ts';
@@ -36,8 +35,11 @@ export class ProposalService {
     return this.list;
   }
 
-  /** From the connector. Refuses the whole batch when a row is wrong, saying why, so Claude can fix it. */
-  async propose(session: Session, summary: string, tasks: unknown[]): Promise<Proposal> {
+  /**
+   * From the connector, or a day plan (`from.id` null). Refuses the whole batch when a row is wrong, saying
+   * why, so Claude can fix it; with `lenient` (nothing to answer back to) wrong rows are dropped instead.
+   */
+  async propose(from: { id: string | null; title: string }, summary: string, tasks: unknown[], opts: { lenient?: boolean } = {}): Promise<Proposal> {
     if (tasks.length === 0) throw new ProposalError(400, 'Propose at least one task.');
     if (tasks.length > MAX_ROWS) throw new ProposalError(400, `At most ${MAX_ROWS} tasks in one batch.`);
     const items = this.deps.items.list();
@@ -48,11 +50,12 @@ export class ProposalService {
       if (typeof r === 'string') problems.push(r);
       else rows.push(r);
     }
-    if (problems.length) throw new ProposalError(400, `Nothing proposed: ${problems.join('; ')}.`);
+    if (problems.length && !opts.lenient) throw new ProposalError(400, `Nothing proposed: ${problems.join('; ')}.`);
+    if (rows.length === 0) throw new ProposalError(400, 'No task could be proposed.');
     const p: Proposal = {
       id: randomUUID(),
-      sessionId: session.id,
-      sessionTitle: session.title,
+      sessionId: from.id,
+      sessionTitle: from.title,
       summary: summary.replace(/\s+/g, ' ').trim().slice(0, 200) || `${rows.length} task(s)`,
       createdAt: this.now().toISOString(),
       status: 'open',
@@ -96,7 +99,7 @@ export class ProposalService {
       } else {
         // An initiative removed since: the task goes to the top instead.
         const parentId = row.parentId && exists(row.parentId) && store.get(row.parentId).kind === 'initiative' ? row.parentId : null;
-        await store.add({ kind: 'task', title, notes: row.notes, due: row.due, parentId, links: [...row.links, { type: 'session', sessionId: p.sessionId }] });
+        await store.add({ kind: 'task', title, notes: row.notes, due: row.due, parentId, links: p.sessionId ? [...row.links, { type: 'session', sessionId: p.sessionId }] : row.links });
         added++;
       }
     }
