@@ -497,7 +497,7 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-summary { margin: 8px 0 4px; }
 .plan-when { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 12px 0 2px; }
 .plan-list { list-style: none; margin: 0; padding: 0; }
-/* The border stays white; the header shows the mark: soft green for done, soft red for ignored. */
+/* Unmarked: a white border. Marked: the header and border take the mark's colour, soft green for done, soft red for ignored. */
 .plan-row { border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 8px; margin: 6px 0; overflow: hidden; }
 .plan-row-head { padding: 6px 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .plan-row-title { min-width: 0; flex: 1; }
@@ -506,8 +506,11 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-row p { margin: 2px 0 0; }
 .plan-row .row-actions { flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .plan-row .btn { white-space: nowrap; }
-.plan-row.done .plan-row-head { background: rgba(95, 211, 138, 0.16); }
-.plan-row.ignored .plan-row-head { background: rgba(255, 106, 95, 0.16); }
+/* A marked card's border is its header's colour. */
+.plan-row.done { --mark: rgba(95, 211, 138, 0.16); }
+.plan-row.ignored { --mark: rgba(255, 106, 95, 0.16); }
+.plan-row.done, .plan-row.ignored { border-color: var(--mark); }
+.plan-row.done .plan-row-head, .plan-row.ignored .plan-row-head { background: var(--mark); }
 .plan-row.ignored .plan-row-body { opacity: 0.7; }
 .plan-row.collapsed .plan-row-body { display: none; }
 .plan-toggle { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
