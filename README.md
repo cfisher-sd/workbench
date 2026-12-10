@@ -154,6 +154,10 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
   Assistant's morning briefing. **Add as task** makes a task linked to the message; **Work on this**
   makes that task and opens a new agent session for it, which reads the thread first.
 - The last read is kept in the database, so a restart shows it at once.
+- **Open in the app:** give your workspace id (the `T…` in `app.slack.com/client/T…/` when Slack is open
+  in a browser) in Settings → Integrations → Slack, and Slack links on the Slack tab and the day plan
+  open the Slack app directly (`slack://channel?team=…&id=…&message=…`) instead of a browser tab.
+  Without it they stay web links.
 
 ## Initiatives and Tasks
 

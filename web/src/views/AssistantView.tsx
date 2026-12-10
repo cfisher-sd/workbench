@@ -62,7 +62,7 @@ export function AssistantView({ sessions, reviews, settings, items, proposals, p
       {starting && <NewChat key={starting} focus={starting} settings={settings} items={items} />}
       {error && <p className="error">{error}</p>}
 
-      <DayPlan plan={plan} sessions={sessions} />
+      <DayPlan plan={plan} sessions={sessions} slackTeam={settings.slack.teamId} />
 
       <div className="card today">
         {thread ? (

@@ -29,6 +29,14 @@ export function SlackSettings({ settings, save }: { settings: Settings; save: (s
             </option>
           ))}
         </select>
+        <label htmlFor="sl-team">Workspace id</label>
+        <div>
+          <input id="sl-team" defaultValue={sl.teamId} placeholder="T01ABCDEF" style={{ width: 160 }} onBlur={(e) => e.target.value.trim() !== sl.teamId && set({ teamId: e.target.value })} />
+          <p className="muted small">
+            Optional. With it, Open in Slack goes straight to the Slack app instead of a browser tab. Find it by opening Slack in a browser: it’s the T… part of app.slack.com/client/<strong>T…</strong>/.
+            {sl.teamId ? ' Saved.' : ''}
+          </p>
+        </div>
       </div>
       <div className="row-actions">
         <button

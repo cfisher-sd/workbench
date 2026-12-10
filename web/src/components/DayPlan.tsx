@@ -3,6 +3,7 @@ import type { Session } from '../../../shared/agents.ts';
 import type { Score } from '../../../shared/planScore.ts';
 import { localDay, type PlanEntry, type PlanMark, type PlanSource, type PlanState, type When } from '../../../shared/plan.ts';
 import { api } from '../api.ts';
+import { SlackLink } from './SlackLink.tsx';
 import { go } from '../route.ts';
 import { ago } from '../time.ts';
 
@@ -18,7 +19,7 @@ const KIND_LABEL: Record<PlanSource['kind'], string> = { meeting: 'Meeting', tas
  * Plan my day: a headless Claude run reads the day and answers with what needs you and a schedule. There's
  * no session to watch or close; the card shows the plan when it's done.
  */
-export function DayPlan({ plan, sessions }: { plan: PlanState; sessions: readonly Session[] }) {
+export function DayPlan({ plan, sessions, slackTeam }: { plan: PlanState; sessions: readonly Session[]; slackTeam: string }) {
   const [error, setError] = useState<string | null>(null);
   const now = Date.now();
   const p = plan.plan;
@@ -54,7 +55,7 @@ export function DayPlan({ plan, sessions }: { plan: PlanState; sessions: readonl
                 <h3 className="plan-when">{title}</h3>
                 <ul className="plan-list">
                   {entries.map((e) => (
-                    <PlanRow key={e.source.ref} e={e} mark={p.marks?.[e.source.ref] ?? null} sessions={sessions} onError={setError} />
+                    <PlanRow key={e.source.ref} e={e} slackTeam={slackTeam} mark={p.marks?.[e.source.ref] ?? null} sessions={sessions} onError={setError} />
                   ))}
                 </ul>
               </div>
@@ -83,7 +84,7 @@ export function DayPlan({ plan, sessions }: { plan: PlanState; sessions: readonl
   );
 }
 
-function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark | null; sessions: readonly Session[]; onError: (m: string) => void }) {
+function PlanRow({ e, slackTeam, mark, sessions, onError }: { e: PlanEntry; slackTeam: string; mark: PlanMark | null; sessions: readonly Session[]; onError: (m: string) => void }) {
   const s = e.source;
   const [busy, setBusy] = useState(false);
   const session = s.kind === 'session' ? sessions.find((x) => x.id === s.id) : undefined;
@@ -126,6 +127,10 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
         <button type="button" className="plan-kind go" title={goLabel} aria-label={goLabel} onClick={open}>
           {strip}
         </button>
+      ) : outside && s.kind === 'slack' ? (
+        <SlackLink className="plan-kind go" permalink={outside} teamId={slackTeam} title={goLabel}>
+          {strip}
+        </SlackLink>
       ) : outside ? (
         <a className="plan-kind go" href={outside} target="_blank" rel="noreferrer" title={goLabel} aria-label={goLabel}>
           {strip}

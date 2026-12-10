@@ -52,10 +52,12 @@ export interface SlackSettings {
   model: string;
   /** Your Slack user id, learned by Test; saves the run a lookup. */
   userId: string;
+  /** Your workspace's id (T…): with it, Slack links open in the Slack app, not a browser tab. */
+  teamId: string;
 }
 
 export function defaultSlackSettings(): SlackSettings {
-  return { enabled: false, everyMinutes: 30, model: 'haiku', userId: '' };
+  return { enabled: false, everyMinutes: 30, model: 'haiku', userId: '', teamId: '' };
 }
 
 export function normalizeSlackSettings(raw: unknown): SlackSettings {
@@ -67,7 +69,27 @@ export function normalizeSlackSettings(raw: unknown): SlackSettings {
     everyMinutes: Math.min(120, Math.max(5, every)),
     model: typeof r.model === 'string' && /^[a-z0-9.[\]-]{2,60}$/i.test(r.model) ? r.model : d.model,
     userId: typeof r.userId === 'string' && /^[UW][A-Z0-9]{2,20}$/.test(r.userId) ? r.userId : '',
+    teamId: cleanTeamId(r.teamId),
   };
+}
+
+/** A workspace id (T…, or E… for an Enterprise Grid org), or '' if it isn't one. */
+export function cleanTeamId(v: unknown): string {
+  const t = typeof v === 'string' ? v.trim().toUpperCase() : '';
+  return /^[TE][A-Z0-9]{6,15}$/.test(t) ? t : '';
+}
+
+/**
+ * The Slack app's own link to a message (`slack://channel?…`), which opens the desktop app without a
+ * browser tab; null without a workspace id or for a link that isn't a message's.
+ */
+export function slackAppLink(permalink: string, teamId: string): string | null {
+  const team = cleanTeamId(teamId);
+  const ref = team ? parsePermalink(permalink) : null;
+  if (!ref) return null;
+  const q = new URLSearchParams({ team, id: ref.channelId, message: ref.ts });
+  if (ref.threadTs) q.set('thread_ts', ref.threadTs);
+  return `slack://channel?${q.toString()}`;
 }
 
 /** Read-only Slack connector tools the bridge may use. */

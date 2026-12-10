@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { briefingPrompt } from '../assistant.ts';
-import { appSendersFrom, cleanSlackText, compareTs, handledFor, mineFrom, minePrompt, normalizeSlackSettings, parsePermalink, slackItemsFrom, slackPrompt, waitingOnYou } from '../slack.ts';
+import { appSendersFrom, cleanSlackText, cleanTeamId, slackAppLink, compareTs, handledFor, mineFrom, minePrompt, normalizeSlackSettings, parsePermalink, slackItemsFrom, slackPrompt, waitingOnYou } from '../slack.ts';
 
 const link = (c: string, ts: string) => `https://sd.enterprise.slack.com/archives/${c}/p${ts.replace('.', '')}`;
 
@@ -98,8 +98,8 @@ describe('Slack', () => {
   });
 
   it('settings default off, and clamp', () => {
-    expect(normalizeSlackSettings(undefined)).toEqual({ enabled: false, everyMinutes: 30, model: 'haiku', userId: '' });
-    expect(normalizeSlackSettings({ enabled: true, everyMinutes: 1, model: 'rm -rf /', userId: 'bad' })).toEqual({ enabled: true, everyMinutes: 5, model: 'haiku', userId: '' });
+    expect(normalizeSlackSettings(undefined)).toEqual({ enabled: false, everyMinutes: 30, model: 'haiku', userId: '', teamId: '' });
+    expect(normalizeSlackSettings({ enabled: true, everyMinutes: 1, model: 'rm -rf /', userId: 'bad' })).toEqual({ enabled: true, everyMinutes: 5, model: 'haiku', userId: '', teamId: '' });
   });
 
   it('goes in the morning briefing when on', () => {
@@ -107,5 +107,27 @@ describe('Slack', () => {
     const item = slackItemsFrom({ items: [{ kind: 'dm', channelId: 'D1', channelName: 'Sam', author: 'Sam', text: 'Can you look?', ts: '1765100000.100000', permalink: link('D1', '1765100000.100000') }] });
     expect(briefingPrompt({ ...base, slack: item }, '/d')).toContain('- DM from Sam: “Can you look?”');
     expect(briefingPrompt({ ...base, slack: null }, '/d')).not.toContain('Slack mentions');
+  });
+});
+
+describe('slackAppLink', () => {
+  const link = 'https://acme.slack.com/archives/C0123ABCD/p1765400000123456';
+  it('opens a message in the app when the workspace id is known', () => {
+    expect(slackAppLink(link, 'T01ABCDEF')).toBe('slack://channel?team=T01ABCDEF&id=C0123ABCD&message=1765400000.123456');
+    expect(slackAppLink(`${link}?thread_ts=1765300000.000100&cid=C0123ABCD`, 't01abcdef')).toBe('slack://channel?team=T01ABCDEF&id=C0123ABCD&message=1765400000.123456&thread_ts=1765300000.000100');
+  });
+
+  it('leaves the web link alone without a good id or a message link', () => {
+    expect(slackAppLink(link, '')).toBeNull();
+    expect(slackAppLink(link, 'not-an-id')).toBeNull();
+    expect(slackAppLink('https://example.com/archives/C0123ABCD/p1765400000123456', 'T01ABCDEF')).toBeNull();
+  });
+
+  it('keeps only workspace ids in settings', () => {
+    expect(cleanTeamId(' t01abcdef ')).toBe('T01ABCDEF');
+    expect(cleanTeamId('E0ABCDEFG')).toBe('E0ABCDEFG');
+    expect(cleanTeamId('U06JP14DN74')).toBe('');
+    expect(normalizeSlackSettings({ teamId: 'T01ABCDEF' }).teamId).toBe('T01ABCDEF');
+    expect(normalizeSlackSettings({}).teamId).toBe('');
   });
 });

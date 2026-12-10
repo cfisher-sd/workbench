@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Settings } from '../../../shared/settings.ts';
+import { SlackLink } from '../components/SlackLink.tsx';
 import type { SlackItem, SlackKind, SlackState } from '../../../shared/slack.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
@@ -72,7 +73,7 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
               {waiting.length === 0 && <p className="muted small">{sec.none}</p>}
               <ul className="slack-list">
                 {waiting.map((i) => (
-                  <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} onWork={() => void toTask(i, true)} onDone={(d) => void setDone(i, d)} />
+                  <SlackRow key={i.id} i={i} teamId={settings.slack.teamId} now={now} onTask={() => void toTask(i)} onWork={() => void toTask(i, true)} onDone={(d) => void setDone(i, d)} />
                 ))}
               </ul>
               {handled.length > 0 && (
@@ -80,7 +81,7 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
                   <summary className="muted small">Handled ({handled.length}): you replied, or marked it Done</summary>
                   <ul className="slack-list">
                     {handled.map((i) => (
-                      <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} onWork={() => void toTask(i, true)} onDone={(d) => void setDone(i, d)} />
+                      <SlackRow key={i.id} i={i} teamId={settings.slack.teamId} now={now} onTask={() => void toTask(i)} onWork={() => void toTask(i, true)} onDone={(d) => void setDone(i, d)} />
                     ))}
                   </ul>
                 </details>
@@ -92,7 +93,7 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
   );
 }
 
-function SlackRow({ i, now, onTask, onWork, onDone }: { i: SlackItem; now: number; onTask: () => void; onWork: () => void; onDone: (done: boolean) => void }) {
+function SlackRow({ i, teamId, now, onTask, onWork, onDone }: { i: SlackItem; teamId: string; now: number; onTask: () => void; onWork: () => void; onDone: (done: boolean) => void }) {
   return (
     <li className="slack-row">
       <div className="slack-meta small">
@@ -103,9 +104,9 @@ function SlackRow({ i, now, onTask, onWork, onDone }: { i: SlackItem; now: numbe
       </div>
       <p className="slack-text">{i.text}</p>
       <div className="row-actions">
-        <a className="btn small" href={i.permalink} target="_blank" rel="noreferrer">
+        <SlackLink className="btn small" permalink={i.permalink} teamId={teamId}>
           Open in Slack
-        </a>
+        </SlackLink>
         <button type="button" className="btn small" onClick={onTask}>
           Add as task
         </button>
