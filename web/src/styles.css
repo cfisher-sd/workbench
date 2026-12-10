@@ -726,3 +726,13 @@ button.crumb:hover { --crumb-edge: var(--brass-dim); color: var(--brass); }
 button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 36% 25%); }
 .crumb.current { --crumb-edge: var(--brass); color: var(--text, inherit); font-weight: 600; }
 .crumb.current.tinted { --crumb-bg: hsl(var(--look-hue) 42% 24%); color: #fff; }
+/* In a project's or initiative's header the crumbs are its left side, the last one standing in for its title. */
+.crumbs.in-head { flex: 1; min-width: 0; margin: 0; }
+.crumbs.in-head .crumb { height: 34px; font-size: 15px; }
+.crumbs.in-head .crumb:not(.tinted) { --crumb-bg: color-mix(in srgb, var(--bg, #1a1613) 70%, transparent); }
+.crumbs.in-head .crumb.current { font-size: 18px; max-width: 480px; }
+.board-head:has(.crumbs.in-head) { padding: 10px 14px; }
+.board-note { margin: 8px 2px 0; flex: none; }
+.crumbs.in-head .crumb.tinted { --crumb-bg: hsl(var(--look-hue) 35% 13%); }
+.crumbs.in-head button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 38% 17%); }
+.crumbs.in-head .crumb.current.tinted { --crumb-bg: hsl(var(--look-hue) 42% 30%); }

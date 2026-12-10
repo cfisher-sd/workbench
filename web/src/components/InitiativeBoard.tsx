@@ -51,11 +51,8 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
 
   return (
     <section className="page init-page board-page">
-      <Breadcrumbs items={items} at={item} />
       <div {...look(item.id, 'board-head')}>
-        <div className="board-title">
-          <h1 title={item.title}>{item.title}</h1>
-        </div>
+        <Breadcrumbs items={items} at={item} />
         <span className="row-actions">
           <RevealButton item={item} onError={setError} />
           <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />

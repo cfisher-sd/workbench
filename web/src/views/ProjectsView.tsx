@@ -148,12 +148,9 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
 
   return (
     <section className="page init-page board-page">
-      <Breadcrumbs items={items} at={project} />
       {project ? (
         <div {...look(project.id, 'board-head')}>
-          <div className="board-title">
-            <h1 title={project.title}>{project.title}</h1>
-          </div>
+          <Breadcrumbs items={items} at={project} />
           <span className="row-actions">
             <button
               type="button"
@@ -170,12 +167,12 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
           </span>
         </div>
       ) : (
-        <div className="board-head plain">
-          <div className="board-title">
-            <h1>No project</h1>
-            <p className="small muted board-path">Initiatives outside any project (from Jira, say). Move one into a project from its ✎.</p>
+        <>
+          <div className="board-head plain">
+            <Breadcrumbs items={items} at={null} />
           </div>
-        </div>
+          <p className="small muted board-note">Initiatives outside any project (from Jira, say). Move one into a project from its ✎.</p>
+        </>
       )}
       {project && (
         <div className="board-meta">
@@ -242,7 +239,7 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item |
     return () => window.removeEventListener('keydown', onKey);
   }, [up?.focus]);
   return (
-    <nav className="crumbs" aria-label="Where you are">
+    <nav className={`crumbs${at === undefined ? '' : ' in-head'}`} aria-label="Where you are">
       <ol>
         {crumbs.map((c, n) => {
           const last = n === crumbs.length - 1;

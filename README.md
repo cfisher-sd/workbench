@@ -212,7 +212,7 @@ Tasks, and every item's history and flags, stay in the database.
   in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
   entry to another column to set its stage (back to the worked-out one clears it). An entry in a
   sub-initiative names it.
-- **Breadcrumbs** across the top of Projects, a project and an initiative, as chevron-shaped tags: **Projects › the project ›
+- **Breadcrumbs** across the top of Projects, and making up the left of a project's or initiative's header (the last one is its title), as chevron-shaped tags: **Projects › the project ›
   each initiative down to this one**, each with its colour. Press one to go there; Escape goes up one.
 - **Tasks** are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
