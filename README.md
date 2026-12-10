@@ -202,6 +202,8 @@ Tasks, and every item's history and flags, stay in the database.
     it (press one to go there), an add box (an initiative in a project; an entry or sub-initiative in an
     initiative), its tasks (with their own add box), and all its details: title, notes, dates, stage,
     folder and files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
+    A project has no target date, importance or folder there (those belong to its initiatives; its
+    folder is the 📂 in the header).
     Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its entry.
     It reads again when the folder changes.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.

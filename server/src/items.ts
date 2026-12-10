@@ -247,6 +247,9 @@ export class ItemStore {
       next.due = patch.due === null ? null : cleanDay(patch.due);
       if (patch.due !== null && next.due === null) throw new ItemError(400, 'Due must be a date, YYYY-MM-DD.');
     }
+    if (next.kind === 'project' && ((patch.due !== undefined && next.due !== null) || (patch.importance !== undefined && patch.importance !== null))) {
+      throw new ItemError(400, 'A project has no target date or importance: its initiatives do.');
+    }
     if (patch.pinned !== undefined) next.pinned = patch.pinned === true;
     if (patch.stage !== undefined && patch.stage !== item.stage) {
       const stage = cleanStage(patch.stage);

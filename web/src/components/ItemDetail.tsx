@@ -56,10 +56,12 @@ export function ItemDetail({ item, items, onError, onOpenFile }: { item: Item; i
         <textarea rows={big ? 6 : 3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== item.notes && act(api.updateItem(item.id, { notes }))} />
       </label>
       <div className="detail-row">
-        <label className="field inline">
-          <span>{item.kind === 'task' ? 'Due' : 'Target date'}</span>
-          <input type="date" value={item.due ?? ''} onChange={(e) => act(api.updateItem(item.id, { due: e.target.value || null }))} />
-        </label>
+        {item.kind !== 'project' && (
+          <label className="field inline">
+            <span>{item.kind === 'task' ? 'Due' : 'Target date'}</span>
+            <input type="date" value={item.due ?? ''} onChange={(e) => act(api.updateItem(item.id, { due: e.target.value || null }))} />
+          </label>
+        )}
         {item.kind === 'entry' && (
           <label className="field inline" title="Worked out from what it has unless you set it: concept, then exploration once it has a chat, notes or files, then execution once a Jira ticket is linked">
             <span>Stage</span>
@@ -73,7 +75,7 @@ export function ItemDetail({ item, items, onError, onOpenFile }: { item: Item; i
             </select>
           </label>
         )}
-        {(item.kind === 'initiative' || item.kind === 'project') && (
+        {item.kind === 'initiative' && (
           <label className="field inline" title="Counts toward the day plan’s score for everything under it">
             <span>Importance</span>
             <select value={item.importance ?? ''} onChange={(e) => act(api.updateItem(item.id, { importance: e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : null }))}>
@@ -98,7 +100,7 @@ export function ItemDetail({ item, items, onError, onOpenFile }: { item: Item; i
         </label>
         )}
       </div>
-      {item.path && (
+      {item.path && item.kind !== 'project' && (
         <div className="field">
           <span>Folder</span>
           <div className="folder-row">

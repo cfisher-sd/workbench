@@ -199,7 +199,7 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
               ⤢
             </button>
           )}
-          <RevealButton item={item} onError={onError} />
+          {item.kind !== 'project' && <RevealButton item={item} onError={onError} />}
         </span>
       </div>
       <div className="inspect-meta">

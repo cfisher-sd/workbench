@@ -52,6 +52,8 @@ describe('projects folder', () => {
     const proj = await store.add({ kind: 'project', title: 'P' });
     await expect(store.add({ kind: 'entry', title: 'E' })).rejects.toThrow('can’t be at the top level');
     await expect(store.add({ kind: 'task', title: 'T', parentId: proj.id })).rejects.toThrow('A project can’t hold a task');
+    await expect(store.update(proj.id, { importance: 3 })).rejects.toThrow('no target date or importance');
+    await expect(store.update(proj.id, { due: '2026-12-20' })).rejects.toThrow('no target date or importance');
   });
 
   it('renames and moves folders with what’s in them, and trashes deleted ones', async () => {

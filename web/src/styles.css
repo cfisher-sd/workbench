@@ -791,3 +791,4 @@ button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 36% 25%); }
 .file-text { margin: 0; padding: 16px; font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .file-link { background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .file-link:hover { color: var(--brass); }
+.detail-row:empty { display: none; }
