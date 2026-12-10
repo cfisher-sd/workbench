@@ -515,9 +515,22 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-row.collapsed .plan-row-body { display: none; }
 .plan-toggle { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .plan-caret { color: var(--muted); display: inline-block; width: 1em; }
-.plan-row { overflow: visible; }
-.plan-row-head { border-radius: 7px 7px 0 0; }
-.plan-row.collapsed .plan-row-head { border-radius: 7px; }
+.plan-row { overflow: visible; display: flex; align-items: stretch; }
+.plan-main { flex: 1; min-width: 0; }
+.plan-row-head { border-radius: 0 7px 0 0; }
+.plan-row.collapsed .plan-row-head { border-radius: 0 7px 7px 0; }
+/* The kind: a strip down the whole left side, in its colour, with its symbol and name. */
+.plan-kind { --kind: var(--muted); flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 0; border-radius: 7px 0 0 7px; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, transparent); border-right: 1px solid color-mix(in srgb, var(--kind) 35%, transparent); }
+.plan-kind-label { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.plan-row.collapsed .plan-kind { flex-direction: row; flex-basis: 64px; padding: 4px 0; }
+.plan-row.collapsed .plan-kind-icon { width: 20px; height: 20px; }
+.plan-row.collapsed .plan-kind-label { display: none; }
+.kind-slack .plan-kind { --kind: #c98bdb; }
+.kind-jira .plan-kind { --kind: #6aa8ff; }
+.kind-task .plan-kind { --kind: var(--brass); }
+.kind-meeting .plan-kind { --kind: #5fc8c0; }
+.kind-session .plan-kind { --kind: var(--green); }
+.kind-review .plan-kind { --kind: #f08c5a; }
 .score-badge { position: relative; flex-shrink: 0; }
 .plan-score { min-width: 2.4em; padding: 1px 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); cursor: pointer; }
 .plan-score:hover, .plan-score[aria-expanded='true'] { border-color: var(--brass); }

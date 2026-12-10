@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '../../../shared/agents.ts';
 import type { Score } from '../../../shared/planScore.ts';
 import { localDay, type PlanEntry, type PlanMark, type PlanSource, type PlanState, type When } from '../../../shared/plan.ts';
@@ -113,48 +113,77 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
   };
   const collapsed = folded ?? mark !== null;
   return (
-    <li className={`plan-row${mark ? ` ${mark}` : ''}${collapsed ? ' collapsed' : ''}`}>
-      <div className="plan-row-head">
-        {e.score && <ScoreBadge score={e.score} />}
-        <button type="button" className="plan-row-title plan-toggle" aria-expanded={!collapsed} onClick={() => setFolded(!collapsed)}>
-          <span className="plan-caret" aria-hidden="true">
-            {collapsed ? '▸' : '▾'}
-          </span>{' '}
-          <span className="pill">{KIND_LABEL[s.kind]}</span> <strong>{s.title}</strong>
-        </button>
-        <div className="row-actions plan-marks">
-          <button type="button" className={`btn small${mark === 'done' ? ' on' : ''}`} aria-pressed={mark === 'done'} onClick={() => void setMark('done')}>
-            Done
-          </button>
-          <button type="button" className={`btn small${mark === 'ignored' ? ' on' : ''}`} aria-pressed={mark === 'ignored'} onClick={() => void setMark('ignored')}>
-            Ignore
-          </button>
-        </div>
+    <li className={`plan-row kind-${s.kind}${mark ? ` ${mark}` : ''}${collapsed ? ' collapsed' : ''}`}>
+      <div className="plan-kind" title={KIND_LABEL[s.kind]}>
+        <KindIcon kind={s.kind} />
+        <span className="plan-kind-label">{KIND_LABEL[s.kind]}</span>
       </div>
-      <div className="plan-row-body">
-        <div>
-          <p className="small">{e.action}</p>
-          <p className="muted small">{e.why}</p>
+      <div className="plan-main">
+        <div className="plan-row-head">
+          {e.score && <ScoreBadge score={e.score} />}
+          <button type="button" className="plan-row-title plan-toggle" aria-expanded={!collapsed} onClick={() => setFolded(!collapsed)}>
+            <span className="plan-caret" aria-hidden="true">
+              {collapsed ? '▸' : '▾'}
+            </span>{' '}
+            <strong>{s.title}</strong>
+          </button>
+          <div className="row-actions plan-marks">
+            <button type="button" className={`btn small${mark === 'done' ? ' on' : ''}`} aria-pressed={mark === 'done'} onClick={() => void setMark('done')}>
+              Done
+            </button>
+            <button type="button" className={`btn small${mark === 'ignored' ? ' on' : ''}`} aria-pressed={mark === 'ignored'} onClick={() => void setMark('ignored')}>
+              Ignore
+            </button>
+          </div>
         </div>
-        <div className="row-actions">
-          {(s.kind === 'task' || session || reviewChat) && (
-            <button type="button" className="btn small" onClick={open}>
-              {reviewChat ? 'Open chat' : 'Open'}
-            </button>
-          )}
-          {s.kind === 'review' && !reviewChat && s.url && (
-            <button type="button" className="btn small" disabled={busy} onClick={() => void chat()}>
-              {busy ? 'Starting…' : 'Review in chat'}
-            </button>
-          )}
-          {s.url && (
-            <a className="btn small" href={s.url} target="_blank" rel="noreferrer">
-              {s.kind === 'slack' ? 'Open in Slack' : s.kind === 'meeting' ? 'Join' : s.kind === 'jira' ? 'Open in Jira' : 'Open PR'}
-            </a>
-          )}
+        <div className="plan-row-body">
+          <div>
+            <p className="small">{e.action}</p>
+            <p className="muted small">{e.why}</p>
+          </div>
+          <div className="row-actions">
+            {(s.kind === 'task' || session || reviewChat) && (
+              <button type="button" className="btn small" onClick={open}>
+                {reviewChat ? 'Open chat' : 'Open'}
+              </button>
+            )}
+            {s.kind === 'review' && !reviewChat && s.url && (
+              <button type="button" className="btn small" disabled={busy} onClick={() => void chat()}>
+                {busy ? 'Starting…' : 'Review in chat'}
+              </button>
+            )}
+            {s.url && (
+              <a className="btn small" href={s.url} target="_blank" rel="noreferrer">
+                {s.kind === 'slack' ? 'Open in Slack' : s.kind === 'meeting' ? 'Join' : s.kind === 'jira' ? 'Open in Jira' : 'Open PR'}
+              </a>
+            )}
+          </div>
         </div>
       </div>
     </li>
+  );
+}
+
+/** A plain symbol for each kind (not the services' logos), drawn in the kind's colour. */
+function KindIcon({ kind }: { kind: PlanSource['kind'] }) {
+  const paths: Record<PlanSource['kind'], ReactNode> = {
+    // A speech bubble.
+    slack: <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7 9.5h10 M7 12.5h6" />,
+    // A ticket with a notch either side.
+    jira: <path d="M3 7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4z M14 6v12" />,
+    // A ticked box.
+    task: <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M8 12l3 3 5-6" />,
+    // A calendar page.
+    meeting: <path d="M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M4 10h16 M8 3v4 M16 3v4 M8 14h3" />,
+    // A terminal prompt.
+    session: <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7 10l3 2-3 2 M12 15h5" />,
+    // A branch merging back.
+    review: <path d="M6 4v16 M6 4a2 2 0 1 0 0 .01 M6 20a2 2 0 1 0 0 .01 M18 20a2 2 0 1 0 0 .01 M18 18V11a4 4 0 0 0-4-4H9" />,
+  };
+  return (
+    <svg className="plan-kind-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[kind]}
+    </svg>
   );
 }
 
