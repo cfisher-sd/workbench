@@ -50,7 +50,7 @@ export function AssistantView({ sessions, reviews, settings, items, proposals, p
   };
 
   return (
-    <section className="page">
+    <section className="page assistant">
       <div className="page-head">
         <h1>Assistant</h1>
         {!starting && (

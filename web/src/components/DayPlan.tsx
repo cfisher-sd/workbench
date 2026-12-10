@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../../../shared/agents.ts';
 import type { Score } from '../../../shared/planScore.ts';
 import { localDay, type PlanEntry, type PlanMark, type PlanSource, type PlanState, type When } from '../../../shared/plan.ts';
@@ -12,8 +12,6 @@ const WHEN: { when: When; title: string }[] = [
   { when: 'this-week', title: 'This week' },
 ];
 
-const SCORES_KEY = 'workbench.plan.scores';
-
 const KIND_LABEL: Record<PlanSource['kind'], string> = { meeting: 'Meeting', task: 'Task', jira: 'Jira', session: 'Session', review: 'Review', slack: 'Slack' };
 
 /**
@@ -26,12 +24,6 @@ export function DayPlan({ plan, sessions }: { plan: PlanState; sessions: readonl
   const p = plan.plan;
   const stale = p && p.day !== localDay(new Date());
   const start = () => api.planDay().then(() => setError(null), (e: Error) => setError(e.message));
-  // Scores are there to inspect, not to read every day: hidden until you ask, and remembered.
-  const [scores, setScores] = useState(() => localStorage.getItem(SCORES_KEY) === '1');
-  const toggleScores = () => {
-    localStorage.setItem(SCORES_KEY, scores ? '0' : '1');
-    setScores(!scores);
-  };
 
   return (
     <div className="card day-plan">
@@ -46,16 +38,9 @@ export function DayPlan({ plan, sessions }: { plan: PlanState; sessions: readonl
                 : 'Claude reads your tasks, Jira, sessions, reviews, Slack and calendar, then lists what needs you, in order, with a schedule for the rest of today.'}
           </p>
         </div>
-        <div className="row-actions">
-          {p && (
-            <button type="button" className="btn small" aria-pressed={scores} onClick={toggleScores} title="Why each entry is where it is">
-              {scores ? 'Hide scores' : 'Show scores'}
-            </button>
-          )}
-          <button type="button" className={`btn small${p && !stale ? '' : ' primary'}`} disabled={plan.running} onClick={() => void start()}>
-            {plan.running ? 'Planning…' : p ? 'Plan again' : 'Plan my day'}
-          </button>
-        </div>
+        <button type="button" className={`btn small${p && !stale ? '' : ' primary'}`} disabled={plan.running} onClick={() => void start()}>
+          {plan.running ? 'Planning…' : p ? 'Plan again' : 'Plan my day'}
+        </button>
       </div>
       {(error || plan.error) && <p className="error small">{error ?? `The last run failed: ${plan.error}`}</p>}
       {p && (
@@ -69,7 +54,7 @@ export function DayPlan({ plan, sessions }: { plan: PlanState; sessions: readonl
                 <h3 className="plan-when">{title}</h3>
                 <ul className="plan-list">
                   {entries.map((e) => (
-                    <PlanRow key={e.source.ref} e={e} showScore={scores} mark={p.marks?.[e.source.ref] ?? null} sessions={sessions} onError={setError} />
+                    <PlanRow key={e.source.ref} e={e} mark={p.marks?.[e.source.ref] ?? null} sessions={sessions} onError={setError} />
                   ))}
                 </ul>
               </div>
@@ -98,7 +83,7 @@ export function DayPlan({ plan, sessions }: { plan: PlanState; sessions: readonl
   );
 }
 
-function PlanRow({ e, showScore, mark, sessions, onError }: { e: PlanEntry; showScore: boolean; mark: PlanMark | null; sessions: readonly Session[]; onError: (m: string) => void }) {
+function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark | null; sessions: readonly Session[]; onError: (m: string) => void }) {
   const s = e.source;
   const [busy, setBusy] = useState(false);
   const session = s.kind === 'session' ? sessions.find((x) => x.id === s.id) : undefined;
@@ -130,11 +115,12 @@ function PlanRow({ e, showScore, mark, sessions, onError }: { e: PlanEntry; show
   return (
     <li className={`plan-row${mark ? ` ${mark}` : ''}${collapsed ? ' collapsed' : ''}`}>
       <div className="plan-row-head">
+        {e.score && <ScoreBadge score={e.score} />}
         <button type="button" className="plan-row-title plan-toggle" aria-expanded={!collapsed} onClick={() => setFolded(!collapsed)}>
           <span className="plan-caret" aria-hidden="true">
             {collapsed ? '▸' : '▾'}
           </span>{' '}
-          {showScore && e.score && <span className="plan-score" title="Score">{e.score.total}</span>} <span className="pill">{KIND_LABEL[s.kind]}</span> <strong>{s.title}</strong>
+          <span className="pill">{KIND_LABEL[s.kind]}</span> <strong>{s.title}</strong>
         </button>
         <div className="row-actions plan-marks">
           <button type="button" className={`btn small${mark === 'done' ? ' on' : ''}`} aria-pressed={mark === 'done'} onClick={() => void setMark('done')}>
@@ -149,7 +135,6 @@ function PlanRow({ e, showScore, mark, sessions, onError }: { e: PlanEntry; show
         <div>
           <p className="small">{e.action}</p>
           <p className="muted small">{e.why}</p>
-          {showScore && e.score && <ScoreParts score={e.score} />}
         </div>
         <div className="row-actions">
           {(s.kind === 'task' || session || reviewChat) && (
@@ -170,6 +155,35 @@ function PlanRow({ e, showScore, mark, sessions, onError }: { e: PlanEntry; show
         </div>
       </div>
     </li>
+  );
+}
+
+/** The score's number; pressing it shows what it's made of, until you press elsewhere or Escape. */
+function ScoreBadge({ score }: { score: Score }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (ev: MouseEvent) => !ref.current?.contains(ev.target as Node) && setOpen(false);
+    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div className="score-badge" ref={ref}>
+      <button type="button" className="plan-score" aria-expanded={open} aria-label={`Score ${score.total}: show why`} onClick={() => setOpen(!open)}>
+        {score.total}
+      </button>
+      {open && (
+        <div className="score-pop" role="dialog" aria-label="Score">
+          <ScoreParts score={score} />
+        </div>
+      )}
+    </div>
   );
 }
 

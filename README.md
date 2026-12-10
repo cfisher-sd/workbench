@@ -316,7 +316,7 @@ Claude, for talking things through rather than changing code. On the tab:
 
     Claude sees each score and its parts. It may move one by up to 20 either way, only for something
     it read (a thread that says it's urgent, a ticket comment), and that reason becomes a part of the
-    score. **Show scores** on the plan shows each entry's score and parts; it's off by default.
+    score. Each entry shows its score at the left of its header; press the number to see its parts.
   - Claude only points at the things it was shown, by reference. Every title, link and button on the
     plan (Open, Review in chat, Open in Jira, Open in Slack, Join) comes from Workbench, so it can't
     invent a link.
