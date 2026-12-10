@@ -117,3 +117,56 @@ export function ticketDefaults(
   }
   return { project, parent: null, issueType };
 }
+
+/** A ticket's words, for an agent's first prompt. */
+export interface TicketDetails {
+  key: string;
+  summary: string;
+  status: string;
+  issueType: string;
+  url: string | null;
+  description: string;
+  /** The newest few, oldest first. */
+  comments: { author: string; created: string; text: string }[];
+}
+
+/**
+ * Atlassian Document Format as plain text: paragraphs and headings on their own lines, list items with a
+ * dash, code blocks fenced, mentions and links as their text. Anything unknown gives its children's text.
+ */
+export function adfToText(node: unknown): string {
+  const out: string[] = [];
+  const walk = (n: unknown, prefix: string): string => {
+    if (!n || typeof n !== 'object') return '';
+    const o = n as { type?: unknown; text?: unknown; content?: unknown; attrs?: Record<string, unknown> };
+    const kids = Array.isArray(o.content) ? o.content : [];
+    const inline = () => kids.map((k) => walk(k, prefix)).join('');
+    switch (o.type) {
+      case 'text':
+        return typeof o.text === 'string' ? o.text : '';
+      case 'hardBreak':
+        return '\n';
+      case 'mention':
+        return typeof o.attrs?.text === 'string' ? o.attrs.text : '@someone';
+      case 'emoji':
+        return typeof o.attrs?.text === 'string' ? o.attrs.text : '';
+      case 'inlineCard':
+      case 'blockCard':
+        return typeof o.attrs?.url === 'string' ? o.attrs.url : '';
+      case 'paragraph':
+      case 'heading':
+        return `${inline()}\n`;
+      case 'codeBlock':
+        return `\`\`\`\n${inline()}\n\`\`\`\n`;
+      case 'bulletList':
+      case 'orderedList':
+        return kids.map((k, i) => `${o.type === 'orderedList' ? `${i + 1}.` : '-'} ${walk(k, `${prefix}  `).trim().replace(/\n/g, `\n${prefix}  `)}`).join('\n') + '\n';
+      case 'listItem':
+        return kids.map((k) => walk(k, prefix)).join('');
+      default:
+        return kids.map((k) => walk(k, prefix)).join('');
+    }
+  };
+  out.push(walk(node, ''));
+  return out.join('').replace(/\n{3,}/g, '\n\n').trim();
+}

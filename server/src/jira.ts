@@ -1,7 +1,7 @@
 // Jira Cloud's REST API with your email and an API token (Basic auth). Read-only: Workbench searches and
 // reads issues, and never changes anything in Jira.
 
-import { emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type JiraTransition, type NewTicket, type StatusCategory } from '../../shared/jira.ts';
+import { adfToText, emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type JiraTransition, type NewTicket, type StatusCategory, type TicketDetails } from '../../shared/jira.ts';
 import { inboxKeys, linkedKeys, syncItems } from '../../shared/jiraSync.ts';
 import type { Settings } from '../../shared/settings.ts';
 import { Backoff } from './google.ts';
@@ -156,6 +156,29 @@ export class JiraClient {
     const j = (await res.json()) as { key?: unknown };
     if (typeof j.key !== 'string') throw new Error('Jira made the ticket but didn’t say its key.');
     return j.key;
+  }
+
+  /** A ticket's description and newest comments, as plain text; null when Jira can't find it. */
+  async details(key: string): Promise<TicketDetails | null> {
+    const res = await this.call('GET', `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,issuetype,description,comment`);
+    if (res.status === 404) return null;
+    if (!res.ok) await this.fail(res);
+    const j = (await res.json()) as { key?: string; fields?: { summary?: string; status?: { name?: string }; issuetype?: { name?: string }; description?: unknown; comment?: { comments?: unknown[] } } };
+    const f = j.fields ?? {};
+    const comments = (f.comment?.comments ?? []).slice(-5).flatMap((c) => {
+      const o = (c ?? {}) as { author?: { displayName?: string }; created?: string; body?: unknown };
+      const text = adfToText(o.body);
+      return text ? [{ author: o.author?.displayName ?? 'someone', created: (o.created ?? '').slice(0, 10), text }] : [];
+    });
+    return {
+      key: j.key ?? key,
+      summary: f.summary ?? '',
+      status: f.status?.name ?? '',
+      issueType: f.issuetype?.name ?? '',
+      url: `${this.site}/browse/${j.key ?? key}`,
+      description: adfToText(f.description),
+      comments,
+    };
   }
 
   /** Where the issue can move from its status now. */
@@ -351,6 +374,19 @@ export class JiraService {
 
   async transitions(key: string): Promise<JiraTransition[]> {
     return (await this.client()).transitions(key);
+  }
+
+  /**
+   * Details for each ticket, for an agent's first prompt; nothing for one that fails. Gives up after
+   * `timeoutMs` so starting a session never waits long on Jira.
+   */
+  async details(keys: readonly string[], timeoutMs = 8000): Promise<TicketDetails[]> {
+    if (keys.length === 0 || !(await this.configured())) return [];
+    const client = await this.client();
+    const all = Promise.all(keys.slice(0, 5).map((k) => client.details(k).catch(() => null)));
+    const timeout = new Promise<null[]>((r) => setTimeout(() => r([]), timeoutMs).unref());
+    const got: (TicketDetails | null)[] = await Promise.race([all, timeout]);
+    return got.filter((d): d is TicketDetails => d !== null);
   }
 
   /** Moves a ticket, then reads it back so its status here is Jira's. */

@@ -150,7 +150,8 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
   its thread. For one you answered with an emoji or elsewhere, press **Done** (undo with **Not done**).
   Handled ones fold into a closed **Handled** group.
 - **Lights and briefing:** mentions and DMs you haven't handled light the Slack tab, and go in the
-  Assistant's morning briefing. **Add as task** makes a task linked to the message.
+  Assistant's morning briefing. **Add as task** makes a task linked to the message; **Work on this**
+  makes that task and opens a new agent session for it, which reads the thread first.
 - The last read is kept in the database, so a restart shows it at once.
 
 ## Initiatives and Tasks
@@ -234,9 +235,12 @@ session** on the Agents tab.
   write stubs into it and the repo's own hooks run. If a step fails, the branch and worktree it made are
   taken away again. A big repo's checkout takes minutes; the session shows its step meanwhile.
 - **Claude runs inside Workbench.** Once the worktree is ready, Workbench starts Claude Code itself, in a
-  pseudo-terminal it owns (`node-pty`), with the first prompt: the item's title, notes, Jira tickets and
-  links, where it is and which folders it has, and to commit only on its branch, not push, and start
-  with a plan. The session's page draws that terminal with xterm.js: watch it and type into it there.
+  pseudo-terminal it owns (`node-pty`), with the first prompt: the item's title and notes, its Jira
+  tickets with each one's description and five newest comments (read from Jira as the session starts,
+  given up after 8 seconds), and its links sorted by kind, each with how to read it: Slack threads
+  with the Slack tools, Confluence pages with the Atlassian tools, pull requests with `gh`. It also says
+  where it is, which folders it has, to commit only on its branch, not to push, and to start with a
+  plan. The session's page draws that terminal with xterm.js: watch it and type into it there.
   Leaving the page, or closing the browser tab, only detaches; the next page that opens it gets the
   screen as it is. A Workbench restart ends every terminal (Claude saves its conversation).
 - **What Claude is doing** comes from Claude Code's hooks. Each session's Claude gets a settings file

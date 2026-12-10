@@ -20,11 +20,13 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
 
   const refresh = () => api.refreshSlack().then(() => setError(null), (e: Error) => setError(e.message));
   const setDone = (i: SlackItem, done: boolean) => api.slackDone(i.id, done).then(() => setError(null), (e: Error) => setError(e.message));
-  const toTask = async (i: SlackItem) => {
+  const toTask = async (i: SlackItem, work = false) => {
     try {
       const title = `${i.kind === 'dm' ? `Reply to ${i.author}` : `${i.author} in ${i.channelName}`}: ${i.text.replace(/\s+/g, ' ').slice(0, 120)}`;
-      await api.addItem({ kind: 'task', title, notes: i.text, links: [{ type: 'url', url: i.permalink, label: `Slack: ${i.channelName || i.author}` }] });
-      setNote('Added to Tasks.');
+      const item = await api.addItem({ kind: 'task', title, notes: i.text, links: [{ type: 'url', url: i.permalink, label: `Slack: ${i.channelName || i.author}` }] });
+      // Work on this: the task, then a session for it; the agent reads the thread first.
+      if (work) go({ kind: 'tab', tab: 'agents', focus: `new:item:${item.id}` });
+      else setNote('Added to Tasks.');
     } catch (e) {
       setError((e as Error).message);
     }
@@ -70,7 +72,7 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
               {waiting.length === 0 && <p className="muted small">{sec.none}</p>}
               <ul className="slack-list">
                 {waiting.map((i) => (
-                  <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} onDone={(d) => void setDone(i, d)} />
+                  <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} onWork={() => void toTask(i, true)} onDone={(d) => void setDone(i, d)} />
                 ))}
               </ul>
               {handled.length > 0 && (
@@ -78,7 +80,7 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
                   <summary className="muted small">Handled ({handled.length}): you replied, or marked it Done</summary>
                   <ul className="slack-list">
                     {handled.map((i) => (
-                      <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} onDone={(d) => void setDone(i, d)} />
+                      <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} onWork={() => void toTask(i, true)} onDone={(d) => void setDone(i, d)} />
                     ))}
                   </ul>
                 </details>
@@ -90,7 +92,7 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
   );
 }
 
-function SlackRow({ i, now, onTask, onDone }: { i: SlackItem; now: number; onTask: () => void; onDone: (done: boolean) => void }) {
+function SlackRow({ i, now, onTask, onWork, onDone }: { i: SlackItem; now: number; onTask: () => void; onWork: () => void; onDone: (done: boolean) => void }) {
   return (
     <li className="slack-row">
       <div className="slack-meta small">
@@ -106,6 +108,9 @@ function SlackRow({ i, now, onTask, onDone }: { i: SlackItem; now: number; onTas
         </a>
         <button type="button" className="btn small" onClick={onTask}>
           Add as task
+        </button>
+        <button type="button" className="btn small" title="Make it a task and start an agent session on it; the agent reads the thread first" onClick={onWork}>
+          Work on this
         </button>
         {i.kind !== 'saved' && i.handled !== 'replied' && (
           <button type="button" className="btn small" title="For one you answered with an emoji, in person, or elsewhere" onClick={() => onDone(i.handled !== 'done')}>

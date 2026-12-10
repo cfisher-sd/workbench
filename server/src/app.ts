@@ -673,6 +673,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const ticket = typeof b.ticket === 'string' ? b.ticket.toUpperCase() : (tickets[0]?.key ?? null);
     const notes = [typeof b.notes === 'string' ? b.notes : '', item?.notes ?? '', work ? [work.details, work.page ? `Noted on: ${work.page}` : ''].filter(Boolean).join('\n') : ''].filter((s) => s.trim()).join('\n\n');
     const links = (item?.links ?? []).flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : []));
+    // What Jira says about its tickets goes in the first prompt; a slow or failing Jira is skipped.
+    const details = await jiraSvc.details([...new Set([...tickets.map((t) => t.key), ...(ticket ? [ticket] : [])])]).catch(() => []);
+    if (ticket && !tickets.some((t) => t.key === ticket)) tickets.push({ key: ticket, summary: jiraSvc.get().tickets[ticket]?.summary, url: jiraSvc.get().tickets[ticket]?.url ?? null });
     const session = agents.create({
       repoId: repo.id,
       title,
@@ -681,7 +684,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       dirs: Array.isArray(b.dirs) ? (b.dirs as string[]) : undefined,
       itemId: item?.id ?? null,
       workItemId: work?.id ?? null,
-      prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, links, repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs }),
+      prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, details, links, repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs }),
     });
     if (item) await items.addLink(item.id, { type: 'session', sessionId: session.id });
     return session;

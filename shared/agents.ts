@@ -2,6 +2,8 @@
 // Code in a folder, with no branch, for talking things through. Repos and their worktree rules live in
 // settings; sessions in the database. Pure helpers here; git and processes are the server's.
 
+import type { TicketDetails } from './jira.ts';
+
 export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'manual' | 'plan';
 const MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'auto', 'manual', 'plan'];
 
@@ -279,6 +281,8 @@ export function sessionPrompt(opts: {
   title: string;
   notes: string;
   tickets: { key: string; summary?: string; url?: string | null }[];
+  /** What Jira says about them (description, newest comments), when it could be read. */
+  details?: TicketDetails[];
   links: { label: string; url: string }[];
   repo: Repo;
   branch: string;
@@ -287,15 +291,32 @@ export function sessionPrompt(opts: {
 }): string {
   const lines = [`Work on: ${opts.title}`];
   if (opts.notes.trim()) lines.push('', 'Notes:', opts.notes.trim());
+  const details = new Map((opts.details ?? []).map((d) => [d.key, d]));
   if (opts.tickets.length > 0) {
     lines.push('', 'Jira tickets:');
-    for (const t of opts.tickets) lines.push(`- ${t.key}${t.summary ? `: ${t.summary}` : ''}${t.url ? ` (${t.url})` : ''}`);
-    lines.push('Read them with the Atlassian tools if you can.');
+    for (const t of opts.tickets) {
+      const d = details.get(t.key);
+      lines.push(`- ${t.key}${(d?.summary ?? t.summary) ? `: ${d?.summary ?? t.summary}` : ''}${d ? ` [${d.issueType}, ${d.status}]` : ''}${t.url ? ` (${t.url})` : ''}`);
+      if (d?.description) lines.push('  Description:', indent(clip(d.description, 4000), '    '));
+      if (d && d.comments.length > 0) {
+        lines.push(`  Newest comments:`);
+        for (const c of d.comments) lines.push(`    ${c.author}, ${c.created}:`, indent(clip(c.text, 1000), '      '));
+      }
+    }
+    if (opts.tickets.some((t) => !details.has(t.key))) lines.push('Read the ones without a description here with the Atlassian tools if you can.');
   }
-  if (opts.links.length > 0) {
-    lines.push('', 'Links:');
-    for (const l of opts.links) lines.push(`- ${l.label}: ${l.url}`);
+  const kinds = { slack: [] as string[], confluence: [] as string[], pr: [] as string[], other: [] as string[] };
+  for (const l of opts.links) {
+    const line = `- ${l.label}: ${l.url}`;
+    if (/^https:\/\/[a-z0-9.-]+\.slack\.com\/archives\//i.test(l.url)) kinds.slack.push(line);
+    else if (/^https:\/\/[a-z0-9.-]+\.atlassian\.net\/wiki\//i.test(l.url)) kinds.confluence.push(line);
+    else if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/i.test(l.url)) kinds.pr.push(line);
+    else kinds.other.push(line);
   }
+  if (kinds.slack.length) lines.push('', 'Slack threads this came from (read each whole thread with the Slack tools, slack_read_thread, before planning):', ...kinds.slack);
+  if (kinds.confluence.length) lines.push('', 'Confluence pages (read them with the Atlassian tools):', ...kinds.confluence);
+  if (kinds.pr.length) lines.push('', 'Pull requests (read them with `gh pr view <url>` and `gh pr diff <url>`):', ...kinds.pr);
+  if (kinds.other.length) lines.push('', 'Links:', ...kinds.other);
   lines.push('', `You're in a git worktree of ${opts.repo.name} at ${opts.worktree}, on branch ${opts.branch}, made from origin/${opts.repo.base}.`);
   if (opts.dirs.length > 0) {
     lines.push(
@@ -405,4 +426,12 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
   );
   lines.push('', o.question.trim() || (c ? 'Read up on it, then tell me in a few lines where it stands and wait for my question.' : 'Say hello in one line and wait for my question.'));
   return lines.join('\n');
+}
+
+function clip(s: string, max: number): string {
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
+function indent(s: string, pad: string): string {
+  return s.split('\n').map((l) => `${pad}${l}`).join('\n');
 }

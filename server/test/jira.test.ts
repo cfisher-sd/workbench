@@ -87,6 +87,12 @@ function fakeJira(issues: Record<string, FakeIssue>) {
       });
     }
     const one = /^\/rest\/api\/3\/issue\/(.+)$/.exec(u.pathname);
+    if (one && issues[one[1]!] && u.searchParams.get('fields')?.includes('description')) {
+      const base = toApi(one[1]!);
+      const para = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+      const comments = Array.from({ length: 7 }, (_, i) => ({ author: { displayName: `Person ${i}` }, created: `2026-12-0${i + 1}T10:00:00.000+0000`, body: para(`Comment ${i}`) }));
+      return json({ ...base, fields: { ...base.fields, description: para(`Steps for ${one[1]}`), comment: { comments } } });
+    }
     if (one) return issues[one[1]!] ? json(toApi(one[1]!)) : json({}, 404);
     return json({}, 404);
   }) as typeof fetch;
@@ -303,5 +309,17 @@ describe('Wrap up', () => {
     expect((await call('POST', '/api/wrapups', { itemId: bare.id })).json().error).toContain('Nothing to follow up');
     await call('PUT', `/api/items/${bare.id}`, { status: 'done' });
     expect((await call('GET', '/api/wrapups')).json()).toHaveLength(1);
+  });
+});
+
+describe('Ticket details for agents', () => {
+  it('reads descriptions and the newest five comments, skipping tickets Jira can’t find', async () => {
+    expect(await built.jira.details(['SNAP-1'])).toEqual([]);
+    await connect();
+    const d = await built.jira.details(['SNAP-1', 'NOPE-1']);
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({ key: 'SNAP-1', summary: 'Fix the shop', status: 'In Progress', description: 'Steps for SNAP-1', url: `${SITE}/browse/SNAP-1` });
+    expect(d[0]!.comments.map((c) => c.text)).toEqual(['Comment 2', 'Comment 3', 'Comment 4', 'Comment 5', 'Comment 6']);
+    expect(d[0]!.comments[0]).toMatchObject({ author: 'Person 2', created: '2026-12-03' });
   });
 });
