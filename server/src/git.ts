@@ -232,6 +232,45 @@ export class Git {
   }
 
   /**
+   * A worktree on `branch` at a pull request's head, for reviewing it: fetches the PR's head
+   * (`pull/<n>/head`) and its base, then checks out only `dirs` (sparse) or everything. The branch is
+   * made at the head commit, replacing an earlier review's branch of the same name.
+   */
+  async addReviewWorktree(repo: Repo, pr: { number: number; base: string; headSha: string }, branch: string, dest: string, dirs: string[], step: (s: string) => void): Promise<void> {
+    if (existsSync(dest)) throw new GitError(`${dest} already exists.`);
+    step(`Fetching the pull request and origin/${pr.base}`);
+    await this.git(repo.path, ['fetch', 'origin', pr.base, `+refs/pull/${pr.number}/head:refs/remotes/origin/pr/${pr.number}`], 10 * MIN);
+    let added = false;
+    try {
+      added = true;
+      await this.git(repo.path, ['worktree', 'add', '--no-checkout', '--no-track', '-B', branch, dest, pr.headSha], 5 * MIN);
+      if (dirs.length > 0) {
+        const hooks = await this.hooksDir(repo.path);
+        const set = hooks && !dirs.some((d) => hooks === d || hooks.startsWith(`${d}/`)) ? [...dirs, hooks] : dirs;
+        step(`Choosing folders: ${set.join(', ')}`);
+        await this.git(dest, ['sparse-checkout', 'set', '--cone', ...set], 5 * MIN);
+      }
+      step('Checking out files (Git LFS may take a while)');
+      await this.git(dest, ['checkout'], 60 * MIN);
+    } catch (err) {
+      if (added) await this.removeReviewWorktree(repo, dest, branch);
+      throw err;
+    }
+  }
+
+  /** The PR's diff against its base, with GitHub's 3 lines of context: which lines take a comment. */
+  async reviewDiff(dest: string, base: string, headSha: string): Promise<string> {
+    return this.git(dest, ['diff', '--no-color', '--no-renames', `origin/${base}...${headSha}`], 5 * MIN);
+  }
+
+  /** A review worktree and its branch, whatever's in them: nothing there is yours to keep but the review. */
+  async removeReviewWorktree(repo: Repo, dest: string, branch: string): Promise<void> {
+    await this.quiet(repo.path, ['worktree', 'remove', '--force', dest]);
+    await this.quiet(repo.path, ['worktree', 'prune']);
+    await this.quiet(repo.path, ['branch', '-D', branch]);
+  }
+
+  /**
    * Removes an added worktree, never the checkout itself, and never one with uncommitted changes. With
    * `deleteBranch`, the branch goes too, only if it's merged (in the base, or its remote branch is
    * gone, or `prMerged`: its pull request was merged); an unmerged one is kept, and named in the answer.

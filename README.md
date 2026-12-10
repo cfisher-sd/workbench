@@ -17,7 +17,8 @@ shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
 | Workbench connector: sessions find and propose tasks, chats start agents | ✅ |
 | Plan my day: a headless run lists what needs you, with a schedule | ✅ |
 | Wrap up: Jira moves and comments, Slack replies, closing the task, on your click | ✅ |
-| Local PR review, Conductor, Bakery | 9–10 |
+| Local PR review: sd-code-review in a worktree, drafts, one GitHub review | 9 ✅ |
+| Conductor, Bakery | 10 |
 
 The **Workshop**, **Calendar**, **Slack**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs
 are built: see below.
@@ -316,6 +317,23 @@ Claude, for talking things through rather than changing code. On the tab:
   remote; else the chat folder), where Claude reads the pull request with `gh pr view` and
   `gh pr diff` and gives a summary, risks and suggestions. It doesn't check out branches, change files,
   or post anything on GitHub unless you ask.
+- **Review locally:** a deeper review with your checkout's `sd-code-review` skill, from a review
+  request's **Review locally** button. It needs one of your repos in Settings → Agents with worktrees on
+  whose `origin` is that GitHub repo, and that has `.claude/skills/sd-code-review/run-review.py`.
+  - **The worktree:** Workbench fetches the pull request's head (`refs/pull/<n>/head`) and its base, and
+    makes a worktree at the head on a local branch `review/pr-<n>` (sparse when the repo is: the PR's
+    folders plus your default ones).
+  - **Agent review:** runs your checkout's copy of the skill (never the PR's) in the worktree with
+    `--no-comments --branch review/pr-<n> --base-branch origin/<base>`. It takes 5 to 30 minutes or more
+    and runs several Opus agents, so it starts only after you confirm. The page shows its phase from
+    `.sd-code-review/review.log`; **Stop** ends it and every agent it started. When it stops early the
+    page names why and offers the re-run that answers it: `--force` (stale branch), `--audit-all-files`
+    (nothing in scope) or `--resume` (a decision, or after Stop). A finished run lights the Assistant tab.
+  - **Drafts:** each finding its validators upheld becomes a draft, most severe first, on its line when
+    that line is in the PR's diff, else in the review's body with its location. Untick, edit or delete
+    them, or write your own. A new run replaces only the drafts you haven't touched.
+  - **Submit review:** one GitHub review (Comment, Request changes or Approve) with your summary, through
+    `gh api`. This is the only thing that reaches GitHub. **Remove** deletes the worktree and its branch.
 - **Chats:** see Agents above. Each runs in the same in-page terminal.
 - **Wrap up:** once work is done, Workbench drafts the follow-ups where it came from:
   - **When it's drafted:** when an agent session's pull request merges, when you mark a task done, or

@@ -10,6 +10,7 @@ import type { SlackState } from '../../shared/slack.ts';
 import type { Proposal } from '../../shared/proposals.ts';
 import type { PlanState } from '../../shared/plan.ts';
 import type { WrapUp } from '../../shared/wrapup.ts';
+import type { PrReview, ReviewEvent } from '../../shared/prReview.ts';
 import type { JiraTransition } from '../../shared/jira.ts';
 import type { JiraState, JiraTicket, NewTicket } from '../../shared/jira.ts';
 
@@ -112,6 +113,15 @@ export const api = {
   wrapUpSlack: (id: string, index: number, text: string) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/slack`, { index, text }),
   closeWrapUpTask: (id: string) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/close-task`, {}),
   dismissWrapUp: (id: string) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/dismiss`, {}),
+  prReviews: () => request<PrReview[]>('GET', '/api/prreviews'),
+  startPrReview: (url: string) => request<PrReview>('POST', '/api/prreviews', { url }),
+  runPrReview: (id: string, flags: string[]) => request<PrReview>('POST', `/api/prreviews/${encodeURIComponent(id)}/run`, { flags }),
+  stopPrReview: (id: string) => request<{ ok: true }>('POST', `/api/prreviews/${encodeURIComponent(id)}/stop`, {}),
+  addPrDraft: (id: string, d: { body: string; path?: string; line?: number }) => request<PrReview>('POST', `/api/prreviews/${encodeURIComponent(id)}/drafts`, d),
+  editPrDraft: (id: string, draft: string, p: { body?: string; include?: boolean }) => request<PrReview>('PUT', `/api/prreviews/${encodeURIComponent(id)}/drafts/${encodeURIComponent(draft)}`, p),
+  deletePrDraft: (id: string, draft: string) => request<PrReview>('DELETE', `/api/prreviews/${encodeURIComponent(id)}/drafts/${encodeURIComponent(draft)}`),
+  submitPrReview: (id: string, event: ReviewEvent, body: string) => request<PrReview>('POST', `/api/prreviews/${encodeURIComponent(id)}/submit`, { event, body }),
+  removePrReview: (id: string) => request<{ ok: true }>('POST', `/api/prreviews/${encodeURIComponent(id)}/remove`, {}),
   startToday: () => request<Session>('POST', '/api/assistant/today', {}),
   startChat: (b: { title?: string; question?: string; folder?: string; itemId?: string }) => request<Session>('POST', '/api/agents/chats', b),
   changes: (id: string) => request<BranchChanges>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/changes`),

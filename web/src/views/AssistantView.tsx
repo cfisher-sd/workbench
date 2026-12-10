@@ -6,6 +6,8 @@ import type { PlanState } from '../../../shared/plan.ts';
 import { DayPlan } from '../components/DayPlan.tsx';
 import { WrapUpCard } from '../components/WrapUpCard.tsx';
 import type { WrapUp } from '../../../shared/wrapup.ts';
+import type { PrReview } from '../../../shared/prReview.ts';
+import { PrReviewPage } from '../components/PrReviewPage.tsx';
 import type { ReviewRequest, ReviewState } from '../../../shared/reviews.ts';
 import type { Settings } from '../../../shared/settings.ts';
 import { api } from '../api.ts';
@@ -21,13 +23,15 @@ function localDay(d: Date): string {
  * Plan my day, the day's thread, follow-ups for finished work, tasks your chats proposed, review requests to talk through, and chats: Claude Code in a
  * folder, with no branch.
  */
-export function AssistantView({ sessions, reviews, settings, items, proposals, plan, wrapups, focus }: { sessions: Session[]; reviews: ReviewState; settings: Settings; items: readonly Item[]; proposals: readonly Proposal[]; plan: PlanState; wrapups: readonly WrapUp[]; focus?: string }) {
+export function AssistantView({ sessions, reviews, settings, items, proposals, plan, wrapups, prReviews, focus }: { sessions: Session[]; reviews: ReviewState; settings: Settings; items: readonly Item[]; proposals: readonly Proposal[]; plan: PlanState; wrapups: readonly WrapUp[]; prReviews: readonly PrReview[]; focus?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const chats = sessions.filter((s) => s.kind === 'chat');
   const starting = focus === 'new' || focus?.startsWith('item:') ? focus : null;
   const open = focus && !starting ? chats.find((x) => x.id === focus) : undefined;
   if (open) return <SessionPage s={open} item={items.find((i) => i.id === open.itemId)} />;
+  const local = focus?.startsWith('review:') ? prReviews.find((r) => r.id === focus.slice(7)) : undefined;
+  if (local) return <PrReviewPage r={local} />;
 
   const now = Date.now();
   const today = localDay(new Date());
@@ -109,9 +113,38 @@ export function AssistantView({ sessions, reviews, settings, items, proposals, p
       ) : (
         <ul className="reviews">
           {reviews.items.map((r) => (
-            <ReviewRow key={r.url} r={r} chat={chats.find((s) => s.pr?.url === r.url)} now={now} busy={busy === r.url} onChat={() => void run(r.url, () => api.reviewChat(r.url))} />
+            <ReviewRow
+              key={r.url}
+              r={r}
+              chat={chats.find((s) => s.pr?.url === r.url)}
+              local={prReviews.find((x) => x.url === r.url && x.status !== 'failed')}
+              now={now}
+              busy={busy === r.url}
+              onChat={() => void run(r.url, () => api.reviewChat(r.url))}
+              onLocal={() => void run(`local:${r.url}`, () => api.startPrReview(r.url).then((x) => go({ kind: 'tab', tab: 'assistant', focus: `review:${x.id}` })))}
+            />
           ))}
         </ul>
+      )}
+
+      {prReviews.filter((x) => !reviews.items.some((r) => r.url === x.url)).length > 0 && (
+        <>
+          <h2>Local reviews</h2>
+          <ul className="reviews">
+            {prReviews
+              .filter((x) => !reviews.items.some((r) => r.url === x.url))
+              .map((x) => (
+                <li key={x.id} className="review-row">
+                  <div>
+                    <a href={`#/assistant/${encodeURIComponent(`review:${x.id}`)}`}>
+                      {x.repo}#{x.number} {x.title}
+                    </a>
+                    <p className="muted small">{x.submitted ? 'Submitted' : x.run?.status === 'running' ? 'Agent review running' : `${x.drafts.length} draft(s)`}</p>
+                  </div>
+                </li>
+              ))}
+          </ul>
+        </>
       )}
 
       <h2>Chats</h2>
@@ -128,7 +161,7 @@ export function AssistantView({ sessions, reviews, settings, items, proposals, p
   );
 }
 
-function ReviewRow({ r, chat, now, busy, onChat }: { r: ReviewRequest; chat?: Session; now: number; busy: boolean; onChat: () => void }) {
+function ReviewRow({ r, chat, local, now, busy, onChat, onLocal }: { r: ReviewRequest; chat?: Session; local?: PrReview; now: number; busy: boolean; onChat: () => void; onLocal: () => void }) {
   return (
     <li className="review-row">
       <div>
@@ -140,15 +173,26 @@ function ReviewRow({ r, chat, now, busy, onChat }: { r: ReviewRequest; chat?: Se
           {r.repo}#{r.number} · {r.author} · updated {ago(r.updatedAt, now)}
         </p>
       </div>
-      {chat ? (
-        <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: chat.id })}>
-          Open chat
-        </button>
-      ) : (
-        <button type="button" className="btn small" disabled={busy} onClick={onChat}>
-          {busy ? 'Starting…' : 'Review in chat'}
-        </button>
-      )}
+      <div className="row-actions">
+        {chat ? (
+          <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: chat.id })}>
+            Open chat
+          </button>
+        ) : (
+          <button type="button" className="btn small" disabled={busy} onClick={onChat}>
+            {busy ? 'Starting…' : 'Review in chat'}
+          </button>
+        )}
+        {local ? (
+          <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: `review:${local.id}` })}>
+            {local.run?.status === 'running' ? 'Reviewing…' : 'Open review'}
+          </button>
+        ) : (
+          <button type="button" className="btn small" title="A worktree at its head, your sd-code-review, drafts you edit, one GitHub review" onClick={onLocal}>
+            Review locally
+          </button>
+        )}
+      </div>
     </li>
   );
 }

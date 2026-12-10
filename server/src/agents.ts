@@ -7,6 +7,7 @@ import { existsSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { branchName, cleanDirs, isValidBranch, normalizePr, prRequest, worktreePath, type Activity, type AgentSettings, type BranchChanges, type PullRequest, type Repo, type Session, type WorktreeInfo } from '../../shared/agents.ts';
 import type { Db } from './db.ts';
+import { cleanEnv } from './exec.ts';
 import { GitError, realPath, type Git } from './git.ts';
 import { GitHubError, type GitHub } from './github.ts';
 import type { TerminalHost } from './pty.ts';
@@ -92,15 +93,6 @@ function fromRow(r: Row): Session {
     pr,
     day: r.day,
   };
-}
-
-/** Claude Code's own environment variables: a claude started with them thinks it's inside another one. */
-function cleanEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v !== undefined && !/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT_)/.test(k)) env[k] = v;
-  }
-  return env;
 }
 
 export class AgentService {

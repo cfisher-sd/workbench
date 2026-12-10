@@ -47,3 +47,12 @@ export const run: Runner = (cmd, args, opts = {}) =>
     });
     child.stdin.end(opts.input);
   });
+
+/** Claude Code's own environment variables: a claude started with them thinks it's inside another one. */
+export function cleanEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined && !/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT_)/.test(k)) env[k] = v;
+  }
+  return env;
+}

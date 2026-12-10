@@ -9,7 +9,7 @@
 //  - `--json-schema` forces a structured answer, which the caller checks again.
 //  - `--no-session-persistence` keeps these runs out of `claude --resume`.
 
-import { run, type Runner } from './exec.ts';
+import { cleanEnv, run, type Runner } from './exec.ts';
 
 export const BLOCKED_BUILTINS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Task', 'Agent'];
 
@@ -64,13 +64,6 @@ export function parseBridgeOutput(stdout: string): { value: unknown; costUsd: nu
     throw new Error(denied ? `The connector tools were denied: ${denied}` : 'Claude didn’t return a structured answer.');
   }
   return { value: r.structured_output, costUsd: typeof r.total_cost_usd === 'number' ? r.total_cost_usd : null };
-}
-
-/** Claude Code's own environment variables: a claude started with them thinks it's inside another one. */
-function cleanEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT_)/.test(k)) env[k] = v;
-  return env;
 }
 
 export class ClaudeBridge {

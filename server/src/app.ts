@@ -9,12 +9,13 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import { localDay, pathOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
-import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, type ChatContext, type Session } from '../../shared/agents.ts';
+import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
 import { PlanService } from './plan.ts';
 import { WrapUpError, WrapUpService } from './wrapups.ts';
+import { PrReviewError, PrReviewService } from './prReview.ts';
 import { BackupService } from './backup.ts';
 import { Git } from './git.ts';
 import { GitHub } from './github.ts';
@@ -62,6 +63,8 @@ export interface AppOptions {
   fetchImpl?: typeof fetch;
   /** What runs as `claude` in a session's terminal. Tests pass a stand-in script. */
   claudeBin?: string;
+  /** What runs sd-code-review: tests use a stand-in. */
+  pythonBin?: string;
   /** What the Claude bridge (Slack) runs as `claude`: tests use a stand-in. */
   bridgeBin?: string;
   /** What runs as `gh`: tests use a stand-in. */
@@ -163,7 +166,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const p = plan?.get();
     const planned = p?.plan && p.finishedAt && !p.error && !p.running ? [{ key: `plan:${p.finishedAt}`, text: 'Your day plan is ready' }] : [];
     const wrapping = (wrapups?.get() ?? []).flatMap((w) => (w.status === 'open' ? [{ key: `wrapup:${w.id}`, text: `Wrap up: ${w.title}` }] : []));
-    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked, ...proposed, ...planned, ...wrapping] });
+    const reviewed = (prReviews?.get() ?? []).flatMap((r) => (r.run && r.run.status !== 'running' && r.run.endedAt && !r.submitted ? [{ key: `prreview:${r.id}:${r.run.endedAt}`, text: `Agent review ${r.run.status === 'done' ? 'finished' : 'stopped'}: ${r.repo}#${r.number}` }] : []));
+    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked, ...proposed, ...planned, ...wrapping, ...reviewed] });
   }
   const slackSignal = (s: SlackState) => ({
     red: null,
@@ -196,6 +200,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   // Set once the services it plans from exist (below); the lights read it.
   let plan: PlanService | undefined;
   let wrapups: WrapUpService | undefined;
+  let prReviews: PrReviewService | undefined;
   const proposals = new ProposalService({
     db,
     items,
@@ -325,7 +330,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // Workshop: work items for improving Workbench itself.
   app.setErrorHandler(async (err, _req, reply) => {
-    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError) {
+    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError) {
       return reply.code(err.status).send({ error: err.message });
     }
     const e = err as { statusCode?: number; message?: string };
@@ -931,14 +936,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (!r) return reply.code(404).send({ error: 'That isn’t one of your review requests. Refresh the list.' });
     const open = agents.list().find((s) => s.kind === 'chat' && s.pr?.url === r.url);
     if (open) return open;
-    let folder: string | null = null;
-    for (const repo of settings.get().agents.repos) {
-      const remote = await git.git(repo.path, ['remote', 'get-url', 'origin']).catch(() => '');
-      if (repoSlug(remote)?.toLowerCase() === r.repo.toLowerCase()) {
-        folder = repo.path;
-        break;
-      }
-    }
+    const folder = (await repoBySlug(r.repo, false))?.path ?? null;
     return agents.createChat({
       title: `Review #${r.number}: ${r.title}`.slice(0, 200),
       folder: folder ?? defaultChatFolder(settings.get().agents) ?? os.homedir(),
@@ -946,6 +944,61 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       prompt: reviewPrompt(r, folder !== null),
       pr: { number: r.number, url: r.url, title: r.title, state: 'OPEN', draft: r.draft, checkedAt: new Date().toISOString() },
     });
+  });
+
+  /** Your repo whose origin is owner/name on GitHub; with `worktrees`, only one that makes worktrees. */
+  async function repoBySlug(slug: string, worktrees: boolean): Promise<Repo | null> {
+    for (const repo of settings.get().agents.repos) {
+      if (worktrees && !repo.hostsWorktrees) continue;
+      const remote = await git.git(repo.path, ['remote', 'get-url', 'origin']).catch(() => '');
+      if (repoSlug(remote)?.toLowerCase() === slug.toLowerCase()) return repo;
+    }
+    return null;
+  }
+
+  // ---------- Local pull-request reviews: sd-code-review in a worktree, drafts, one GitHub review ----------
+  prReviews = new PrReviewService({
+    db,
+    dataDir: opts.dataDir,
+    git,
+    github,
+    repoFor: (slug) => repoBySlug(slug, true),
+    onChange: (list) => {
+      hub.publish({ type: 'prReviews', reviews: list });
+      setAgentLights(agents.list());
+    },
+    python: opts.pythonBin,
+  });
+  app.addHook('onClose', async () => prReviews!.shutdown());
+  const reviewRepo = (id: string) => settings.get().agents.repos.find((r) => r.id === prReviews!.find(id).repoId) ?? null;
+  app.get('/api/prreviews', async () => prReviews!.get());
+  app.post<{ Body: { url?: unknown } }>('/api/prreviews', async (req, reply) => {
+    const url = typeof req.body?.url === 'string' ? req.body.url : '';
+    const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+$/.exec(url);
+    if (!m) return reply.code(400).send({ error: 'That isn’t a GitHub pull request link.' });
+    return prReviews!.start(m[1]!, url);
+  });
+  app.post<{ Params: { id: string }; Body: { flags?: unknown } }>('/api/prreviews/:id/run', async (req, reply) => {
+    const repo = reviewRepo(req.params.id);
+    if (!repo) return reply.code(400).send({ error: 'Its repo is no longer in Settings → Agents.' });
+    const flags = Array.isArray(req.body?.flags) ? req.body.flags.filter((f): f is string => typeof f === 'string') : [];
+    return prReviews!.run(req.params.id, flags, repo);
+  });
+  app.post<{ Params: { id: string } }>('/api/prreviews/:id/stop', async (req) => {
+    prReviews!.stop(req.params.id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string }; Body: { path?: unknown; line?: unknown; body?: unknown } }>('/api/prreviews/:id/drafts', async (req) => prReviews!.addDraft(req.params.id, req.body ?? {}));
+  app.put<{ Params: { id: string; draft: string }; Body: { body?: unknown; include?: unknown } }>('/api/prreviews/:id/drafts/:draft', async (req) => prReviews!.editDraft(req.params.id, req.params.draft, req.body ?? {}));
+  app.delete<{ Params: { id: string; draft: string } }>('/api/prreviews/:id/drafts/:draft', async (req) => prReviews!.deleteDraft(req.params.id, req.params.draft));
+  app.post<{ Params: { id: string }; Body: { event?: unknown; body?: unknown } }>('/api/prreviews/:id/submit', async (req, reply) => {
+    const event = req.body?.event;
+    if (event !== 'COMMENT' && event !== 'REQUEST_CHANGES' && event !== 'APPROVE') return reply.code(400).send({ error: 'Comment, Request changes or Approve?' });
+    return prReviews!.submit(req.params.id, event, typeof req.body?.body === 'string' ? req.body.body.slice(0, 60_000) : '');
+  });
+  app.post<{ Params: { id: string } }>('/api/prreviews/:id/remove', async (req) => {
+    await prReviews!.remove(req.params.id, reviewRepo(req.params.id));
+    return { ok: true };
   });
 
   // A chat: Claude Code in a folder, about an initiative or task or anything, with no branch.
