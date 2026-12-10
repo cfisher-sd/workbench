@@ -91,6 +91,7 @@ export const api = {
   removeSession: (id: string, o: { worktree: boolean; branch: boolean }) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/remove`, o),
   slack: () => request<SlackState>('GET', '/api/slack'),
   refreshSlack: () => request<SlackState>('POST', '/api/slack/refresh', {}),
+  slackDone: (id: string, done: boolean) => request<SlackState>('POST', `/api/slack/items/${encodeURIComponent(id)}/done`, { done }),
   testSlack: () => request<{ ok: boolean; message: string }>('POST', '/api/slack/test', {}),
   reviews: () => request<ReviewState>('GET', '/api/reviews'),
   refreshReviews: () => request<ReviewState>('POST', '/api/reviews/refresh', {}),

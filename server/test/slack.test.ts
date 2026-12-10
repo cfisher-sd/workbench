@@ -22,7 +22,13 @@ beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'workbench-slack-'));
   // Stands in for headless claude: logs its folder, arguments and prompt, then answers from a file.
   fake = path.join(dir, 'fake-claude');
-  writeFileSync(fake, `#!/bin/sh\npwd > "${dir}/cwd"\nprintf "%s\\n" "$@" > "${dir}/args"\ncat > "${dir}/prompt"\ncat "${dir}/answer"\n`, { mode: 0o755 });
+  // The "what did I write" run answers from mine-answer, so the two runs of a refresh don't collide.
+  writeFileSync(
+    fake,
+    `#!/bin/sh\npwd > "${dir}/cwd"\nprintf "%s\\n" "$@" > "${dir}/args"\np=$(cat)\nif printf "%s" "$p" | grep -q "Permalink URL of every result"; then cat "${dir}/mine-answer"; else printf "%s" "$p" > "${dir}/prompt"; cat "${dir}/answer"; fi\n`,
+    { mode: 0o755 },
+  );
+  writeFileSync(path.join(dir, 'mine-answer'), result({ permalinks: [] }));
   built = await build();
 });
 
@@ -72,26 +78,42 @@ describe('Slack', () => {
       result({
         items: [
           { kind: 'dm', channelId: 'D1', channelName: 'Sam', author: 'Sam', text: 'Got a minute?', ts, permalink: `https://sd.slack.com/archives/D1/p${ts.replace('.', '')}` },
-          { kind: 'saved', channelId: 'C1', channelName: '#eng', author: 'Pat', text: 'Read later', ts, permalink: `https://sd.slack.com/archives/C1/p1` },
+          { kind: 'saved', channelId: 'C1', channelName: '#eng', author: 'Pat', text: 'Read later', ts, permalink: `https://sd.slack.com/archives/C1/p1765000000000100` },
+          { kind: 'dm', channelId: 'D2', channelName: 'Lee', author: 'Lee', text: 'Answered', ts, permalink: `https://sd.slack.com/archives/D2/p${ts.replace('.', '')}` },
         ],
-        mine: [],
       }),
     );
+    writeFileSync(path.join(dir, 'mine-answer'), result({ permalinks: ['https://sd.slack.com/archives/D2/p1765100500000000'] }));
     const s = (await call('POST', '/api/slack/refresh')).json();
-    expect(s.items.map((i: { kind: string }) => i.kind)).toEqual(['dm', 'saved']);
-    expect(s.detail).toMatch(/^haiku · .*\$0\.012$/);
+    expect(s.items.map((i: { id: string; handled: string | null }) => [i.id, i.handled])).toEqual([
+      [`dm:D1:${ts}`, null],
+      [`dm:D2:${ts}`, 'replied'],
+      ['saved:C1:1765000000.000100', null],
+    ]);
+    // Both runs' cost.
+    expect(s.detail).toMatch(/^haiku · .*\$0\.024$/);
     expect(s.error).toBeNull();
     expect(readFileSync(path.join(dir, 'prompt'), 'utf8')).toContain('kind "mention"');
     expect(built.lights.signal('slack').green.map((g) => g.key)).toEqual([`slack:dm:D1:${ts}`]);
 
+    // Done folds it away and puts out the light; Not done brings it back.
+    const done = (await call('POST', `/api/slack/items/${encodeURIComponent(`dm:D1:${ts}`)}/done`, { done: true })).json();
+    expect(done.items[0].handled).toBe('done');
+    expect(built.lights.signal('slack').green).toEqual([]);
+    expect((await call('POST', '/api/slack/items/nope/done', { done: true })).statusCode).toBe(404);
+
     // A failed read keeps the last list.
     writeFileSync(path.join(dir, 'answer'), 'not json');
     const failed = (await call('POST', '/api/slack/refresh')).json();
-    expect(failed.items).toHaveLength(2);
+    expect(failed.items).toHaveLength(3);
     expect(failed.error).toMatch(/no JSON/);
 
     await built.app.close();
     built = await build();
-    expect((await call('GET', '/api/slack')).json().items).toHaveLength(2);
+    const after = (await call('GET', '/api/slack')).json();
+    expect(after.items).toHaveLength(3);
+    expect(after.items[0].handled).toBe('done');
+    // Still works after a restart.
+    expect((await call('POST', `/api/slack/items/${encodeURIComponent(`dm:D1:${ts}`)}/done`, { done: false })).json().items[0].handled).toBeNull();
   });
 });

@@ -1,17 +1,25 @@
-// Slack through the Claude bridge: a read-only headless Claude run every few minutes (only while turned
-// on in Settings), and on Refresh. The last answer is kept, so a restart shows it at once.
+// Slack through the Claude bridge: read-only headless Claude runs every half hour or so (only while turned
+// on in Settings), and on Refresh. Each refresh is two runs at once: one lists mentions, DMs and saved
+// items; the other lists what you wrote, so Workbench can tell what you already answered. The last answer
+// is kept, so a restart shows it at once.
 
-import { emptySlackState, SLACK_READ_TOOLS, SLACK_SCHEMA, SLACK_WRITE_TOOLS, slackItemsFrom, slackPrompt, type SlackSettings, type SlackState } from '../../shared/slack.ts';
-import { bridgeDetail, type ClaudeBridge } from './claudeBridge.ts';
+import { appSendersFrom, emptySlackState, MINE_SCHEMA, mineFrom, minePrompt, SLACK_READ_TOOLS, SLACK_SCHEMA, SLACK_WRITE_TOOLS, slackItemsFrom, slackPrompt, type SlackRef, type SlackSettings, type SlackState } from '../../shared/slack.ts';
+import { bridgeDetail, type BridgeOutcome, type ClaudeBridge } from './claudeBridge.ts';
 import type { Db } from './db.ts';
 
 const DOC = 'slack';
+const DONE_DAYS = 7;
 
 export class SlackService {
   private state: SlackState = emptySlackState();
   private timer: NodeJS.Timeout | null = null;
   private inflight: Promise<void> | null = null;
   private lastTry = 0;
+  /** What you wrote, from the last good read: so Done and a failed second run don't lose "replied". */
+  private mine: SlackRef[] | null = null;
+  private raw: unknown = null;
+  /** Senders learned to be apps, newest last: left out of the searches. */
+  private apps: string[] = [];
   private readonly deps: {
     db: Db;
     bridge: ClaudeBridge;
@@ -31,9 +39,12 @@ export class SlackService {
   }
 
   load(): void {
-    const doc = this.deps.db.getDoc(DOC) as Partial<SlackState> | null;
+    const doc = this.deps.db.getDoc(DOC) as (Partial<SlackState> & { raw?: unknown; mine?: SlackRef[] | null }) | null;
     if (doc && Array.isArray(doc.items)) {
-      this.state = { ...this.state, items: doc.items, fetchedAt: doc.fetchedAt ?? null, detail: doc.detail ?? null };
+      this.raw = doc.raw ?? null;
+      this.mine = Array.isArray(doc.mine) ? doc.mine : null;
+      this.apps = Array.isArray((doc as { apps?: unknown }).apps) ? ((doc as { apps: unknown[] }).apps.filter((a) => typeof a === 'string') as string[]) : [];
+      this.state = { ...this.state, items: doc.items, fetchedAt: doc.fetchedAt ?? null, detail: doc.detail ?? null, done: Array.isArray(doc.done) ? doc.done : [] };
     }
   }
 
@@ -50,23 +61,55 @@ export class SlackService {
 
   private async doRefresh(): Promise<void> {
     const s = this.deps.settings();
-    this.lastTry = this.now().getTime();
+    const now = this.now();
+    this.lastTry = now.getTime();
     this.set({ refreshing: true });
-    try {
-      const out = await this.deps.bridge.run({
-        prompt: slackPrompt(s.userId, this.now()),
-        schema: SLACK_SCHEMA,
-        allowedTools: SLACK_READ_TOOLS,
-        blockedTools: SLACK_WRITE_TOOLS,
-        model: s.model,
-      });
-      const items = slackItemsFrom(out.value);
-      this.set({ items, fetchedAt: this.now().toISOString(), refreshing: false, error: null, detail: bridgeDetail(out) });
-      this.deps.db.setDoc(DOC, { items, fetchedAt: this.state.fetchedAt, detail: this.state.detail });
-    } catch (err) {
+    const common = { allowedTools: SLACK_READ_TOOLS, blockedTools: SLACK_WRITE_TOOLS, model: s.model };
+    const [list, mine] = await Promise.allSettled([
+      this.deps.bridge.run({ ...common, prompt: slackPrompt(s.userId, now, this.apps), schema: SLACK_SCHEMA }),
+      this.deps.bridge.run({ ...common, prompt: minePrompt(s.userId, now), schema: MINE_SCHEMA, timeoutMs: 3 * 60_000 }),
+    ]);
+    if (list.status === 'rejected') {
       // The last list stays.
-      this.set({ refreshing: false, error: (err as Error).message });
+      this.set({ refreshing: false, error: (list.reason as Error).message });
+      return;
     }
+    this.raw = list.value.value;
+    this.apps = [...new Set([...this.apps, ...appSendersFrom(this.raw)])].slice(-40);
+    // A failed second run keeps what the last one found: those replies still count.
+    this.mine = mine.status === 'fulfilled' ? mineFrom(mine.value.value) : this.mine;
+    const runs: BridgeOutcome[] = [list.value, ...(mine.status === 'fulfilled' ? [mine.value] : [])];
+    const cost = runs.every((r) => r.costUsd === null) ? null : runs.reduce((t, r) => t + (r.costUsd ?? 0), 0);
+    const detail = bridgeDetail({ model: s.model, durationMs: Math.max(...runs.map((r) => r.durationMs)), costUsd: cost });
+    this.set({
+      fetchedAt: now.toISOString(),
+      refreshing: false,
+      error: mine.status === 'rejected' ? `Couldn’t check what you already answered: ${(mine.reason as Error).message}` : null,
+      detail,
+    });
+    this.rebuild();
+  }
+
+  /** Marks a mention or DM Done (or not): for one you answered with an emoji, in person, or elsewhere. */
+  setDone(id: string, done: boolean): SlackState {
+    if (!this.state.items.some((i) => i.id === id && i.kind !== 'saved')) throw new Error('No such Slack item.');
+    const cutoff = this.now().getTime() - DONE_DAYS * 86_400_000;
+    const kept = this.state.done.filter((d) => d.id !== id && Date.parse(d.at) >= cutoff);
+    this.state = { ...this.state, done: done ? [...kept, { id, at: this.now().toISOString() }] : kept };
+    this.rebuild();
+    return this.state;
+  }
+
+  private rebuild(): void {
+    const s = this.deps.settings();
+    if (this.raw === null) return this.save(this.state.items);
+    const items = slackItemsFrom(this.raw, this.mine, { userId: s.userId, done: new Set(this.state.done.map((d) => d.id)) });
+    this.save(items);
+  }
+
+  private save(items: SlackState['items']): void {
+    this.set({ items });
+    this.deps.db.setDoc(DOC, { items, fetchedAt: this.state.fetchedAt, detail: this.state.detail, done: this.state.done, raw: this.raw, mine: this.mine, apps: this.apps });
   }
 
   /** One small profile read: checks the connector works, and learns your user id. */

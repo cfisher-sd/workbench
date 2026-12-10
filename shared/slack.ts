@@ -1,13 +1,14 @@
 // Slack, read through your claude.ai Slack connector by a headless, read-only Claude run (the "bridge"):
 // mentions and DMs from the last 48 hours, plus saved items. Workbench keeps no Slack token.
 //
-// The connector can't see read state, but it can see what you wrote and what you reacted to. The run
-// only reports those facts; the rule for "handled" lives here:
+// Each refresh is two runs at once: one lists the messages, the other only lists the permalinks of what
+// you wrote since. The connector can't see read state or reactions, so the rule for "handled" lives here,
+// worked out from those permalinks (they carry the channel, timestamp and thread):
 //   - a mention in a thread is handled when you replied later in that thread;
 //   - a top-level channel mention is handled when you replied later in the thread it started (a later
 //     top-level message in the channel doesn't count: it may be about something else);
 //   - a DM or group DM is handled when you wrote anything later in that conversation;
-//   - any of them is handled when you reacted to it.
+//   - any of them is handled when you marked it Done in Workbench (for an emoji or an answer elsewhere).
 // Saved items are your own reminders, never "handled".
 
 export type SlackKind = 'mention' | 'dm' | 'saved';
@@ -24,7 +25,7 @@ export interface SlackItem {
   /** ISO time it was posted. */
   at: string;
   permalink: string;
-  handled: 'replied' | 'reacted' | null;
+  handled: 'replied' | 'done' | null;
 }
 
 export interface SlackState {
@@ -32,12 +33,14 @@ export interface SlackState {
   fetchedAt: string | null;
   refreshing: boolean;
   error: string | null;
-  /** "Haiku · 41.2s · $0.031" */
+  /** "haiku · 41.2s · $0.031" */
   detail: string | null;
+  /** Ids you marked Done; kept for a week, past the 48 hours an item is listed. */
+  done: { id: string; at: string }[];
 }
 
 export function emptySlackState(): SlackState {
-  return { items: [], fetchedAt: null, refreshing: false, error: null, detail: null };
+  return { items: [], fetchedAt: null, refreshing: false, error: null, detail: null, done: [] };
 }
 
 export interface SlackSettings {
@@ -52,7 +55,7 @@ export interface SlackSettings {
 }
 
 export function defaultSlackSettings(): SlackSettings {
-  return { enabled: false, everyMinutes: 10, model: 'haiku', userId: '' };
+  return { enabled: false, everyMinutes: 30, model: 'haiku', userId: '' };
 }
 
 export function normalizeSlackSettings(raw: unknown): SlackSettings {
@@ -74,7 +77,6 @@ export const SLACK_READ_TOOLS = [
   'mcp__claude_ai_Slack__slack_read_thread',
   'mcp__claude_ai_Slack__slack_read_user_profile',
   'mcp__claude_ai_Slack__slack_search_users',
-  'mcp__claude_ai_Slack__slack_get_reactions',
 ];
 
 /** Every Slack connector tool that changes something: hidden from the run outright. */
@@ -94,9 +96,7 @@ export const SLACK_WRITE_TOOLS = [
   'slack_update_list_record',
 ].map((t) => `mcp__claude_ai_Slack__${t}`);
 
-const threadTs = { type: ['string', 'null'], description: 'the thread_ts in its permalink when it is a reply in a thread, else null' };
-
-/** The bridge's answer, as a JSON Schema (draft-07 keywords) for `--json-schema`. */
+/** The listing run's answer, as a JSON Schema (draft-07 keywords) for `--json-schema`. */
 export const SLACK_SCHEMA = {
   type: 'object',
   properties: {
@@ -110,59 +110,70 @@ export const SLACK_SCHEMA = {
           channelId: { type: 'string', description: 'Slack channel or DM id, e.g. C0123 or D0123' },
           channelName: { type: 'string', description: '#channel name, or the other person for a DM' },
           author: { type: 'string', description: 'display name of the sender' },
+          authorId: { type: 'string', description: 'Slack user id of the sender (the ID after From)' },
+          senderEmail: { type: 'string', description: 'the email shown after From, or "" when none is shown (apps and bots)' },
           text: { type: 'string', description: 'message text, at most 400 characters' },
-          ts: { type: 'string', description: 'Slack message timestamp, e.g. 1731700000.123456' },
-          permalink: { type: 'string', description: 'https permalink to the message' },
-          threadTs,
-          myReaction: { type: ['string', 'null'], description: 'the emoji I reacted with, else null' },
+          ts: { type: 'string', description: 'Message_ts, e.g. 1731700000.123456' },
+          permalink: { type: 'string', description: 'the Permalink URL exactly as given' },
         },
-        required: ['kind', 'channelId', 'channelName', 'author', 'text', 'ts', 'permalink'],
-      },
-    },
-    mine: {
-      type: 'array',
-      maxItems: 100,
-      description: 'my own recent messages in conversations that also have a mention or dm item',
-      items: {
-        type: 'object',
-        properties: { channelId: { type: 'string' }, ts: { type: 'string' }, threadTs },
-        required: ['channelId', 'ts'],
+        required: ['kind', 'channelId', 'channelName', 'author', 'authorId', 'senderEmail', 'text', 'ts', 'permalink'],
       },
     },
   },
   required: ['items'],
 } as const;
 
-/** What the bridge is asked. */
-export function slackPrompt(userId: string, now: Date): string {
+const sinceOf = (now: Date) => {
   const since = new Date(now.getTime() - 48 * 3_600_000).toISOString().slice(0, 10);
   // Slack search's `after` takes a Unix timestamp; the start of that day (UTC) covers everything listed.
-  const sinceUnix = Date.parse(`${since}T00:00:00Z`) / 1000;
+  return { since, sinceUnix: Date.parse(`${since}T00:00:00Z`) / 1000 };
+};
+
+/** Slack user ids, checked before they go into a search filter. */
+const USER_ID = /^[UW][A-Z0-9]{2,20}$/;
+
+/**
+ * What the listing run is asked. `skip` holds senders learned to be apps (GitHub, Jira, Calendar…): left
+ * in, they fill every page of DM results.
+ */
+export function slackPrompt(userId: string, now: Date, skip: readonly string[] = []): string {
+  const { sinceUnix } = sinceOf(now);
   const who = userId ? `My Slack user id is ${userId}.` : 'First call slack_read_user_profile with no arguments to learn my user id (MY_ID below).';
   const me = userId || 'MY_ID';
+  const not = [me, ...skip.filter((id) => USER_ID.test(id))].map((id) => `-from:<@${id}>`).join(' ');
   return `You are a data fetcher for a dashboard. Read Slack with the tools provided and return JSON only.
 ${who}
 
-Collect, using slack_search_public_and_private (results come back as markdown; extract the fields yourself):
-1. kind "mention": messages that mention me (<@${me}>) posted on or after ${since}.
-2. kind "dm": one item per direct message or group DM conversation with a message from someone else on or after ${since}:
-   the newest message other people sent me there, whether or not I replied.
-3. kind "saved": my saved items (search query "is:saved"), newest first, at most 15.
-For every item set threadTs to the thread_ts in its permalink when it is a reply in a thread, else null.
+Use slack_search_public_and_private with response_format "detailed", include_context false, sort "timestamp",
+limit 20, natural_language_query "", after "${sinceUnix}". Each result gives Channel (ID), From (name, email, ID),
+Message_ts and Permalink.
+1. kind "mention": keywords ["<@${me}>"], filters "${not}", channel_types "public_channel,private_channel".
+   Follow the cursor for at most 1 more page.
+2. kind "dm": filters "${not}", channel_types "im,mpim". Follow the cursor for at most 1 more page.
+   One item per conversation (Channel ID): the newest message there.
+3. kind "saved": filters "is:saved", no after. At most 15.
 
-Then report what's needed to tell which mentions and DMs I already handled. Report facts only.
-4. "mine": my own messages since then. Search with "from:<@${me}>", after "${sinceUnix}", sort "timestamp",
-   response_format "concise", include_context false, limit 20, and follow the cursor for at most 2 more pages.
-   Keep only messages in conversations that also have a mention or dm item: channelId, ts, threadTs.
-5. myReaction: call slack_get_reactions with the item's channel id and ts for each dm item with none of my step-4
-   messages later in that DM, and each mention item with none of my step-4 messages later in its thread.
-   Newest first, at most 15 calls; several at once is fine. If my user id is among a reaction's users, set
-   myReaction to that emoji; otherwise, and for saved items, null.
+Rules: do not post, react, or change anything. Copy ts, channelId, authorId, senderEmail and the permalink exactly
+as the tool gives them; senderEmail is "" when From shows no email. Keep each text under 400 characters. If a
+search fails, return what you have. At most 60 items, newest first.`;
+}
 
-Always do steps 4 and 5: without them every item looks unanswered.
-Rules: do not post, react, or change anything. Skip messages I wrote myself (they only go in "mine"). Keep each
-text under 400 characters. Use the permalink exactly as the tool gives it. If a search or call fails, return what
-you have. At most 60 items, newest first.`;
+/** The other run's answer: just the links to your own recent messages. */
+export const MINE_SCHEMA = {
+  type: 'object',
+  properties: { permalinks: { type: 'array', maxItems: 100, items: { type: 'string' } } },
+  required: ['permalinks'],
+} as const;
+
+/** What the "what did I write" run is asked: a mechanical copy of search results. */
+export function minePrompt(userId: string, now: Date): string {
+  const { since, sinceUnix } = sinceOf(now);
+  const who = userId ? '' : 'First call slack_read_user_profile with no arguments to learn my user id (MY_ID below).\n';
+  return `You are a data fetcher. Return JSON only. ${who}
+Call slack_search_public_and_private with filters "from:<@${userId || 'MY_ID'}>", after "${sinceUnix}", sort "timestamp",
+response_format "detailed", include_context false, limit 20, natural_language_query "". Follow the cursor for up
+to 4 more pages, stopping early when a page is short. Return the Permalink URL of every result exactly as given,
+in order. Do nothing else: no other tools, no summaries. (Messages since ${since}.)`;
 }
 
 /** Slack markup → readable text. Mentions come both as `<@U123|Name>` and bare `<@U123>`. */
@@ -198,78 +209,104 @@ export function compareTs(a: string, b: string): number {
   return af < bf ? -1 : af > bf ? 1 : 0;
 }
 
-interface RawItem {
-  kind: SlackKind;
-  channelId: string;
-  channelName: string;
-  author: string;
-  text: string;
-  ts: string;
-  permalink: string;
-  threadTs: string | null;
-  myReaction: string | null;
-}
-interface Mine {
+export interface SlackRef {
   channelId: string;
   ts: string;
+  /** The thread it's in, or the one it started; null when it's a plain message. */
   threadTs: string | null;
 }
 
+const tsOk = (v: unknown): v is string => typeof v === 'string' && /^\d{9,11}(\.\d{1,6})?$/.test(v);
+const SLACK_LINK = /^https:\/\/(?:[a-z0-9-]+\.)+slack\.com\//i;
+
+/** A Slack permalink's channel, timestamp and thread: `/archives/C123/p1731700000123456?thread_ts=…`. */
+export function parsePermalink(url: string): SlackRef | null {
+  if (!SLACK_LINK.test(url)) return null;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const m = /\/archives\/([A-Z][A-Z0-9]{1,20})\/p(\d{10})(\d{6})\b/.exec(u.pathname);
+  if (!m) return null;
+  const thread = u.searchParams.get('thread_ts');
+  return { channelId: m[1]!, ts: `${m[2]}.${m[3]}`, threadTs: tsOk(thread) ? thread : null };
+}
+
 /** Whether you've dealt with a mention or DM: by the rule at the top. */
-export function handledFor(item: Pick<RawItem, 'kind' | 'channelId' | 'ts' | 'threadTs' | 'myReaction'>, mine: readonly Mine[]): SlackItem['handled'] {
+export function handledFor(item: { kind: SlackKind; channelId: string; ts: string; threadTs: string | null }, mine: readonly SlackRef[]): SlackItem['handled'] {
   if (item.kind === 'saved') return null;
   const replied = mine.some((m) => {
     if (m.channelId !== item.channelId || compareTs(m.ts, item.ts) <= 0) return false;
     if (item.kind === 'dm') return true;
     return m.threadTs !== null && m.threadTs === (item.threadTs ?? item.ts);
   });
-  if (replied) return 'replied';
-  return item.myReaction ? 'reacted' : null;
+  return replied ? 'replied' : null;
 }
 
 const str = (v: unknown, max = 500): string | null => (typeof v === 'string' ? v.slice(0, max) : null);
-const tsOk = (v: unknown): v is string => typeof v === 'string' && /^\d{9,11}(\.\d{1,6})?$/.test(v);
 
-/** The bridge's answer as items, checked again here: anything malformed is dropped, links must be Slack's. */
-export function slackItemsFrom(raw: unknown): SlackItem[] {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { items?: unknown; mine?: unknown };
-  const mine: Mine[] = (Array.isArray(r.mine) ? r.mine : []).flatMap((m) => {
-    const o = (m ?? {}) as Record<string, unknown>;
-    return typeof o.channelId === 'string' && tsOk(o.ts) ? [{ channelId: o.channelId, ts: o.ts, threadTs: tsOk(o.threadTs) ? o.threadTs : null }] : [];
+/** The "what did I write" run's answer as references; anything that isn't a Slack message link is dropped. */
+export function mineFrom(raw: unknown): SlackRef[] {
+  const links = (raw && typeof raw === 'object' ? (raw as { permalinks?: unknown }).permalinks : null) ?? [];
+  return (Array.isArray(links) ? links : []).flatMap((l) => {
+    const r = typeof l === 'string' ? parsePermalink(l) : null;
+    return r ? [r] : [];
   });
+}
+
+/**
+ * The listing run's answer as items, checked again here: anything malformed is dropped, links must be
+ * Slack's, and the channel, timestamp and thread come from the link rather than the model. Anything in a
+ * DM (D…) is a DM, one per conversation; your own messages are dropped. `mine` is null when that run
+ * failed: then nothing is marked replied.
+ */
+export function slackItemsFrom(raw: unknown, mine: readonly SlackRef[] | null = [], opts: { userId?: string; done?: ReadonlySet<string> } = {}): SlackItem[] {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { items?: unknown };
+  const own = new Set((mine ?? []).map((m) => `${m.channelId}:${m.ts}`));
   const out: SlackItem[] = [];
   for (const x of Array.isArray(r.items) ? r.items.slice(0, 60) : []) {
     const o = (x ?? {}) as Record<string, unknown>;
-    const kind = (['mention', 'dm', 'saved'] as const).find((k) => k === o.kind);
-    const channelId = str(o.channelId, 40);
+    let kind = (['mention', 'dm', 'saved'] as const).find((k) => k === o.kind);
     const permalink = str(o.permalink, 500);
-    if (!kind || !channelId || !tsOk(o.ts) || !permalink || !/^https:\/\/(?:[a-z0-9-]+\.)+slack\.com\//i.test(permalink)) continue;
-    const item: RawItem = {
-      kind,
-      channelId,
-      channelName: str(o.channelName, 100) ?? '',
-      author: str(o.author, 100) ?? '',
-      text: str(o.text, 400) ?? '',
-      ts: o.ts,
-      permalink,
-      threadTs: tsOk(o.threadTs) ? o.threadTs : null,
-      myReaction: str(o.myReaction, 60),
-    };
-    const id = `${kind}:${channelId}:${item.ts}`;
+    const ref = permalink ? parsePermalink(permalink) : null;
+    if (!kind || !permalink || !ref) continue;
+    if (kind === 'mention' && ref.channelId.startsWith('D')) kind = 'dm';
+    if (kind !== 'saved' && (own.has(`${ref.channelId}:${ref.ts}`) || (opts.userId && o.authorId === opts.userId))) continue;
+    // Apps and bots (no email after From): notifications, not people waiting on you.
+    if (kind !== 'saved' && isApp(o)) continue;
+    const id = `${kind}:${ref.channelId}:${ref.ts}`;
     if (out.some((i) => i.id === id)) continue;
+    const handled = handledFor({ kind, ...ref }, mine ?? []) ?? (kind !== 'saved' && opts.done?.has(id) ? 'done' : null);
     out.push({
       id,
       kind,
-      channelId,
-      channelName: item.channelName,
-      author: item.author,
-      text: cleanSlackText(item.text),
-      at: new Date(Number.parseFloat(item.ts) * 1000).toISOString(),
+      channelId: ref.channelId,
+      channelName: str(o.channelName, 100) ?? '',
+      author: str(o.author, 100) ?? '',
+      text: cleanSlackText(str(o.text, 400) ?? ''),
+      at: new Date(Number.parseFloat(ref.ts) * 1000).toISOString(),
       permalink,
-      handled: handledFor(item, mine),
+      handled,
     });
   }
-  return out.sort((a, b) => b.at.localeCompare(a.at));
+  out.sort((a, b) => b.at.localeCompare(a.at));
+  // One DM item per conversation: the newest.
+  const seen = new Set<string>();
+  return out.filter((i) => i.kind !== 'dm' || (!seen.has(i.channelId) && seen.add(i.channelId)));
+}
+
+const isApp = (o: Record<string, unknown>) => typeof o.senderEmail === 'string' && !o.senderEmail.includes('@');
+
+/** Senders the run showed with no email: apps, left out of later searches. */
+export function appSendersFrom(raw: unknown): string[] {
+  const items = (raw && typeof raw === 'object' ? (raw as { items?: unknown }).items : null) ?? [];
+  const ids = (Array.isArray(items) ? items : []).flatMap((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    return o.kind !== 'saved' && isApp(o) && typeof o.authorId === 'string' && USER_ID.test(o.authorId) ? [o.authorId] : [];
+  });
+  return [...new Set(ids)];
 }
 
 /** Mentions and DMs you haven't dealt with: what lights the Slack tab and goes in the morning briefing. */

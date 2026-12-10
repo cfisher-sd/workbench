@@ -755,6 +755,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     await slack.refresh();
     return slack.get();
   });
+  app.post<{ Params: { id: string }; Body: { done?: unknown } }>('/api/slack/items/:id/done', async (req, reply) => {
+    try {
+      return slack.setDone(req.params.id, req.body?.done !== false);
+    } catch (err) {
+      return reply.code(404).send({ error: (err as Error).message });
+    }
+  });
   app.post('/api/slack/test', async () => {
     try {
       return { ok: true, message: await slack.test() };

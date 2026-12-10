@@ -131,15 +131,21 @@ Mentions and DMs from the last 48 hours, and your saved items. Turn it on in Set
 Slack (it's off until you do; **Test Slack** checks the connection and learns your Slack user id).
 
 - **How it reads Slack:** Workbench runs Claude headless (`claude -p`) with your claude.ai Slack
-  connector, so it keeps no Slack token. The run is locked down: `--permission-mode dontAsk` with only
-  Slack's read tools allowed (search, read channel and thread, user profiles, reactions), every Slack
+  connector, so it keeps no Slack token. Each read is two runs at once: one lists mentions, DMs and
+  saved items; the other only lists links to what you wrote. Every run is locked down:
+  `--permission-mode dontAsk` with only Slack's read tools allowed (search, read channel and thread,
+  user profiles), every Slack
   tool that writes and the built-in file, shell and web tools hidden outright, in Workbench's data
   folder, with a JSON schema for the answer (checked again by Workbench: links must be Slack's), and
-  `--no-session-persistence`. It runs every 10 minutes while on (Haiku by default, a few cents a run)
-  and on **Refresh**. The tab shows when it last read and how long and how much the run took.
-- **Handled:** the connector can't see what you've read, so Workbench works it out from what you wrote
-  and reacted to. A DM is handled once you wrote anything later in it; a mention once you replied in its
-  thread; either once you reacted to it. Handled ones fold into a closed **Handled** group.
+  `--no-session-persistence`. It reads every 30 minutes while on (5–120 in Settings; Haiku by default)
+  and on **Refresh**. The tab shows when it last read and how long and how much it took.
+- **What Workbench decides, not the model:** the channel, timestamp and thread of every message come
+  from its Slack link. Anything in a DM conversation counts as a DM, one per conversation (the newest);
+  your own messages are dropped.
+- **Handled:** the connector can't see what you've read or your reactions, so Workbench works it out
+  from what you wrote. A DM is handled once you wrote anything later in it; a mention once you replied in
+  its thread. For one you answered with an emoji or elsewhere, press **Done** (undo with **Not done**).
+  Handled ones fold into a closed **Handled** group.
 - **Lights and briefing:** mentions and DMs you haven't handled light the Slack tab, and go in the
   Assistant's morning briefing. **Add as task** makes a task linked to the message.
 - The last read is kept in the database, so a restart shows it at once.

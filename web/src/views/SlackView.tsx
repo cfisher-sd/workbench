@@ -11,7 +11,7 @@ const SECTIONS: { kind: SlackKind; title: string; none: string }[] = [
   { kind: 'saved', title: 'Saved', none: 'Nothing saved.' },
 ];
 
-/** Mentions and DMs from the last 48 hours, and saved items. Ones you replied or reacted to fold away. */
+/** Mentions and DMs from the last 48 hours, and saved items. Ones you replied to or marked Done fold away. */
 export function SlackView({ slack, settings }: { slack: SlackState; settings: Settings }) {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -19,6 +19,7 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
   const on = settings.slack.enabled;
 
   const refresh = () => api.refreshSlack().then(() => setError(null), (e: Error) => setError(e.message));
+  const setDone = (i: SlackItem, done: boolean) => api.slackDone(i.id, done).then(() => setError(null), (e: Error) => setError(e.message));
   const toTask = async (i: SlackItem) => {
     try {
       const title = `${i.kind === 'dm' ? `Reply to ${i.author}` : `${i.author} in ${i.channelName}`}: ${i.text.replace(/\s+/g, ' ').slice(0, 120)}`;
@@ -69,15 +70,15 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
               {waiting.length === 0 && <p className="muted small">{sec.none}</p>}
               <ul className="slack-list">
                 {waiting.map((i) => (
-                  <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} />
+                  <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} onDone={(d) => void setDone(i, d)} />
                 ))}
               </ul>
               {handled.length > 0 && (
                 <details className="slack-handled">
-                  <summary className="muted small">Handled ({handled.length}): you replied or reacted</summary>
+                  <summary className="muted small">Handled ({handled.length}): you replied, or marked it Done</summary>
                   <ul className="slack-list">
                     {handled.map((i) => (
-                      <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} />
+                      <SlackRow key={i.id} i={i} now={now} onTask={() => void toTask(i)} onDone={(d) => void setDone(i, d)} />
                     ))}
                   </ul>
                 </details>
@@ -89,14 +90,14 @@ export function SlackView({ slack, settings }: { slack: SlackState; settings: Se
   );
 }
 
-function SlackRow({ i, now, onTask }: { i: SlackItem; now: number; onTask: () => void }) {
+function SlackRow({ i, now, onTask, onDone }: { i: SlackItem; now: number; onTask: () => void; onDone: (done: boolean) => void }) {
   return (
     <li className="slack-row">
       <div className="slack-meta small">
         <strong>{i.author || 'Someone'}</strong>
         {i.kind !== 'dm' && i.channelName && <span className="muted"> in {i.channelName}</span>}
         <span className="muted"> · {ago(i.at, now)}</span>
-        {i.handled && <span className="muted"> · {i.handled === 'replied' ? 'you replied' : 'you reacted'}</span>}
+        {i.handled && <span className="muted"> · {i.handled === 'replied' ? 'you replied' : 'marked done'}</span>}
       </div>
       <p className="slack-text">{i.text}</p>
       <div className="row-actions">
@@ -106,6 +107,11 @@ function SlackRow({ i, now, onTask }: { i: SlackItem; now: number; onTask: () =>
         <button type="button" className="btn small" onClick={onTask}>
           Add as task
         </button>
+        {i.kind !== 'saved' && i.handled !== 'replied' && (
+          <button type="button" className="btn small" title="For one you answered with an emoji, in person, or elsewhere" onClick={() => onDone(i.handled !== 'done')}>
+            {i.handled === 'done' ? 'Not done' : 'Done'}
+          </button>
+        )}
       </div>
     </li>
   );
