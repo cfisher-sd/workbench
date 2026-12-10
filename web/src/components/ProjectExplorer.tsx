@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { canHold, childrenOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
+import { canHold, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
 import { lookOf } from '../../../shared/look.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
-import { AddChild, NewItemDialog, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
+import { AddChild, LOOSE, NewItemDialog, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { TaskRow } from './TaskRow.tsx';
@@ -38,6 +38,8 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
   const [opened, setOpened] = useState<{ id: string; path: string } | null>(null);
   // The item a child is being added to, in the dialog.
   const [adding, setAdding] = useState<Item | null>(null);
+  // The item about to be deleted, in the dialog.
+  const [deleting, setDeleting] = useState<Item | null>(null);
   const shown = selected ?? project;
   const file = opened && opened.id === shown?.id ? opened.path : null;
 
@@ -122,8 +124,28 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
             <p className="muted">Initiatives outside any project (from Jira, say). Select one to see it; move it into a project from its details.</p>
           )}
         </section>
-        <div className="pane-foot" aria-hidden="true">Inspector</div>
+        <div className="pane-foot">
+          <span aria-hidden="true">Inspector</span>
+          {shown && !file && (
+            <button type="button" className="btn small danger-quiet" title={`Delete ${shown.title}`} onClick={() => setDeleting(shown)}>
+              Delete
+            </button>
+          )}
+        </div>
       </div>
+      {deleting && (
+        <DeleteDialog
+          item={deleting}
+          items={items}
+          close={() => setDeleting(null)}
+          done={() => {
+            const parent = deleting.parentId;
+            setDeleting(null);
+            // Up to what held it; a project goes back to the list.
+            go({ kind: 'tab', tab: 'projects', focus: deleting.kind === 'project' ? undefined : (parent ?? LOOSE) });
+          }}
+        />
+      )}
       {adding && (
         <NewItemDialog
           parent={adding}
@@ -364,8 +386,78 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
 
       <section className="inspect-section">
         <h3>Details</h3>
-        <ItemDetail item={item} items={items} onError={onError} onOpenFile={openFile} />
+        <ItemDetail item={item} items={items} onError={onError} onOpenFile={openFile} noDelete />
       </section>
+    </div>
+  );
+}
+
+/** Asks before deleting an item, saying what goes with it and where its tasks end up. */
+function DeleteDialog({ item, items, close, done }: { item: Item; items: readonly Item[]; close: () => void; done: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const below = descendantsOf(items, item.id);
+  const folders = below.filter((i) => i.kind !== 'task');
+  const tasks = below.filter((i) => i.kind === 'task');
+  // Where its tasks go: the nearest initiative above that stays, else the top level (as the server does).
+  let home = items.find((i) => i.id === item.parentId);
+  while (home && !canHold(home.kind, 'task')) home = items.find((i) => i.id === home!.parentId);
+  const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const inside = [
+    ...(folders.length > 0 ? [count(folders.length, 'initiative or entry', 'initiatives and entries')] : []),
+    ...(item.files.length > 0 ? [count(item.files.length, 'file')] : []),
+  ];
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await api.deleteItem(item.id);
+      done();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="overlay" onClick={close}>
+      <div
+        className="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-title"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            close();
+          }
+        }}
+      >
+        <h2 id="delete-title">Delete {item.title}?</h2>
+        {item.kind === 'task' ? (
+          <p>It’s gone for good.</p>
+        ) : (
+          <>
+            <p>
+              Its folder goes to <code>.trash</code> in the projects folder{inside.length > 0 ? `, with everything in it (${inside.join(', ')})` : ''}. You can get it back from
+              there.
+            </p>
+            {tasks.length > 0 && (
+              <p className="muted small">
+                Its {count(tasks.length, 'task')} move{tasks.length === 1 ? 's' : ''} {home ? `to ${home.title}` : 'to the Tasks tab'}.
+              </p>
+            )}
+          </>
+        )}
+        {error && <p className="error">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn" autoFocus onClick={close}>
+            Keep it
+          </button>
+          <button type="button" className="btn danger" disabled={busy} onClick={() => void confirm()}>
+            {busy ? 'Deleting…' : 'Delete'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

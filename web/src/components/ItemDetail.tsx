@@ -17,7 +17,20 @@ export function linkFromText(text: string): LinkDraft | null {
 }
 
 /** Everything about one item, editable: shared by the Projects and Tasks tabs. */
-export function ItemDetail({ item, items, onError, onOpenFile }: { item: Item; items: readonly Item[]; onError: (msg: string | null) => void; onOpenFile?: (path: string) => void }) {
+export function ItemDetail({
+  item,
+  items,
+  onError,
+  onOpenFile,
+  noDelete,
+}: {
+  item: Item;
+  items: readonly Item[];
+  onError: (msg: string | null) => void;
+  onOpenFile?: (path: string) => void;
+  /** Deleting is offered elsewhere (the inspector's footer). */
+  noDelete?: boolean;
+}) {
   const [title, setTitle] = useState(item.title);
   const [notes, setNotes] = useState(item.notes);
   const [linkText, setLinkText] = useState('');
@@ -199,7 +212,7 @@ export function ItemDetail({ item, items, onError, onOpenFile }: { item: Item; i
             ))}
           </select>
         )}
-        {confirmDelete ? (
+        {noDelete ? null : confirmDelete ? (
           <>
             <span className="muted small">
               {item.kind !== 'task' ? 'Delete? Its folder, with everything in it, goes to .trash in the projects folder; its tasks move up.' : hasChildren ? 'Delete? Its items move up a level.' : 'Delete for good?'}
