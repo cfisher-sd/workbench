@@ -73,6 +73,7 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
   const loose = childrenOf(items, null).filter((i) => i.kind === 'initiative');
   return (
     <section className="page projects-page">
+      <Breadcrumbs items={items} />
       <h1>Projects</h1>
       <p className="muted small">
         Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their entries folders inside those. Whatever you or an agent saves there shows up here.
@@ -217,16 +218,18 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
 }
 
 /**
- * Where you are: Projects, then the project (or No project), then each initiative down to this one.
- * Every crumb but the last opens that level; Escape goes up one.
+ * Where you are: Projects, then the project (or No project), then each initiative down to this one;
+ * `at` left out is the list itself. Every crumb but the last opens that level; Escape goes up one.
  */
-export function Breadcrumbs({ items, at }: { items: readonly Item[]; at: Item | null }) {
+export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item | null }) {
   const trail = at ? [...pathOf(items, at.id), at] : [];
   const project = trail[0]?.kind === 'project' ? trail[0] : null;
   const inits = trail.filter((i) => i.kind === 'initiative');
   const crumbs: { key: string; label: string; focus: string | undefined; hue?: number }[] = [
     { key: 'list', label: 'Projects', focus: undefined },
-    project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue } : { key: LOOSE, label: 'No project', focus: LOOSE },
+    ...(at === undefined
+      ? []
+      : [project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
     ...inits.map((i) => ({ key: i.id, label: i.title, focus: `board:${i.id}`, hue: lookOf(i.id).hue })),
   ];
   const up = crumbs[crumbs.length - 2];
@@ -243,18 +246,17 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at: Item | 
       <ol>
         {crumbs.map((c, n) => {
           const last = n === crumbs.length - 1;
-          const dot = c.hue !== undefined ? <span className="crumb-dot" style={{ '--look-hue': c.hue } as CSSProperties} aria-hidden="true" /> : null;
+          const style = (c.hue !== undefined ? { '--look-hue': c.hue, zIndex: crumbs.length - n } : { zIndex: crumbs.length - n }) as CSSProperties;
+          const cls = `crumb${c.hue !== undefined ? ' tinted' : ''}${n === 0 ? ' first' : ''}`;
           return (
-            <li key={c.key}>
+            <li key={c.key} style={style}>
               {last ? (
-                <span className="crumb current" aria-current="page">
-                  {dot}
-                  {c.label}
+                <span className={`${cls} current`} aria-current="page" title={c.label}>
+                  <span className="crumb-label">{c.label}</span>
                 </span>
               ) : (
-                <button type="button" className="crumb" title={c === up ? `${c.label} (Esc)` : c.label} onClick={() => go({ kind: 'tab', tab: 'projects', focus: c.focus })}>
-                  {dot}
-                  {c.label}
+                <button type="button" className={cls} title={c === up ? `${c.label} (Esc)` : c.label} onClick={() => go({ kind: 'tab', tab: 'projects', focus: c.focus })}>
+                  <span className="crumb-label">{c.label}</span>
                 </button>
               )}
             </li>
