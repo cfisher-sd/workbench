@@ -1,6 +1,7 @@
 import { emptySlackState, type SlackState } from '../../shared/slack.ts';
 import type { Proposal } from '../../shared/proposals.ts';
 import { emptyPlanState, type PlanState } from '../../shared/plan.ts';
+import { TodayTags } from './today.tsx';
 import type { WrapUp } from '../../shared/wrapup.ts';
 import type { PrReview } from '../../shared/prReview.ts';
 import { SlackView } from './views/SlackView.tsx';
@@ -167,6 +168,7 @@ export function App() {
     <JiraTickets.Provider value={jira?.tickets ?? {}}>
     <div className="app">
       <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} warning={banner} hideWarning={hide} />
+      <TodayTags.Provider value={plan.tags ?? []}>
       <main className="main">
         {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} />}
         {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}
@@ -180,6 +182,7 @@ export function App() {
           <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} jira={jira} />
         )}
       </main>
+      </TodayTags.Provider>
       {help && <ShortcutsHelp shortcuts={shortcutList(tabs, TAB_LABELS)} close={closeHelp} />}
       {quickAdd && <QuickAdd page={routeLabel(route, TAB_LABELS)} close={() => setQuickAdd(false)} added={(t) => setToast(`Added to Workshop: ${t}`)} />}
       {toast && (

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Settings } from '../../../shared/settings.ts';
 import { SlackLink } from '../components/SlackLink.tsx';
+import { TodayButton } from '../today.tsx';
 import type { SlackItem, SlackKind, SlackState } from '../../../shared/slack.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
@@ -107,6 +108,7 @@ function SlackRow({ i, teamId, now, onTask, onWork, onDone }: { i: SlackItem; te
         <SlackLink className="btn small" permalink={i.permalink} teamId={teamId}>
           Open in Slack
         </SlackLink>
+        {i.kind !== 'saved' && !i.handled && <TodayButton refId={`slack:${i.id}`} />}
         <button type="button" className="btn small" onClick={onTask}>
           Add as task
         </button>

@@ -4,6 +4,7 @@ import type { Score } from '../../../shared/planScore.ts';
 import { localDay, type PlanEntry, type PlanMark, type PlanSource, type PlanState, type When } from '../../../shared/plan.ts';
 import { api } from '../api.ts';
 import { SlackLink } from './SlackLink.tsx';
+import { TodayButton } from '../today.tsx';
 import { go } from '../route.ts';
 import { ago } from '../time.ts';
 
@@ -44,6 +45,11 @@ export function DayPlan({ plan, sessions, slackTeam }: { plan: PlanState; sessio
         </button>
       </div>
       {(error || plan.error) && <p className="error small">{error ?? `The last run failed: ${plan.error}`}</p>}
+      {(!p || stale) && (plan.tags ?? []).length > 0 && (
+        <p className="muted small">
+          ★ {plan.tags.length} thing{plan.tags.length === 1 ? '' : 's'} tagged for today: the plan will include {plan.tags.length === 1 ? 'it' : 'them'}.
+        </p>
+      )}
       {p && (
         <>
           {p.summary && <p className="plan-summary">{p.summary}</p>}
@@ -148,6 +154,11 @@ function PlanRow({ e, slackTeam, mark, sessions, onError }: { e: PlanEntry; slac
               {collapsed ? '▸' : '▾'}
             </span>{' '}
             <strong>{s.title}</strong>
+            {e.tagged && (
+              <span className="plan-tagged small" title="You tagged it for today">
+                {' '}★{e.tagged !== localDay(new Date()) ? ` carried over from ${e.tagged}` : ''}
+              </span>
+            )}
           </button>
           <div className="row-actions plan-marks">
             <button type="button" className={`btn small mark-btn${mark === 'done' ? ' on' : ''}`} aria-pressed={mark === 'done'} aria-label="Done" title={mark === 'done' ? 'Done (press to clear)' : 'Done'} onClick={() => void setMark('done')}>
@@ -160,10 +171,11 @@ function PlanRow({ e, slackTeam, mark, sessions, onError }: { e: PlanEntry; slac
         </div>
         <div className="plan-row-body">
           <div>
-            <p className="small">{e.action}</p>
-            <p className="muted small">{e.why}</p>
+            {e.action && <p className="small">{e.action}</p>}
+            <p className="muted small">{e.added ? 'You tagged it for today. Plan again to have Claude write up a next step.' : e.why}</p>
           </div>
           <div className="row-actions">
+            {e.tagged && <TodayButton refId={s.ref} onError={onError} />}
             {reviewChat && (
               <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: reviewChat.id })}>
                 Open chat

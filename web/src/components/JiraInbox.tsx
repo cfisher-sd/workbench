@@ -6,6 +6,7 @@ import {
   type Suggestion,
 } from "../../../shared/jiraSort.ts";
 import { api } from "../api.ts";
+import { TodayButton } from "../today.tsx";
 
 const FOLD_KEY = "workbench.jiraInbox.folded";
 
@@ -217,6 +218,7 @@ function InboxRow({
       </div>
       {children ?? (
         <div className="row-actions wrap">
+          <TodayButton refId={`jira:${ticket.key}`} />
           <select
             aria-label={`Where ${ticket.key} goes`}
             value={target}

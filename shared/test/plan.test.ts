@@ -76,3 +76,26 @@ describe('Plan my day', () => {
     expect(planFrom(null, sources, 'd')).toMatchObject({ summary: '', attention: [], schedule: [], newTasks: [] });
   });
 });
+
+describe('Today tags', () => {
+  it('scores what you tagged higher, says when it carried over, and keeps tagged tasks past the cap', () => {
+    const many = normalizeItems([...Array.from({ length: 90 }, (_, n) => ({ id: `t${n}`, kind: 'task', title: `Task ${n}`, due: '2026-12-01', createdAt: at })), { id: 'mine', kind: 'task', title: 'Mine', createdAt: at }]);
+    const s = planSources({ ...input, items: many, tags: [{ ref: 'task:mine', day: '2026-12-08' }, { ref: 'jira:SNAP-1', day: '2026-12-10' }] });
+    const mine = s.find((x) => x.ref === 'task:mine')!;
+    expect(mine.score.parts).toContainEqual({ label: 'you tagged it for 2026-12-08, carried over', points: 25 });
+    expect(s.find((x) => x.ref === 'jira:SNAP-1')!.score.parts).toContainEqual({ label: 'you tagged it for today', points: 25 });
+    expect(s.filter((x) => x.kind === 'task')).toHaveLength(80);
+  });
+
+  it('adds what you tagged that Claude left out', () => {
+    const sources = planSources(input);
+    const plan = planFrom({ summary: '', attention: [{ ref: 'task:due', why: 'w', action: 'a', when: 'now' }], schedule: [] }, sources, '2026-12-10', [{ ref: 'task:due', day: '2026-12-10' }, { ref: 'jira:SNAP-1', day: '2026-12-09' }, { ref: 'task:gone', day: '2026-12-10' }]);
+    expect(plan.attention.map((e) => [e.source.ref, e.tagged, e.added ?? false])).toEqual(
+      expect.arrayContaining([
+        ['task:due', '2026-12-10', false],
+        ['jira:SNAP-1', '2026-12-09', true],
+      ]),
+    );
+    expect(plan.attention).toHaveLength(2);
+  });
+});

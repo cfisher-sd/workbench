@@ -10,7 +10,7 @@ import type { JiraTicket } from './jira.ts';
 import type { Meeting } from './meetings.ts';
 import type { ReviewRequest } from './reviews.ts';
 import type { SlackItem } from './slack.ts';
-import { ADJUST_MAX, adjusted, Scorer, scoreLine, type Score } from './planScore.ts';
+import { ADJUST_MAX, adjusted, POINTS, Scorer, scoreLine, withPart, type Score } from './planScore.ts';
 
 export type SourceKind = 'meeting' | 'task' | 'jira' | 'session' | 'review' | 'slack';
 
@@ -38,6 +38,26 @@ export interface PlanEntry {
   when: When;
   /** Its score with Claude's nudge, if any; missing on plans made before scores. */
   score?: Score;
+  /** You tagged it for today: the day you did. */
+  tagged?: string;
+  /** It's on the plan only because you tagged it (Claude didn't write it up). */
+  added?: boolean;
+}
+
+/** Something you tagged for today. It stays until you untag it, mark it ✓, or it's dealt with. */
+export interface TodayTag {
+  /** A plan ref: task:…, jira:…, slack:…, review:… */
+  ref: string;
+  /** The local day you tagged it, YYYY-MM-DD. */
+  day: string;
+}
+
+/** Refs you can tag: things on your plate that aren't Workbench's own sessions or meetings. */
+export const TAGGABLE = /^(task|jira|slack|review):/;
+
+/** The score part a tag adds: "you tagged it for today", or since when if it's carried over. */
+export function tagLabel(tag: TodayTag, day: string): string {
+  return tag.day === day ? 'you tagged it for today' : `you tagged it for ${tag.day}, carried over`;
 }
 
 export interface PlanBlock {
@@ -69,10 +89,12 @@ export interface PlanState {
   error: string | null;
   /** "sonnet · 52.1s · $0.210" */
   detail: string | null;
+  /** What you tagged for today. */
+  tags: TodayTag[];
 }
 
 export function emptyPlanState(): PlanState {
-  return { running: false, startedAt: null, finishedAt: null, plan: null, error: null, detail: null };
+  return { running: false, startedAt: null, finishedAt: null, plan: null, error: null, detail: null, tags: [] };
 }
 
 export interface PlanInput {
@@ -90,6 +112,8 @@ export interface PlanInput {
   reviews: readonly ReviewRequest[];
   /** Mentions and DMs waiting on you; null when Slack is off. */
   slack: readonly SlackItem[] | null;
+  /** What you tagged for today: always listed, and scored higher. */
+  tags?: readonly TodayTag[];
 }
 
 function hhmm(iso: string): string {
@@ -104,12 +128,13 @@ export function planSources(b: PlanInput): PlanSource[] {
   const out: PlanSource[] = [];
   const day = localDay(b.now);
   const score = new Scorer({ now: b.now, day, items: b.items, tickets: b.tickets, meetings: b.meetings });
+  const tagged = new Map((b.tags ?? []).map((t) => [t.ref, t]));
   for (const m of b.meetings.filter((m) => m.responseStatus !== 'declined').sort((x, y) => x.start.localeCompare(y.start))) {
     const answer = m.responseStatus === 'needsAction' ? ', not answered' : m.responseStatus === 'tentative' ? ', tentative' : '';
     out.push({ ref: `meeting:${m.id}`, kind: 'meeting', title: m.title, detail: `${m.allDay ? 'all day' : `${hhmm(m.start)}–${hhmm(m.end)}`}${answer}`, url: m.joinUrl ?? m.htmlLink ?? null, id: m.id, score: score.meeting(m) });
   }
   const byId = new Map(b.items.map((i) => [i.id, i]));
-  const urgency = (i: Item) => (i.flag ? 0 : i.due && i.due < day ? 1 : i.due === day ? 2 : i.due ? 3 : 4);
+  const urgency = (i: Item) => (tagged.has(`task:${i.id}`) ? -1 : i.flag ? 0 : i.due && i.due < day ? 1 : i.due === day ? 2 : i.due ? 3 : 4);
   const tasks = b.items.filter((i) => i.kind === 'task' && i.status === 'open').sort((x, y) => urgency(x) - urgency(y) || (x.due ?? '9').localeCompare(y.due ?? '9'));
   for (const t of tasks.slice(0, 80)) {
     const parent = t.parentId ? byId.get(t.parentId)?.title : undefined;
@@ -137,7 +162,11 @@ export function planSources(b: PlanInput): PlanSource[] {
   for (const m of b.slack ?? []) {
     out.push({ ref: `slack:${m.id}`, kind: 'slack', title: `${m.kind === 'dm' ? `DM from ${m.author}` : `${m.author} in ${m.channelName}`}: “${oneLine(m.text, 120)}”`, detail: `${m.at.slice(0, 16).replace('T', ' ')} UTC, not answered`, url: m.permalink, id: null, score: score.slack(m) });
   }
-  return out;
+  // What you tagged scores higher, whatever else it has.
+  return out.map((src) => {
+    const tag = tagged.get(src.ref);
+    return tag ? { ...src, score: withPart(src.score, { label: tagLabel(tag, day), points: POINTS.tagged }) } : src;
+  });
 }
 
 export function localDay(d: Date): string {
@@ -219,6 +248,9 @@ export function planPrompt(b: PlanInput, sources: readonly PlanSource[]): string
     ...group('session', 'Claude agent sessions and chats', 'none'),
     ...group('review', 'Pull requests waiting on my review', 'none'),
     ...(b.slack ? group('slack', 'Slack mentions and DMs I haven’t answered (last 48 hours)', 'none') : ['Slack: not connected to Workbench.', '']),
+    ...((b.tags ?? []).length
+      ? ['I tagged these for today; each must be in attention, with a when, why and next step:', ...(b.tags ?? []).map((t) => `- [${t.ref}]${t.day === localDay(b.now) ? '' : ` (tagged ${t.day}, carried over)`}`), '']
+      : []),
     'My initiatives (for newTasks.parentId):',
     ...(initiatives.length ? initiatives.map((i) => `- ${i.id}: ${i.title}`) : ['- none']),
     '',
@@ -242,11 +274,16 @@ export function planPrompt(b: PlanInput, sources: readonly PlanSource[]): string
   ].join('\n');
 }
 
+/** An entry for something you tagged that Claude hasn't written up. */
+export function taggedEntry(source: PlanSource, tag: TodayTag): PlanEntry {
+  return { source, why: 'You tagged it for today.', action: '', when: 'today', score: source.score, tagged: tag.day, added: true };
+}
+
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const text = (v: unknown, max: number) => (typeof v === 'string' ? oneLine(v, max) : '');
 
 /** The run's answer made safe: entries for unknown refs dropped, one per ref, times checked. */
-export function planFrom(raw: unknown, sources: readonly PlanSource[], day: string): Omit<DayPlan, 'proposalId'> & { newTasks: unknown[] } {
+export function planFrom(raw: unknown, sources: readonly PlanSource[], day: string, tags: readonly TodayTag[] = []): Omit<DayPlan, 'proposalId'> & { newTasks: unknown[] } {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const byRef = new Map(sources.map((s) => [s.ref, s]));
   const seen = new Set<string>();
@@ -258,6 +295,13 @@ export function planFrom(raw: unknown, sources: readonly PlanSource[], day: stri
     seen.add(source.ref);
     const when: When = o.when === 'now' || o.when === 'this-week' ? o.when : 'today';
     attention.push({ source, why: text(o.why, 300), action: text(o.action, 300), when, score: adjusted(source.score, o.adjust, o.adjustReason) });
+  }
+  // What you tagged is on the plan whatever Claude said.
+  for (const t of tags) {
+    const source = byRef.get(t.ref);
+    const entry = attention.find((e) => e.source.ref === t.ref);
+    if (entry) entry.tagged = t.day;
+    else if (source) attention.push(taggedEntry(source, t));
   }
   // Highest score first; ties keep Claude's order.
   attention.sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));

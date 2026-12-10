@@ -13,7 +13,7 @@ import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, type 
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
-import { PlanService } from './plan.ts';
+import { PlanError, PlanService } from './plan.ts';
 import { WrapUpError, WrapUpService } from './wrapups.ts';
 import { PrReviewError, PrReviewService } from './prReview.ts';
 import { BackupService } from './backup.ts';
@@ -330,7 +330,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // Workshop: work items for improving Workbench itself.
   app.setErrorHandler(async (err, _req, reply) => {
-    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError) {
+    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError || err instanceof PlanError) {
       return reply.code(err.status).send({ error: err.message });
     }
     const e = err as { statusCode?: number; message?: string };
@@ -843,6 +843,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     void plan!.run();
     return plan!.get();
   });
+  // Tag something for today, or untag it.
+  app.post<{ Body: { ref?: unknown } }>('/api/today', async (req) => plan!.tag(typeof req.body?.ref === 'string' ? req.body.ref.slice(0, 600) : ''));
+  app.post<{ Body: { ref?: unknown } }>('/api/today/remove', async (req) => plan!.untag(typeof req.body?.ref === 'string' ? req.body.ref : ''));
   app.post<{ Body: { ref?: unknown; mark?: unknown } }>('/api/assistant/plan/mark', async (req, reply) => {
     const ref = typeof req.body?.ref === 'string' ? req.body.ref : '';
     const mark = req.body?.mark;

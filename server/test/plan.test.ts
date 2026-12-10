@@ -134,4 +134,40 @@ describe('Plan my day', () => {
     expect((await call('GET', '/api/assistant/plan')).json().plan.marks).toEqual({ [ref]: 'ignored' });
     expect((await call('POST', '/api/assistant/plan/mark', { ref, mark: null })).json().plan.marks).toEqual({});
   });
+
+  it('puts what you tag on the plan: at once without a run, and in every plan until you’re done', async () => {
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'Write the doc' })).json();
+    const ref = `task:${task.id}`;
+    // Only things the plan can show.
+    expect((await call('POST', '/api/today', { ref: 'session:x' })).statusCode).toBe(400);
+    expect((await call('POST', '/api/today', { ref: 'task:nope' })).statusCode).toBe(404);
+    expect((await call('POST', '/api/today', { ref })).json().tags).toEqual([{ ref, day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+
+    // Claude is told, and what it leaves out is added anyway, scored higher.
+    writeFileSync(path.join(dir, 'answer'), result({ summary: 's', attention: [{ ref: `review:${PR}`, why: 'w', action: 'a', when: 'now' }], schedule: [], newTasks: [] }));
+    const s = await planned();
+    expect(readFileSync(path.join(dir, 'prompt'), 'utf8')).toContain(`I tagged these for today; each must be in attention, with a when, why and next step:\n- [${ref}]`);
+    const added = s.plan.attention.find((e: { source: { ref: string } }) => e.source.ref === ref);
+    expect(added).toMatchObject({ added: true, when: 'today', why: 'You tagged it for today.' });
+    expect(added.score.parts).toContainEqual({ label: 'you tagged it for today', points: 25 });
+
+    // Tagging into today's plan needs no run: the review gets the tag's points in place.
+    const runs = readFileSync(path.join(dir, 'args'), 'utf8');
+    const review = `review:${PR}`;
+    const before = s.plan.attention.find((e: { source: { ref: string } }) => e.source.ref === review).score.total;
+    const tagged = (await call('POST', '/api/today', { ref: review })).json();
+    const entry = tagged.plan.attention.find((e: { source: { ref: string } }) => e.source.ref === review);
+    expect(entry.tagged).toBeTruthy();
+    expect(entry.added).toBeUndefined();
+    expect(entry.score.total).toBe(Math.min(100, before + 25));
+    expect(readFileSync(path.join(dir, 'args'), 'utf8')).toBe(runs);
+
+    // Untagging: an entry only there for the tag leaves; one Claude wrote up stays, without the points.
+    const untagged = (await call('POST', '/api/today/remove', { ref })).json();
+    expect(untagged.plan.attention.some((e: { source: { ref: string } }) => e.source.ref === ref)).toBe(false);
+    // Marking ✓ ends a tag, and the entry stays.
+    const marked = (await call('POST', '/api/assistant/plan/mark', { ref: review, mark: 'done' })).json();
+    expect(marked.tags).toEqual([]);
+    expect(marked.plan.attention.some((e: { source: { ref: string } }) => e.source.ref === review)).toBe(true);
+  });
 });

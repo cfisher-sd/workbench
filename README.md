@@ -317,6 +317,7 @@ Claude, for talking things through rather than changing code. On the tab:
     - **Today's meetings:** one that's on now or starts within 2 hours +20, later today +10, an invite
       you haven't answered +5. A ticket or initiative named in a meeting still to come today +10.
     - **Flags and recency:** a flag +15. Activity in the last day +8, or in the last 3 days +4.
+    - **Tagged by you:** +25 (see Tag for today below).
 
     Claude sees each score and its parts. It may move one by up to 20 either way, only for something
     it read (a thread that says it's urgent, a ticket comment), and that reason becomes a part of the
@@ -331,6 +332,11 @@ Claude, for talking things through rather than changing code. On the tab:
   - Mark each entry done (**✓**, a soft green header and border) or ignored (**✕**, soft red); unmarked
     ones have a white border. Press the same mark again to clear it. Marks are kept with the plan.
   - Press an entry's title to fold it or open it. Marking one folds it.
+  - **Tag for today:** **+ Today** on a task, a Jira inbox ticket, a Slack mention or DM, or a review
+    request puts it on the plan. Today's plan gets it at once, with no Claude run, as "You tagged it for
+    today"; the next **Plan again** must include it, with a next step. A tag adds +25 to its score and
+    shows a ★. It carries over to the next day ("carried over from …") until you untag it (★ Today),
+    mark it ✓ on the plan, or it's dealt with (the task done, the message answered, the review given).
   - A finished plan lights the Assistant tab. The last plan is kept; **Plan again** replaces it.
 - **Today's thread:** on weekday mornings (08:30 by default; Settings → Agents) Workbench starts a chat
   with what it knows about the day: today's meetings (declined ones left out), tasks due or overdue,

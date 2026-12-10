@@ -1,5 +1,6 @@
 import { dueLabel, pathOf, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
+import { TodayButton } from '../today.tsx';
 import { go } from '../route.ts';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
@@ -49,6 +50,7 @@ export function TaskRow({ task, items, now, open, toggle, onError, showParent = 
           {task.notes && <span className="muted small" title={task.notes}>✎</span>}
         </span>
         </div>
+        {!done && <TodayButton refId={`task:${task.id}`} onError={onError} />}
         {move && (
           <span className="row-actions">
             <button type="button" className="btn small" disabled={!move.up} aria-label={`Move “${task.title}” up`} onClick={() => act(api.moveItem(task.id, -1))}>

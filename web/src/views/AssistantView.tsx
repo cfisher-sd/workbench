@@ -8,6 +8,7 @@ import { WrapUpCard } from '../components/WrapUpCard.tsx';
 import type { WrapUp } from '../../../shared/wrapup.ts';
 import type { PrReview } from '../../../shared/prReview.ts';
 import { PrReviewPage } from '../components/PrReviewPage.tsx';
+import { TodayButton } from '../today.tsx';
 import type { ReviewRequest, ReviewState } from '../../../shared/reviews.ts';
 import type { Settings } from '../../../shared/settings.ts';
 import { api } from '../api.ts';
@@ -174,6 +175,7 @@ function ReviewRow({ r, chat, local, now, busy, onChat, onLocal }: { r: ReviewRe
         </p>
       </div>
       <div className="row-actions">
+        <TodayButton refId={`review:${r.url}`} />
         {chat ? (
           <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: chat.id })}>
             Open chat

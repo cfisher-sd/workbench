@@ -42,6 +42,8 @@ export const POINTS = {
   meetingSoon: 20,
   meetingLater: 10,
   inviteUnanswered: 5,
+  /** You tagged it for today. */
+  tagged: 25,
 };
 
 const IMPORTANCE = { 3: 'high', 2: 'medium', 1: 'low' } as Record<number, string>;
@@ -222,6 +224,16 @@ export function adjusted(base: Score, adjust: unknown, reason: unknown): Score {
   const why = typeof reason === 'string' ? reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   if (n === 0 || !why) return base;
   return total([...base.parts, { label: `Claude: ${why}`, points: n }]);
+}
+
+/** A score with one more part. */
+export function withPart(base: Score, part: ScorePart): Score {
+  return total([...base.parts, part]);
+}
+
+/** A score without the parts whose label starts with `prefix`. */
+export function withoutPart(base: Score, prefix: string): Score {
+  return total(base.parts.filter((p) => !p.label.startsWith(prefix)));
 }
 
 /** "overdue 2 days +30, high importance +20" */
