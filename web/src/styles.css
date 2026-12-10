@@ -360,6 +360,31 @@ input[type='range'] { max-width: 240px; padding: 0; }
 .done-list.nested { margin-top: 12px; }
 .done-list.nested summary { font-weight: 500; font-size: 14px; }
 
+/* The board: a column per initiative, full height, scrolling sideways; each column scrolls down. */
+.page.init-page { max-width: none; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding-bottom: 16px; }
+.init-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.init-page-head h1 { margin-bottom: 2px; }
+.init-page-head p { margin: 0; }
+.init-page-head .add-row.compact { width: min(420px, 100%); }
+.init-board { flex: 1; min-height: 0; display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; scroll-snap-type: x proximity; }
+.init-col { flex: 0 0 min(400px, 86vw); display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; scroll-snap-align: start; }
+.init-col.pinned { border-color: var(--brass-dim); }
+.init-col-head { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.init-col-titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.init-col-title { margin: 0; font-size: 17px; min-width: 0; }
+.init-col-title .init-title { font-size: 17px; }
+.init-col-head .init-meta { flex: none; }
+.init-col-head .flag-note { margin: 0; }
+.init-col-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px 14px; }
+.init-col-body > .item-detail { margin: 4px 0 10px; }
+.init-col .initiative { margin-top: 10px; }
+.init-col .initiative > .init-meta { display: flex; margin: 4px 0 0 28px; }
+.init-col .init-body { margin-left: 12px; }
+.add-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.pin-btn.on { border-color: var(--brass); color: var(--brass); }
+.pill.importance-3 { border-color: var(--brass); color: var(--brass); }
+.done-col { background: transparent; border-style: dashed; }
+
 @media (max-width: 640px) {
   .init-body { margin-left: 8px; }
   .item-detail { margin-left: 0; }

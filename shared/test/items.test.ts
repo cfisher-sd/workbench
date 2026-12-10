@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanDay, dueLabel, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
+import { cleanDay, dueLabel, initiativeOrder, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
 
 const NOW = new Date(2026, 11, 9, 12, 0);
 
@@ -14,7 +14,7 @@ function item(id: string, extra: Partial<Item> = {}): Item {
     due: null,
     links: [],
     closedBy: null,
-    pinned: false, importance: null,
+    pinned: false, importance: null, pinnedFirst: false,
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     doneAt: null,
@@ -120,5 +120,25 @@ describe('the Tasks view', () => {
     expect(dueLabel('2026-12-08', NOW)).toBe('overdue 1 day');
     expect(dueLabel('2026-12-09', NOW)).toBe('today');
     expect(dueLabel('2026-12-10', NOW)).toBe('tomorrow');
+  });
+});
+
+describe('initiativeOrder', () => {
+  const items = [
+    item('old', { kind: 'initiative', updatedAt: '2026-11-01T00:00:00Z' }),
+    item('busy', { kind: 'initiative', updatedAt: '2026-11-02T00:00:00Z' }),
+    item('deep', { kind: 'initiative', parentId: 'busy', updatedAt: '2026-11-03T00:00:00Z' }),
+    item('task', { parentId: 'deep', updatedAt: '2026-12-08T00:00:00Z' }),
+    item('fresh', { kind: 'initiative', updatedAt: '2026-12-05T00:00:00Z' }),
+    item('pin', { kind: 'initiative', pinnedFirst: true, updatedAt: '2026-10-01T00:00:00Z' }),
+  ];
+  it('counts activity anywhere underneath', () => {
+    expect(lastActivity(items, 'busy')).toBe('2026-12-08T00:00:00Z');
+    expect(lastActivity(items, 'old')).toBe('2026-11-01T00:00:00Z');
+  });
+
+  it('puts pinned first, then the most recently active', () => {
+    const top = items.filter((i) => i.kind === 'initiative' && i.parentId === null);
+    expect(initiativeOrder(items, top).map((i) => i.id)).toEqual(['pin', 'busy', 'fresh', 'old']);
   });
 });

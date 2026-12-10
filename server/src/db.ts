@@ -100,6 +100,8 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE sessions ADD COLUMN day TEXT; CREATE INDEX sessions_day ON sessions(day);`,
   // 6: how much an initiative matters (1 low, 2 medium, 3 high; null not set).
   `ALTER TABLE items ADD COLUMN importance INTEGER;`,
+  // 7: an initiative pinned to the front of Initiatives (and scored higher on the day plan).
+  `ALTER TABLE items ADD COLUMN pinned_first INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

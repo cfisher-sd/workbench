@@ -41,6 +41,7 @@ interface ItemRow {
   closed_by: string | null;
   pinned: number;
   importance: number | null;
+  pinned_first: number;
   created_at: string;
   updated_at: string;
   done_at: string | null;
@@ -100,6 +101,7 @@ export class ItemStore {
       closedBy: r.closed_by,
       pinned: r.pinned === 1,
       importance: r.importance,
+      pinnedFirst: r.pinned_first === 1,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
       doneAt: r.done_at,
@@ -139,6 +141,7 @@ export class ItemStore {
       closedBy: null,
       pinned: false,
       importance: null,
+      pinnedFirst: false,
       createdAt: at,
       updatedAt: at,
       doneAt: null,
@@ -171,6 +174,10 @@ export class ItemStore {
       if (patch.due !== null && next.due === null) throw new ItemError(400, 'Due must be a date, YYYY-MM-DD.');
     }
     if (patch.pinned !== undefined) next.pinned = patch.pinned === true;
+    if (patch.pinnedFirst !== undefined) {
+      if (patch.pinnedFirst && next.kind !== 'initiative') throw new ItemError(400, 'Only an initiative can be pinned.');
+      next.pinnedFirst = patch.pinnedFirst === true;
+    }
     if (patch.importance !== undefined) {
       next.importance = cleanImportance(patch.importance);
       if (patch.importance !== null && next.importance === null) throw new ItemError(400, 'Importance is 1, 2, 3 or null.');
@@ -277,8 +284,8 @@ export class ItemStore {
 
   private async save(items: Item[]): Promise<void> {
     const db = this.db;
-    const values = (i: Item): [string, string, string, string, string | null, string | null, string | null, number, number | null, string, string, string | null, string | null, string | null, string | null, string] => [
-      i.kind, i.title, i.notes, i.status, i.parentId, i.due, i.closedBy, i.pinned ? 1 : 0, i.importance, i.createdAt, i.updatedAt, i.doneAt, i.titleSource, i.flag?.at ?? null, i.flag?.text ?? null, JSON.stringify(i.history),
+    const values = (i: Item): [string, string, string, string, string | null, string | null, string | null, number, number | null, number, string, string, string | null, string | null, string | null, string | null, string] => [
+      i.kind, i.title, i.notes, i.status, i.parentId, i.due, i.closedBy, i.pinned ? 1 : 0, i.importance, i.pinnedFirst ? 1 : 0, i.createdAt, i.updatedAt, i.doneAt, i.titleSource, i.flag?.at ?? null, i.flag?.text ?? null, JSON.stringify(i.history),
     ];
     const writeLinks = (item: Item) => {
       db.run('DELETE FROM item_links WHERE item_id = ?', item.id);
@@ -297,15 +304,15 @@ export class ItemStore {
       syncRows(this.items, items, {
         insert: (item, pos) => {
           db.run(
-            `INSERT INTO items (id, position, kind, title, notes, status, parent_id, due, closed_by, pinned, importance, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO items (id, position, kind, title, notes, status, parent_id, due, closed_by, pinned, importance, pinned_first, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             item.id, pos, ...values(item),
           );
           writeLinks(item);
         },
         update: (item, before, pos) => {
           db.run(
-            `UPDATE items SET position = ?, kind = ?, title = ?, notes = ?, status = ?, parent_id = ?, due = ?, closed_by = ?, pinned = ?, importance = ?, created_at = ?, updated_at = ?,
+            `UPDATE items SET position = ?, kind = ?, title = ?, notes = ?, status = ?, parent_id = ?, due = ?, closed_by = ?, pinned = ?, importance = ?, pinned_first = ?, created_at = ?, updated_at = ?,
              done_at = ?, title_source = ?, flag_at = ?, flag_text = ?, history = ? WHERE id = ?`,
             pos, ...values(item), item.id,
           );

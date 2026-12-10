@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { childrenOf, dueLabel, pathOf, progress, type Item, type ItemKind } from '../../../shared/items.ts';
+import { childrenOf, dueLabel, initiativeOrder, pathOf, progress, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { FlagNote } from '../components/FlagNote.tsx';
 import { ItemDetail } from '../components/ItemDetail.tsx';
@@ -7,24 +7,35 @@ import { LinkChips } from '../components/LinkChips.tsx';
 import { TaskRow } from '../components/TaskRow.tsx';
 import { useNow } from '../useNow.ts';
 
-/** Long-term initiatives, each a tree of sub-initiatives and tasks. */
+const IMPORTANCE: Record<number, string> = { 3: 'high', 2: 'medium', 1: 'low' };
+
+/**
+ * Long-term initiatives as a board: each one a full-height column, pinned ones first, then the most
+ * recently active; the board scrolls sideways. Inside a column everything is open and stacked, and the
+ * column scrolls on its own.
+ */
 export function InitiativesView({ items, focus }: { items: Item[]; focus?: string }) {
   const now = new Date(useNow(60_000));
   const [error, setError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  // Sub-initiatives start open; this holds the ones you folded (or, done ones, opened).
+  const [toggled, setToggled] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<string | null>(null);
 
-  // Arriving at an initiative (from a task's chip): open it and everything above it.
+  // Arriving at an initiative (from a task's chip): unfold everything above it and bring it into view.
   useEffect(() => {
     if (!focus) return;
-    setExpanded((cur) => new Set([...cur, focus, ...pathOf(items, focus).map((p) => p.id)]));
-    setTimeout(() => document.getElementById(`item-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    setToggled((cur) => {
+      const next = new Set(cur);
+      for (const p of [...pathOf(items, focus), items.find((i) => i.id === focus)]) if (p && p.status === 'open') next.delete(p.id);
+      return next;
+    });
+    setTimeout(() => document.getElementById(`item-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }), 50);
     // Only when the focus changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
   const toggle = (id: string) =>
-    setExpanded((cur) => {
+    setToggled((cur) => {
       const next = new Set(cur);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -32,34 +43,42 @@ export function InitiativesView({ items, focus }: { items: Item[]; focus?: strin
     });
 
   const top = childrenOf(items, null).filter((i) => i.kind === 'initiative');
-  const openTop = top.filter((i) => i.status === 'open');
+  const openTop = initiativeOrder(items, top.filter((i) => i.status === 'open'));
   const closedTop = top.filter((i) => i.status !== 'open');
-  const ctx: Ctx = { items, now, expanded, toggle, editing, setEditing, onError: setError };
+  const ctx: Ctx = { items, now, toggled, toggle, editing, setEditing, onError: setError };
 
   return (
-    <section className="page">
-      <h1>Initiatives</h1>
-      <p className="muted lead">Longer-term work. Each can hold tasks and sub-initiatives, and link to any number of Jira tickets.</p>
-      <AddItem kind="initiative" parentId={null} placeholder="Add an initiative" onError={setError} />
+    <section className="page init-page">
+      <div className="init-page-head">
+        <div>
+          <h1>Initiatives</h1>
+          <p className="muted small">Pinned first, then the most recently active. Each holds tasks and sub-initiatives, and links to any number of Jira tickets.</p>
+        </div>
+        <AddItem kind="initiative" parentId={null} placeholder="Add an initiative" onError={setError} compact />
+      </div>
       {error && <p className="error">{error}</p>}
-      {openTop.length === 0 && <p className="muted">No open initiatives.</p>}
-      <ul className="initiatives">
-        {openTop.map((i, idx) => (
-          <InitiativeNode key={i.id} item={i} ctx={ctx} depth={0} move={{ up: idx > 0, down: idx < openTop.length - 1 }} />
+      <div className="init-board">
+        {openTop.length === 0 && <p className="muted">No open initiatives.</p>}
+        {openTop.map((i) => (
+          <InitiativeColumn key={i.id} item={i} ctx={ctx} />
         ))}
-      </ul>
-      {closedTop.length > 0 && (
-        <details className="done-list">
-          <summary>
-            Done and dropped <span className="count">{closedTop.length}</span>
-          </summary>
-          <ul className="initiatives">
-            {closedTop.map((i) => (
-              <InitiativeNode key={i.id} item={i} ctx={ctx} depth={0} />
-            ))}
-          </ul>
-        </details>
-      )}
+        {closedTop.length > 0 && (
+          <section className="init-col done-col">
+            <div className="init-col-head">
+              <h2 className="init-col-title muted">
+                Done and dropped <span className="count">{closedTop.length}</span>
+              </h2>
+            </div>
+            <div className="init-col-body">
+              <ul className="initiatives">
+                {closedTop.map((i) => (
+                  <InitiativeNode key={i.id} item={i} ctx={ctx} depth={1} />
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+      </div>
     </section>
   );
 }
@@ -67,50 +86,153 @@ export function InitiativesView({ items, focus }: { items: Item[]; focus?: strin
 interface Ctx {
   items: Item[];
   now: Date;
-  expanded: Set<string>;
+  toggled: Set<string>;
   toggle: (id: string) => void;
   editing: string | null;
   setEditing: (id: string | null) => void;
   onError: (m: string | null) => void;
 }
 
-function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; depth: number; move?: { up: boolean; down: boolean } }) {
-  const { items, now, expanded, toggle, editing, setEditing, onError } = ctx;
-  const isOpen = expanded.has(item.id);
-  const { done, total } = progress(items, item.id);
+/** An initiative's progress, target, importance and links. */
+function InitMeta({ item, ctx }: { item: Item; ctx: Ctx }) {
+  const { done, total } = progress(ctx.items, item.id);
+  return (
+    <span className="init-meta">
+      {total > 0 && (
+        <span className="progress" title={`${done} of ${total} tasks done`}>
+          <span className="progress-bar">
+            <span style={{ width: `${Math.round((done / total) * 100)}%` }} />
+          </span>
+          <span className="muted small">
+            {done}/{total}
+          </span>
+        </span>
+      )}
+      {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, ctx.now)}</span>}
+      {item.importance !== null && <span className={`pill importance-${item.importance}`}>{IMPORTANCE[item.importance]} importance</span>}
+      {item.status === 'dropped' && <span className="pill">dropped</span>}
+      {item.closedBy === 'jira' && <span className="pill">closed by Jira</span>}
+      <LinkChips links={item.links} />
+    </span>
+  );
+}
+
+/** A top-level initiative: its head stays put, its contents scroll. */
+function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
+  const { items, editing, setEditing, onError } = ctx;
+  const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
+  return (
+    <section id={`item-${item.id}`} className={`init-col${item.pinnedFirst ? ' pinned' : ''}`}>
+      <div className="init-col-head">
+        <div className="init-col-titlebar">
+          <h2 className="init-col-title">
+            <button type="button" className="init-title" onClick={() => setEditing(editing === item.id ? null : item.id)}>
+              {item.title}
+            </button>
+          </h2>
+          <span className="row-actions">
+            <button
+              type="button"
+              className={`btn small pin-btn${item.pinnedFirst ? ' on' : ''}`}
+              aria-pressed={item.pinnedFirst}
+              title={item.pinnedFirst ? 'Pinned: first on this board, and +10 on the day plan. Press to unpin.' : 'Pin it first, and score its work higher on the day plan'}
+              onClick={() => act(api.updateItem(item.id, { pinnedFirst: !item.pinnedFirst }))}
+            >
+              {item.pinnedFirst ? '📌 Pinned' : '📌 Pin'}
+            </button>
+            <button type="button" className="btn small" aria-pressed={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)}>
+              {editing === item.id ? 'Close' : 'Edit'}
+            </button>
+          </span>
+        </div>
+        <InitMeta item={item} ctx={ctx} />
+        <FlagNote item={item} />
+      </div>
+      <div className="init-col-body">
+        {editing === item.id && <ItemDetail key={item.id} item={item} items={items} onError={onError} />}
+        <InitContents item={item} ctx={ctx} depth={0} />
+      </div>
+    </section>
+  );
+}
+
+/** What an initiative holds, stacked: notes, open tasks, sub-initiatives, adding, then what's finished. */
+function InitContents({ item, ctx, depth }: { item: Item; ctx: Ctx; depth: number }) {
+  const { items, now, editing, setEditing, onError } = ctx;
   const kids = childrenOf(items, item.id);
-  const subs = kids.filter((k) => k.kind === 'initiative');
-  const openSubs = subs.filter((k) => k.status === 'open');
-  const tasks = kids.filter((k) => k.kind === 'task');
-  const openTasks = tasks.filter((k) => k.status === 'open');
+  const openSubs = kids.filter((k) => k.kind === 'initiative' && k.status === 'open');
+  const openTasks = kids.filter((k) => k.kind === 'task' && k.status === 'open');
   const closedKids = kids.filter((k) => k.status !== 'open');
+  return (
+    <>
+      {item.notes && editing !== item.id && <p className="item-details">{item.notes}</p>}
+      {openTasks.length > 0 && (
+        <ul className="tasks">
+          {openTasks.map((t, i) => (
+            <TaskRow
+              key={t.id}
+              task={t}
+              items={items}
+              now={now}
+              open={editing === t.id}
+              toggle={() => setEditing(editing === t.id ? null : t.id)}
+              onError={onError}
+              showParent={false}
+              move={{ up: i > 0, down: i < openTasks.length - 1 }}
+            />
+          ))}
+        </ul>
+      )}
+      {openTasks.length === 0 && openSubs.length === 0 && item.status === 'open' && <p className="muted small">Nothing here yet.</p>}
+      {openSubs.length > 0 && (
+        <ul className="initiatives">
+          {openSubs.map((s, i) => (
+            <InitiativeNode key={s.id} item={s} ctx={ctx} depth={depth + 1} move={{ up: i > 0, down: i < openSubs.length - 1 }} />
+          ))}
+        </ul>
+      )}
+      {item.status === 'open' && (
+        <div className="add-stack">
+          <AddItem kind="task" parentId={item.id} placeholder="Add a task" onError={onError} compact />
+          <AddItem kind="initiative" parentId={item.id} placeholder="Add a sub-initiative" onError={onError} compact />
+        </div>
+      )}
+      {closedKids.length > 0 && (
+        <details className="done-list nested">
+          <summary>
+            Done and dropped <span className="count">{closedKids.length}</span>
+          </summary>
+          <ul className="tasks">
+            {closedKids.map((k) =>
+              k.kind === 'task' ? (
+                <TaskRow key={k.id} task={k} items={items} now={now} open={editing === k.id} toggle={() => setEditing(editing === k.id ? null : k.id)} onError={onError} showParent={false} />
+              ) : (
+                <InitiativeNode key={k.id} item={k} ctx={ctx} depth={depth + 1} />
+              ),
+            )}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+/** A sub-initiative (or a finished one): a card in its column, open unless it's finished or you folded it. */
+function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; depth: number; move?: { up: boolean; down: boolean } }) {
+  const { items, toggled, toggle, editing, setEditing, onError } = ctx;
+  const startsOpen = item.status === 'open';
+  const isOpen = startsOpen !== toggled.has(item.id);
   const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
 
   return (
     <li id={`item-${item.id}`} className={`card initiative depth-${Math.min(depth, 3)}${item.status !== 'open' ? ' is-done' : ''}`}>
       <div className="init-head">
-        <button type="button" className="disclosure" aria-expanded={isOpen} aria-label={isOpen ? `Collapse ${item.title}` : `Expand ${item.title}`} onClick={() => toggle(item.id)}>
+        <button type="button" className="disclosure" aria-expanded={isOpen} aria-label={isOpen ? `Fold ${item.title}` : `Open ${item.title}`} onClick={() => toggle(item.id)}>
           {isOpen ? '▾' : '▸'}
         </button>
         <button type="button" className="init-title" onClick={() => toggle(item.id)}>
           {item.title}
         </button>
-        <span className="init-meta">
-          {total > 0 && (
-            <span className="progress" title={`${done} of ${total} tasks done`}>
-              <span className="progress-bar">
-                <span style={{ width: `${Math.round((done / total) * 100)}%` }} />
-              </span>
-              <span className="muted small">
-                {done}/{total}
-              </span>
-            </span>
-          )}
-          {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
-          {item.status === 'dropped' && <span className="pill">dropped</span>}
-          {item.closedBy === 'jira' && <span className="pill">closed by Jira</span>}
-          <LinkChips links={item.links} />
-        </span>
         <span className="row-actions">
           {move && (
             <>
@@ -127,57 +249,12 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
           </button>
         </span>
       </div>
+      <InitMeta item={item} ctx={ctx} />
       <FlagNote item={item} />
       {editing === item.id && <ItemDetail key={item.id} item={item} items={items} onError={onError} />}
       {isOpen && (
         <div className="init-body">
-          {item.notes && editing !== item.id && <p className="item-details">{item.notes}</p>}
-          {openTasks.length > 0 && (
-            <ul className="tasks">
-              {openTasks.map((t, i) => (
-                <TaskRow
-                  key={t.id}
-                  task={t}
-                  items={items}
-                  now={now}
-                  open={editing === t.id}
-                  toggle={() => setEditing(editing === t.id ? null : t.id)}
-                  onError={onError}
-                  showParent={false}
-                  move={{ up: i > 0, down: i < openTasks.length - 1 }}
-                />
-              ))}
-            </ul>
-          )}
-          {openSubs.length > 0 && (
-            <ul className="initiatives">
-              {openSubs.map((s, i) => (
-                <InitiativeNode key={s.id} item={s} ctx={ctx} depth={depth + 1} move={{ up: i > 0, down: i < openSubs.length - 1 }} />
-              ))}
-            </ul>
-          )}
-          {item.status === 'open' && (
-            <div className="add-pair">
-              <AddItem kind="task" parentId={item.id} placeholder="Add a task" onError={onError} compact />
-              <AddItem kind="initiative" parentId={item.id} placeholder="Add a sub-initiative" onError={onError} compact />
-            </div>
-          )}
-          {closedKids.length > 0 && (
-            <details className="done-list nested">
-              <summary>
-                Done and dropped <span className="count">{closedKids.length}</span>
-              </summary>
-              <ul className="tasks">
-                {closedKids.map((k) =>
-                  k.kind === 'task' ? (
-                    <TaskRow key={k.id} task={k} items={items} now={now} open={editing === k.id} toggle={() => setEditing(editing === k.id ? null : k.id)} onError={onError} showParent={false} />
-                  ) : (
-                    <InitiativeNode key={k.id} item={k} ctx={ctx} depth={depth + 1} />
-                  ),
-                )}
-              </ul>
-            </details>
-          )}
+          <InitContents item={item} ctx={ctx} depth={depth} />
         </div>
       )}
     </li>

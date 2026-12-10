@@ -56,6 +56,13 @@ describe('items API', () => {
     built = await make();
     expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === init.id).importance).toBe(3);
     expect((await call('PUT', `/api/items/${init.id}`, { importance: null })).json().importance).toBeNull();
+    // Pinning: initiatives only, kept across restarts.
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'T' })).json();
+    expect((await call('PUT', `/api/items/${task.id}`, { pinnedFirst: true })).statusCode).toBe(400);
+    expect((await call('PUT', `/api/items/${init.id}`, { pinnedFirst: true })).json().pinnedFirst).toBe(true);
+    await built.app.close();
+    built = await make();
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === init.id).pinnedFirst).toBe(true);
   });
 
   it('only lets initiatives hold items, and refuses loops', async () => {
@@ -88,7 +95,7 @@ describe('items API', () => {
 
 describe('Tasks light', () => {
   it('lights for open tasks due today or overdue', () => {
-    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
+    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
     const green = tasksGreen(
       [
         { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },

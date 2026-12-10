@@ -40,6 +40,8 @@ export interface Item {
   pinned: boolean;
   /** An initiative's importance: 1 low, 2 medium, 3 high; null not set (counts as medium). */
   importance: Importance | null;
+  /** An initiative pinned to the front of Initiatives, ahead of the most recent. */
+  pinnedFirst: boolean;
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
@@ -62,7 +64,7 @@ export interface ItemDraft {
   links?: LinkDraft[];
 }
 
-export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned' | 'importance'>>;
+export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned' | 'importance' | 'pinnedFirst'>>;
 
 export type Importance = 1 | 2 | 3;
 
@@ -164,6 +166,7 @@ export function normalizeItem(raw: unknown): Item | null {
     closedBy: status === 'open' ? null : r.closedBy === 'jira' ? 'jira' : 'you',
     pinned: r.pinned === true,
     importance: cleanImportance(r.importance),
+    pinnedFirst: r.pinnedFirst === true,
     createdAt: r.createdAt,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
     doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,
@@ -229,6 +232,18 @@ export function descendantsOf(items: readonly Item[], id: string): Item[] {
 export function progress(items: readonly Item[], id: string): { done: number; total: number } {
   const tasks = descendantsOf(items, id).filter((i) => i.kind === 'task' && i.status !== 'dropped');
   return { done: tasks.filter((t) => t.status === 'done').length, total: tasks.length };
+}
+
+/** When anything in an item last changed: it, or anything under it at any depth. */
+export function lastActivity(items: readonly Item[], id: string): string {
+  const self = items.find((i) => i.id === id);
+  return [self, ...descendantsOf(items, id)].reduce((at, i) => (i && i.updatedAt > at ? i.updatedAt : at), '');
+}
+
+/** Initiatives in the order Initiatives shows them: pinned first, then the most recently active. */
+export function initiativeOrder(items: readonly Item[], list: readonly Item[]): Item[] {
+  const at = new Map(list.map((i) => [i.id, lastActivity(items, i.id)]));
+  return [...list].sort((a, b) => Number(b.pinnedFirst) - Number(a.pinnedFirst) || at.get(b.id)!.localeCompare(at.get(a.id)!));
 }
 
 /** "Shop revamp › Checkout": the initiatives above an item, top first. */

@@ -42,6 +42,7 @@ export const POINTS = {
   meetingSoon: 20,
   meetingLater: 10,
   inviteUnanswered: 5,
+  pinnedInitiative: 10,
   /** You tagged it for today. */
   tagged: 25,
 };
@@ -99,6 +100,7 @@ export class Scorer {
     if (!init) return [];
     const imp = init.importance ?? 2;
     const parts = [{ label: `“${init.title}”: ${IMPORTANCE[imp]} importance${init.importance === null ? ' (not set)' : ''}`, points: POINTS.importance[imp] ?? 0 }];
+    if (init.pinnedFirst) parts.push({ label: `“${init.title}” is pinned`, points: POINTS.pinnedInitiative });
     if (init.due && daysUntil(this.b.day, init.due) <= 7) parts.push({ label: `initiative target ${init.due}`, points: POINTS.initiativeTarget });
     return parts;
   }

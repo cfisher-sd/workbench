@@ -10,7 +10,7 @@ const DAY = '2026-12-10';
 const OLD = '2026-11-01T00:00:00Z';
 
 const item = (p: Partial<Item>): Item => ({
-  id: 'x', kind: 'task', title: 'T', notes: '', status: 'open', parentId: null, due: null, links: [], closedBy: null, pinned: false, importance: null,
+  id: 'x', kind: 'task', title: 'T', notes: '', status: 'open', parentId: null, due: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false,
   createdAt: OLD, updatedAt: OLD, doneAt: null, history: [], titleSource: null, flag: null, ...p,
 });
 const ticket = (p: Partial<JiraTicket>): JiraTicket => ({
@@ -49,6 +49,12 @@ describe('Scorer', () => {
     ]);
     // Capped at 100.
     expect(score.total).toBe(100);
+  });
+
+  it('scores work under a pinned initiative higher', () => {
+    const pinned = item({ id: 'p', kind: 'initiative', title: 'Pinned one', importance: 1, pinnedFirst: true });
+    const s = new Scorer({ now: NOW, day: DAY, items: [pinned], tickets: [], meetings: [] });
+    expect(s.task(item({ parentId: 'p' })).parts).toEqual([{ label: '“Pinned one” is pinned', points: 10 }]);
   });
 
   it('counts an unset importance as medium, and a low one as nothing', () => {

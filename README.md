@@ -163,9 +163,13 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
 
 One store of items (the `items` and `item_links` tables), shown two ways:
 
-- **Initiatives** are long-term. Each is a card you expand into a tree of tasks and sub-initiatives,
-  with progress ("3/8": done tasks at any depth, dropped ones left out), a target date, an importance
-  (high, medium or low; not set counts as medium), notes and links. Importance feeds the day plan's score.
+- **Initiatives** are long-term, shown as a board: each top-level initiative is a full-height column,
+  and the board scrolls sideways. Pinned ones (**📌 Pin**) come first, then the most recently active
+  (a change to it or anything under it, at any depth). A column's head shows progress ("3/8": done
+  tasks at any depth, dropped ones left out), the target date, importance (high, medium or low; not set
+  counts as medium) and links; below it everything is open and stacked (notes, tasks, sub-initiatives,
+  adding, then what's finished), and the column scrolls on its own. Sub-initiatives fold with ▾.
+  Importance and pinning feed the day plan's score. Finished initiatives sit in a last column.
 - **Tasks** are short-term: tasks not under any initiative, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
   A task under an initiative lives on Initiatives, and shows on Tasks too only when it's due today or
@@ -308,7 +312,7 @@ Claude, for talking things through rather than changing code. On the tab:
   - **Score:** every entry has a score from 0 to 100 that Workbench works out (`shared/planScore.ts`),
     and the plan is ordered by it. Its parts:
     - **Initiative:** the importance of the initiative it's under (high +20, medium or not set +10,
-      low 0), and +5 when that initiative's target date is within a week.
+      low 0), +10 when it's pinned, and +5 when its target date is within a week.
     - **Due date:** the earliest of the task's own and its Jira tickets' due dates. Overdue +30, today
       +25, tomorrow +15, within a week +8.
     - **Jira:** priority (Highest +15, High +10, Medium +4), and +8 when a ticket is in progress.
