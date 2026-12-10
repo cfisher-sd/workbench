@@ -132,11 +132,7 @@ function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
     <section id={`item-${item.id}`} className={`init-col${item.pinnedFirst ? ' pinned' : ''}`}>
       <div {...look(item.id, 'init-col-head')}>
         <div className="init-col-titlebar">
-          <h2 className="init-col-title">
-            <button type="button" className="init-title" onClick={() => setEditing(editing === item.id ? null : item.id)}>
-              {item.title}
-            </button>
-          </h2>
+          <h2 className="init-col-title">{item.title}</h2>
           <span className="row-actions">
             <button
               type="button"
