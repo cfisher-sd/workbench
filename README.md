@@ -4,14 +4,14 @@ A local mission-control app for one person's workday, after Jack Beh-John's
 [Bebop](https://github.com/jbehjohn-sd/bebop). It runs on your Mac at `http://localhost:4646`,
 starts at login, and has a sidebar of tabs you can reorder or hide.
 
-**Phase 1 (this):** the skeleton. Server, sidebar, Settings, Keychain secrets, sidebar lights, keyboard
-shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
+It's built in phases. The skeleton came first (server, sidebar, Settings, Keychain secrets, sidebar
+lights, keyboard shortcuts and the LaunchAgent), then the tabs:
 
 | Tab | Phase |
 | --- | --- |
 | Calendar, with meeting warnings | 2 ✅ |
 | Slack: mentions, DMs and saved items, through Claude | 2b ✅ |
-| Initiatives and Tasks | 3 ✅ (local; Jira sync next) |
+| Initiatives and Tasks, with Jira | 3 ✅ |
 | Agents: sessions in worktrees, terminal view, finishing with a pull request | 4–7 ✅ |
 | Assistant: chats with Claude about code, initiatives and artifacts | 8 ✅ |
 | Workbench connector: sessions find and propose tasks, chats start agents | ✅ |
@@ -21,7 +21,7 @@ shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
 | Conductor, Bakery | 10 |
 
 The **Workshop**, **Calendar**, **Slack**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs
-are built: see below.
+are built: see below. Conductor and Bakery are not.
 
 ## Requirements
 
@@ -176,8 +176,8 @@ tasks Jira reopened. The Initiatives light turns green for initiatives Jira reop
 
 ### Jira
 
-Jira is a feed into Initiatives and Tasks, not a place to work. Workbench only reads Jira; it never
-changes a ticket.
+Jira is a feed into Initiatives and Tasks, not a place to work. Workbench reads Jira, and changes a
+ticket only from a wrap-up step you press (a status move or a comment; see Assistant → Wrap up).
 
 - **Connect:** Settings → Integrations → Jira. Give the site (default `https://seconddinner.atlassian.net`),
   the email you sign in with and an API token from
