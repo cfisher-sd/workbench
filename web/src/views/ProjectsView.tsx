@@ -75,11 +75,6 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
     <section className="page projects-page">
       <div className="board-head plain">
         <Breadcrumbs items={items} />
-        <span className="row-actions">
-          <button type="button" className="btn small" title="New project" onClick={() => setNaming(true)}>
-            + New project
-          </button>
-        </span>
       </div>
       <p className="muted small board-note">
         Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their entries folders inside those. Whatever you or an agent saves there shows up here.
