@@ -11,6 +11,8 @@ import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, type ChatContext, type Session } from '../../shared/agents.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
+import { handleRpc } from './mcp.ts';
+import { ProposalError, ProposalService } from './proposals.ts';
 import { BackupService } from './backup.ts';
 import { Git } from './git.ts';
 import { GitHub } from './github.ts';
@@ -155,7 +157,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     lights.setSignal('agents', agentsSignal(sessions.filter((s) => s.kind === 'agent')));
     const chats = agentsSignal(sessions.filter((s) => s.kind === 'chat'));
     const asked = reviews.get().items.map((r) => ({ key: `review:${r.url}`, text: `Review requested: ${r.repo}#${r.number} ${r.title}` }));
-    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked] });
+    const proposed = proposals.get().flatMap((p) => (p.status === 'open' ? [{ key: `proposal:${p.id}`, text: `Proposed tasks: ${p.summary} (${p.rows.length})` }] : []));
+    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked, ...proposed] });
   }
   const slackSignal = (s: SlackState) => ({
     red: null,
@@ -182,6 +185,14 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     github,
     onChange: (state) => {
       hub.publish({ type: 'reviews', reviews: state });
+      setAgentLights(agents.list());
+    },
+  });
+  const proposals = new ProposalService({
+    db,
+    items,
+    onChange: (list) => {
+      hub.publish({ type: 'proposals', proposals: list });
       setAgentLights(agents.list());
     },
   });
@@ -295,7 +306,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // Workshop: work items for improving Workbench itself.
   app.setErrorHandler(async (err, _req, reply) => {
-    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError) {
+    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError) {
       return reply.code(err.status).send({ error: err.message });
     }
     const e = err as { statusCode?: number; message?: string };
@@ -627,34 +638,32 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.get('/api/agents', async () => agents.list());
   // A session for an initiative or task, a Workshop item, or on its own. Its prompt is written here,
   // from the item's notes and linked tickets.
-  app.post<{ Body: { repoId?: unknown; title?: unknown; ticket?: unknown; branch?: unknown; dirs?: unknown; itemId?: unknown; workItemId?: unknown; notes?: unknown } }>(
-    '/api/agents/sessions',
-    async (req, reply) => {
-      const b = req.body ?? {};
-      if (typeof b.repoId !== 'string') return reply.code(400).send({ error: 'Pick a repo.' });
-      const repo = agents.repo(b.repoId);
-      const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
-      const work = typeof b.workItemId === 'string' ? workItems.list().find((w) => w.id === b.workItemId) : null;
-      if (typeof b.workItemId === 'string' && !work) return reply.code(404).send({ error: 'No such Workshop item.' });
-      const title = (typeof b.title === 'string' && b.title.trim()) || item?.title || work?.title || '';
-      const tickets = (item?.links ?? []).flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: jiraSvc.get().tickets[l.key]?.summary, url: l.url }] : []));
-      const ticket = typeof b.ticket === 'string' ? b.ticket.toUpperCase() : (tickets[0]?.key ?? null);
-      const notes = [typeof b.notes === 'string' ? b.notes : '', item?.notes ?? '', work ? [work.details, work.page ? `Noted on: ${work.page}` : ''].filter(Boolean).join('\n') : ''].filter((s) => s.trim()).join('\n\n');
-      const links = (item?.links ?? []).flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : []));
-      const session = agents.create({
-        repoId: repo.id,
-        title,
-        ticket,
-        branch: typeof b.branch === 'string' ? b.branch : undefined,
-        dirs: Array.isArray(b.dirs) ? (b.dirs as string[]) : undefined,
-        itemId: item?.id ?? null,
-        workItemId: work?.id ?? null,
-        prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, links, repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs }),
-      });
-      if (item) await items.addLink(item.id, { type: 'session', sessionId: session.id });
-      return session;
-    },
-  );
+  type SessionBody = { repoId?: unknown; title?: unknown; ticket?: unknown; branch?: unknown; dirs?: unknown; itemId?: unknown; workItemId?: unknown; notes?: unknown };
+  async function startAgentSession(b: SessionBody): Promise<Session> {
+    if (typeof b.repoId !== 'string') throw new AgentError(400, 'Pick a repo.');
+    const repo = agents.repo(b.repoId);
+    const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
+    const work = typeof b.workItemId === 'string' ? workItems.list().find((w) => w.id === b.workItemId) : null;
+    if (typeof b.workItemId === 'string' && !work) throw new AgentError(404, 'No such Workshop item.');
+    const title = (typeof b.title === 'string' && b.title.trim()) || item?.title || work?.title || '';
+    const tickets = (item?.links ?? []).flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: jiraSvc.get().tickets[l.key]?.summary, url: l.url }] : []));
+    const ticket = typeof b.ticket === 'string' ? b.ticket.toUpperCase() : (tickets[0]?.key ?? null);
+    const notes = [typeof b.notes === 'string' ? b.notes : '', item?.notes ?? '', work ? [work.details, work.page ? `Noted on: ${work.page}` : ''].filter(Boolean).join('\n') : ''].filter((s) => s.trim()).join('\n\n');
+    const links = (item?.links ?? []).flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : []));
+    const session = agents.create({
+      repoId: repo.id,
+      title,
+      ticket,
+      branch: typeof b.branch === 'string' ? b.branch : undefined,
+      dirs: Array.isArray(b.dirs) ? (b.dirs as string[]) : undefined,
+      itemId: item?.id ?? null,
+      workItemId: work?.id ?? null,
+      prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, links, repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs }),
+    });
+    if (item) await items.addLink(item.id, { type: 'session', sessionId: session.id });
+    return session;
+  }
+  app.post<{ Body: SessionBody }>('/api/agents/sessions', async (req) => startAgentSession(req.body ?? {}));
   app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/agents/sessions/:id/start', async (req) => {
     const { cols, rows } = req.body ?? {};
     return agents.startTerminal(req.params.id, typeof cols === 'number' && typeof rows === 'number' ? { cols, rows } : undefined);
@@ -749,6 +758,30 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     db.setDoc('assistant', { ...doc, lastAuto: today });
   }
   app.post('/api/assistant/today', async () => startDay());
+  // ---------- Proposed tasks, and the Workbench connector sessions use to make them ----------
+  app.get('/api/proposals', async () => proposals.get());
+  app.post<{ Params: { id: string }; Body: { rows?: unknown } }>('/api/proposals/:id/apply', async (req, reply) => {
+    const rows = req.body?.rows;
+    if (!Array.isArray(rows)) return reply.code(400).send({ error: 'Say which rows to add.' });
+    const picks = rows.flatMap((r) => {
+      const o = (r ?? {}) as { id?: unknown; title?: unknown };
+      return typeof o.id === 'string' ? [{ id: o.id, title: typeof o.title === 'string' ? o.title : undefined }] : [];
+    });
+    return proposals.apply(req.params.id, picks);
+  });
+  app.post<{ Params: { id: string } }>('/api/proposals/:id/dismiss', async (req) => proposals.dismiss(req.params.id));
+  // One JSON-RPC message from a session's connector (mcpShim.ts); only with that session's token.
+  app.post<{ Params: { sessionId: string } }>('/api/mcp/:sessionId', async (req, reply) => {
+    const token = req.headers['x-workbench-token'];
+    const session = agents.authorize(req.params.sessionId, typeof token === 'string' ? token : '');
+    const answer = await handleRpc(req.body, session, {
+      items: () => items.list(),
+      propose: (s, summary, tasks) => proposals.propose(s, summary, tasks),
+      repos: () => settings.get().agents.repos.filter((r) => r.hostsWorktrees).map((r) => ({ id: r.id, name: r.name })),
+      startAgent: (i) => startAgentSession({ repoId: i.repoId, itemId: i.itemId ?? undefined, title: i.title || undefined, notes: i.instructions }),
+    });
+    return answer ? answer : reply.code(204).send();
+  });
   // ---------- Slack, through the Claude bridge ----------
   app.get('/api/slack', async () => slack.get());
   app.post('/api/slack/refresh', async () => {

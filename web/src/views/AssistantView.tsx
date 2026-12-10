@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
+import type { Proposal } from '../../../shared/proposals.ts';
 import type { ReviewRequest, ReviewState } from '../../../shared/reviews.ts';
 import type { Settings } from '../../../shared/settings.ts';
 import { api } from '../api.ts';
@@ -12,8 +13,11 @@ function localDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** The day's thread, review requests to talk through, and chats: Claude Code in a folder, with no branch. */
-export function AssistantView({ sessions, reviews, settings, items, focus }: { sessions: Session[]; reviews: ReviewState; settings: Settings; items: readonly Item[]; focus?: string }) {
+/**
+ * The day's thread, tasks your chats proposed, review requests to talk through, and chats: Claude Code in a
+ * folder, with no branch.
+ */
+export function AssistantView({ sessions, reviews, settings, items, proposals, focus }: { sessions: Session[]; reviews: ReviewState; settings: Settings; items: readonly Item[]; proposals: readonly Proposal[]; focus?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const chats = sessions.filter((s) => s.kind === 'chat');
@@ -79,6 +83,10 @@ export function AssistantView({ sessions, reviews, settings, items, focus }: { s
         )}
       </div>
 
+      {proposals.filter((p) => p.status === 'open').map((p) => (
+        <ProposalCard key={p.id} p={p} items={items} now={now} />
+      ))}
+
       <div className="section-head">
         <h2>Waiting on your review ({reviews.items.length})</h2>
         <button type="button" className="btn small" disabled={reviews.refreshing || busy !== null} onClick={() => void run('refresh', api.refreshReviews)}>
@@ -132,5 +140,69 @@ function ReviewRow({ r, chat, now, busy, onChat }: { r: ReviewRequest; chat?: Se
         </button>
       )}
     </li>
+  );
+}
+
+/** A batch of tasks a chat proposed: tick what to keep, fix titles, then Add. */
+function ProposalCard({ p, items, now }: { p: Proposal; items: readonly Item[]; now: number }) {
+  const [keep, setKeep] = useState<Record<string, boolean>>(() => Object.fromEntries(p.rows.map((r) => [r.id, true])));
+  const [titles, setTitles] = useState<Record<string, string>>(() => Object.fromEntries(p.rows.map((r) => [r.id, r.title])));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const title = (id: string | null) => items.find((i) => i.id === id)?.title ?? 'an item that’s gone';
+  const picked = p.rows.filter((r) => keep[r.id]);
+  const act = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await f();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card proposal">
+      <div className="session-head">
+        <div>
+          <strong>Proposed: {p.summary}</strong>
+          <p className="muted small">
+            From{' '}
+            <a href={`#/assistant/${encodeURIComponent(p.sessionId)}`}>{p.sessionTitle}</a> · {ago(p.createdAt, now)}. Nothing is added until you press Add.
+          </p>
+        </div>
+      </div>
+      <ul className="proposal-rows">
+        {p.rows.map((r) => (
+          <li key={r.id} className={keep[r.id] ? '' : 'off'}>
+            <input type="checkbox" checked={keep[r.id] ?? false} onChange={(e) => setKeep((k) => ({ ...k, [r.id]: e.target.checked }))} aria-label="Keep" />
+            <div>
+              <input className="proposal-title" value={titles[r.id] ?? ''} onChange={(e) => setTitles((t) => ({ ...t, [r.id]: e.target.value }))} disabled={!keep[r.id]} />
+              <p className="muted small">
+                {r.addToId ? <>Adds to “{title(r.addToId)}”</> : r.parentId ? <>New task under “{title(r.parentId)}”</> : 'New task'}
+                {r.due && ` · due ${r.due}`}
+                {r.links.length > 0 && ` · ${r.links.map((l) => (l.type === 'jira' ? l.key : l.type === 'url' ? new URL(l.url).host : 'session')).join(', ')}`}
+                {r.reason && ` · ${r.reason}`}
+              </p>
+              {r.notes && <p className="small proposal-notes">{r.notes}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error small">{error}</p>}
+      <div className="row-actions">
+        <button
+          type="button"
+          className="btn primary small"
+          disabled={busy || picked.length === 0}
+          onClick={() => void act(() => api.applyProposal(p.id, picked.map((r) => ({ id: r.id, title: titles[r.id] ?? r.title }))))}
+        >
+          Add {picked.length}
+        </button>
+        <button type="button" className="btn small" disabled={busy} onClick={() => void act(() => api.dismissProposal(p.id))}>
+          Dismiss
+        </button>
+      </div>
+    </div>
   );
 }

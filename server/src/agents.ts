@@ -319,10 +319,16 @@ export class AgentService {
     this.deps.terms.hangup(id);
   }
 
+  /** The session whose running Claude holds this token (given to its hooks and connector); else refused. */
+  authorize(id: string, token: string): Session {
+    const want = this.tokens.get(id);
+    if (!want || token.length !== want.length || !timingSafeEqual(Buffer.from(token), Buffer.from(want))) throw new AgentError(403, 'Bad session token.');
+    return this.get(id);
+  }
+
   /** A hook from the session's Claude Code. Unknown sessions and wrong tokens are refused. */
   hook(id: string, event: string, token: string, body: unknown): void {
-    const want = this.tokens.get(id);
-    if (!want || token.length !== want.length || !timingSafeEqual(Buffer.from(token), Buffer.from(want))) throw new AgentError(403, 'Bad hook token.');
+    this.authorize(id, token);
     if (!(HOOK_EVENTS as readonly string[]).includes(event)) throw new AgentError(404, 'Unknown hook.');
     const b = (body ?? {}) as { message?: unknown; notification_type?: unknown };
     const message = typeof b.message === 'string' ? b.message.slice(0, 300) : null;

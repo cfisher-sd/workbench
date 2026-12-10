@@ -111,6 +111,8 @@ describe('naming', () => {
     expect(script).toContain(`-name 'c.jsonl'`);
     expect(script).toContain(`exec 'claude' --resume 'c' --settings '/p/s.json' --permission-mode 'auto'`);
     expect(launcherScript(s, { prompt: '/p', settings: '/s' }, 'default')).not.toContain('--permission-mode');
+    // The connector's config takes several files: the prompt comes after --, or it reads as one.
+    expect(launcherScript(s, { prompt: '/p', settings: '/s', mcp: '/m.json' }, 'default')).toContain(`--settings '/s' --mcp-config '/m.json' -- "$(cat '/p')"`);
   });
 
   it('hooks post to Workbench with the token, and never block Claude', () => {

@@ -101,6 +101,8 @@ export function briefingPrompt(b: BriefingInput, folder: string): string {
     `You’re in ${folder}. Use your tools to look further where it helps (Jira, Slack, mail, the code), but don’t change, send or post anything unless I ask.`,
     '',
     'Give me a short morning briefing, under 15 lines: what’s on today, what needs me first, and what you’d do in what order (fit focus work around the meetings). Then wait: I’ll keep using this chat through the day.',
+    '',
+    'The workbench tools see my tasks and initiatives. When something above needs a task I don’t have yet, offer to propose it (find_items first, then one propose_tasks batch); I add them myself on the Assistant tab.',
   );
   return lines.join('\n');
 }

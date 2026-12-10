@@ -7,6 +7,7 @@ import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.t
 import type { BranchChanges, Session, WorktreeInfo } from '../../shared/agents.ts';
 import type { ReviewState } from '../../shared/reviews.ts';
 import type { SlackState } from '../../shared/slack.ts';
+import type { Proposal } from '../../shared/proposals.ts';
 import type { JiraState, JiraTicket, NewTicket } from '../../shared/jira.ts';
 
 export interface DataInfo {
@@ -96,6 +97,9 @@ export const api = {
   reviews: () => request<ReviewState>('GET', '/api/reviews'),
   refreshReviews: () => request<ReviewState>('POST', '/api/reviews/refresh', {}),
   reviewChat: (url: string) => request<Session>('POST', '/api/reviews/chat', { url }),
+  proposals: () => request<Proposal[]>('GET', '/api/proposals'),
+  applyProposal: (id: string, rows: { id: string; title: string }[]) => request<Proposal>('POST', `/api/proposals/${encodeURIComponent(id)}/apply`, { rows }),
+  dismissProposal: (id: string) => request<Proposal>('POST', `/api/proposals/${encodeURIComponent(id)}/dismiss`, {}),
   startToday: () => request<Session>('POST', '/api/assistant/today', {}),
   startChat: (b: { title?: string; question?: string; folder?: string; itemId?: string }) => request<Session>('POST', '/api/agents/chats', b),
   changes: (id: string) => request<BranchChanges>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/changes`),

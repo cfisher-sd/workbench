@@ -1,4 +1,5 @@
 import type { Session } from './agents.ts';
+import type { Proposal } from './proposals.ts';
 import type { ReviewState } from './reviews.ts';
 import type { SlackState } from './slack.ts';
 import type { CalendarState } from './calendar.ts';
@@ -30,6 +31,7 @@ export type LiveEvent =
   | { type: 'agents'; sessions: Session[] }
   | { type: 'reviews'; reviews: ReviewState }
   | { type: 'slack'; slack: SlackState }
+  | { type: 'proposals'; proposals: Proposal[] }
   | { type: 'calendar'; calendar: CalendarState }
   | { type: 'alerts'; alerts: AlertState }
   /** A warning just fired (or a test): pages show its banner even if their clock disagrees. */

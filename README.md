@@ -14,6 +14,7 @@ shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
 | Initiatives and Tasks | 3 ✅ (local; Jira sync next) |
 | Agents: sessions in worktrees, terminal view, finishing with a pull request | 4–7 ✅ |
 | Assistant: chats with Claude about code, initiatives and artifacts | 8 ✅ |
+| Workbench connector: sessions find and propose tasks, chats start agents | ✅ |
 | Local PR review, Conductor, Bakery | 9–10 |
 
 The **Workshop**, **Calendar**, **Slack**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs
@@ -282,7 +283,7 @@ session** on the Agents tab.
 
 ## Assistant
 
-Claude, for talking things through rather than changing code. Three things on the tab:
+Claude, for talking things through rather than changing code. On the tab:
 
 - **Today's thread:** on weekday mornings (08:30 by default; Settings → Agents) Workbench starts a chat
   with what it knows about the day: today's meetings (declined ones left out), tasks due or overdue,
@@ -297,6 +298,27 @@ Claude, for talking things through rather than changing code. Three things on th
   `gh pr diff` and gives a summary, risks and suggestions. It doesn't check out branches, change files,
   or post anything on GitHub unless you ask.
 - **Chats:** see Agents above. Each runs in the same in-page terminal.
+- **Proposed tasks:** what chats and sessions proposed through the Workbench connector (below), one
+  card per batch. Each row is a new task (on its own or under an initiative) or an addition to a task
+  you already have (its notes and links go onto that task). Untick rows, fix titles, then **Add**; or
+  **Dismiss**. New tasks link back to the chat that proposed them. Open batches light the Assistant tab.
+
+### The Workbench connector
+
+Every Claude session Workbench starts (chats, the day's thread, review chats and agent sessions) gets
+an MCP server called `workbench`, so you can say "turn my Slack and reviews into tasks" or "plan the
+draft swap work and start an agent on the first part":
+
+- `find_items` searches your tasks and initiatives (title, Jira keys, parent, notes). It runs without asking.
+- `propose_tasks` sends one batch to the Assistant tab. It runs without asking, because nothing changes
+  until you press **Add**. A row pointing at an item that doesn't exist, or a task as a parent, sends
+  the batch back to Claude to fix.
+- `start_agent` (chats only) starts an agent session in one of your repos, linked to a task, with the
+  chat's instructions as its prompt. Claude Code always asks you before it runs.
+
+It can't edit, close or delete anything. Claude runs `server/src/mcpShim.ts` (from the session's
+`mcp.json`), which passes each message to `POST /api/mcp/<session>` with the session's token.
+Sessions started before this existed get it the next time you Resume them.
 
 ## Workshop
 
@@ -346,7 +368,8 @@ Each is a complete copy, made safely while Workbench runs. To restore, quit Work
 - Requests whose `Host` isn't `localhost:<port>` or `127.0.0.1:<port>` get 421 (blocks DNS rebinding).
 - Writes and WebSocket upgrades whose `Origin` isn't Workbench's own get 403 (blocks CSRF and
   cross-site WebSocket hijacking of a session's terminal). No CORS headers are sent.
-- Claude Code's hooks also need the session's token, made fresh each time its terminal starts.
+- Claude Code's hooks and the Workbench connector also need the session's token, made fresh each time
+  its terminal starts and dropped when it ends.
 - Request bodies must be JSON; `text/plain` gets 415.
 - Secrets live only in the macOS Keychain, service `workbench`. Settings → Integrations → **Test the
   Keychain** writes, reads back and deletes a throwaway one.
