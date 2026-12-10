@@ -199,11 +199,11 @@ Tasks, and every item's history and flags, stay in the database.
   Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
   double-click resets it); the width is kept.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives, their
-    sub-initiatives and threads (each level in its folders' order on disk, by name, so nothing moves as
-    you work), and each thread's
+    sub-initiatives and threads (at each level initiatives first, then threads, each in its folders'
+    order on disk, by name, so nothing moves as you work), and each thread's
     files (▸ unfolds them). Each kind has its icon: a box for a project and a flag for an initiative,
     in their colour; a needle and thread for a thread, in its stage's colour (grey concept, blue
-    exploration, green execution), with the stage's name. The icons show in the inspector and
+    exploration, green execution), the stage named only when you point at it. The icons show in the inspector and
     breadcrumbs too.
     Pointing at a row highlights it and shows a **+**: it opens a dialog to add something under it,
     picking what when there's a choice (an initiative in a project; a thread, sub-initiative or task in

@@ -14,11 +14,10 @@ function select(id: string) {
   go({ kind: 'tab', tab: 'projects', focus: id });
 }
 
-/** What a folder item holds, as the explorer lists it: its sub-initiatives and threads in their folders' order on disk, so nothing jumps. */
+/** What a folder item holds, as the explorer lists it: sub-initiatives, then threads, each in their folders' order on disk, so nothing jumps. */
 function folderChildren(items: readonly Item[], parentId: string | null): Item[] {
-  return childrenOf(items, parentId)
-    .filter((k) => k.kind === 'initiative' || k.kind === 'thread')
-    .sort(byFolder);
+  const kids = childrenOf(items, parentId).sort(byFolder);
+  return [...kids.filter((k) => k.kind === 'initiative'), ...kids.filter((k) => k.kind === 'thread')];
 }
 
 /** Dragging an initiative or thread onto what should hold it moves it there. */
@@ -328,10 +327,12 @@ function Node({
         <button type="button" className="node-twist" aria-label={open ? `Fold ${item.title}` : `Unfold ${item.title}`} disabled={!hasKids} onClick={() => flip(item.id)}>
           {hasKids ? (open ? '▾' : '▸') : ''}
         </button>
-        <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => select(item.id)} onDoubleClick={() => hasKids && flip(item.id)}>
+        <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => select(item.id)} onDoubleClick={() => hasKids && flip(item.id)}
+          title={stage ? `${item.title} · ${LIFECYCLES.find((l) => l.stage === stage)!.title}` : undefined}
+        >
           <ItemIcon item={item} />
           <span className="node-title">{item.title}</span>
-          {stage && <span className={`node-stage stage-${stage}`}>{LIFECYCLES.find((l) => l.stage === stage)!.title}</span>}
+          {stage && <span className="visually-hidden">, {LIFECYCLES.find((l) => l.stage === stage)!.title}</span>}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}
         </button>
         <AddButton item={item} onAdd={onAdd} />
