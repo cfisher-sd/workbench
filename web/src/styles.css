@@ -498,7 +498,9 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-list { list-style: none; margin: 0; padding: 0; }
 /* Unmarked: a white border. Done: a soft green header. Ignored: a soft red border. */
 .plan-row { border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 8px; margin: 6px 0; overflow: hidden; }
-.plan-row-head { padding: 6px 10px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.plan-row-head { padding: 6px 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.plan-row-title { min-width: 0; }
+.plan-marks { flex-shrink: 0; }
 .plan-row-body { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 0 10px 8px; }
 .plan-row p { margin: 2px 0 0; }
 .plan-row .row-actions { flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
@@ -506,10 +508,10 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-row.done { border-color: rgba(95, 211, 138, 0.45); }
 .plan-row.done .plan-row-head { background: rgba(95, 211, 138, 0.16); }
 .plan-row.ignored { border-color: rgba(255, 106, 95, 0.55); }
-.plan-row.ignored .plan-row-body, .plan-row.ignored .plan-row-head { opacity: 0.7; }
-.plan-mark { margin-left: auto; color: var(--muted); }
-.plan-row.done .plan-mark { color: var(--green); }
+.plan-row.ignored .plan-row-body, .plan-row.ignored .plan-row-title { opacity: 0.7; }
 .plan-row .btn.on { border-color: var(--brass); color: var(--brass); }
+.plan-row.done .btn.on { border-color: var(--green); color: var(--green); }
+.plan-row.ignored .btn.on { border-color: var(--red); color: var(--red); }
 .plan-schedule { margin-top: 10px; }
 .plan-schedule ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .plan-time { display: inline-block; min-width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
