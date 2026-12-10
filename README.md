@@ -165,7 +165,7 @@ One store of items (the `items` and `item_links` tables), shown two ways:
 
 - **Initiatives** are long-term, shown as a board: each top-level initiative is a full-height column,
   and the board scrolls sideways. Pinned ones (📌) come first, then the most recently active
-  (a change to it or anything under it, at any depth). A column's head shows a pip per task under it
+  (a change to it or anything under it, at any depth). A column's header (the same height on every column) has the title, 📌 and ✎; under it, a pip per task under it
   at any depth, filled when it's done (dropped ones left out; point at one for its task), the target date, importance (high, medium or low; not set
   counts as medium) and links; below it everything is open and stacked (notes, tasks, sub-initiatives
   then what's finished), and the column scrolls on its own; adding a task or sub-initiative stays at
