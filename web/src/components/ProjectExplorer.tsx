@@ -320,7 +320,7 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
         </span>
       </div>
       <div className="inspect-meta">
-        {item.kind !== 'thread' && <StageCounts items={items} id={item.id} />}
+        {item.kind === 'project' && <StageCounts items={items} id={item.id} />}
         {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
         <FlagNote item={item} />
       </div>

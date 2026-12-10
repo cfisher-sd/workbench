@@ -3,7 +3,7 @@ import { descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item, ty
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
-import { AddChild, Breadcrumbs, EditButton, ThreadCard, look, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
+import { AddChild, Breadcrumbs, EditButton, ThreadCard, look, RevealButton } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { LinkChips } from './LinkChips.tsx';
@@ -59,7 +59,6 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
         </span>
       </div>
       <div className="board-meta">
-        <StageCounts items={items} id={item.id} />
         <LinkChips links={item.links} />
         {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
         {finished > 0 && <span className="muted small">{finished} done not shown</span>}
