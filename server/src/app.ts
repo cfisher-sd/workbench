@@ -120,7 +120,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   const updateTasksLight = () => {
     const inbox = (jira?.get().inbox ?? []).map((key) => ({ key: `jira:${key}`, text: `${key} is new from Jira` }));
     lights.setSignal('tasks', { green: [...tasksGreen(items.list(), new Date()), ...flagsGreen(items.list(), 'task'), ...inbox], red: null });
-    lights.setSignal('initiatives', { green: flagsGreen(items.list(), 'initiative'), red: null });
+    lights.setSignal('projects', { green: flagsGreen(items.list(), 'initiative'), red: null });
   };
   const items = await ItemStore.load(db, opts.projectsDir ?? path.join(opts.dataDir, 'projects'), (list) => {
     hub.publish({ type: 'items', items: list });

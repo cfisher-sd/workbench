@@ -1,11 +1,11 @@
 import type { TabId } from './types.ts';
 
-export const ALL_TABS: readonly TabId[] = ['calendar', 'slack', 'initiatives', 'tasks', 'agents', 'assistant', 'workshop'];
+export const ALL_TABS: readonly TabId[] = ['calendar', 'slack', 'projects', 'tasks', 'agents', 'assistant', 'workshop'];
 
 export const TAB_LABELS: Record<TabId, string> = {
   calendar: 'Calendar',
   slack: 'Slack',
-  initiatives: 'Initiatives',
+  projects: 'Projects',
   tasks: 'Tasks',
   agents: 'Agents',
   assistant: 'Assistant',
@@ -20,11 +20,15 @@ export function isTabId(value: unknown): value is TabId {
   return typeof value === 'string' && (ALL_TABS as readonly string[]).includes(value);
 }
 
+/** Tabs that were renamed: the old id, kept so a saved order or hidden list still finds them. */
+const RENAMED: Record<string, TabId> = { initiatives: 'projects' };
+
 /** Keeps known ids in the given order, drops unknown or repeated ones, and appends any missing tab. */
 export function normalizeOrder(order: unknown): TabId[] {
   const out: TabId[] = [];
   if (Array.isArray(order)) {
-    for (const id of order) {
+    for (const raw of order) {
+      const id = typeof raw === 'string' ? (RENAMED[raw] ?? raw) : raw;
       if (isTabId(id) && !out.includes(id)) {
         out.push(id);
       }

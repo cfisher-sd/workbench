@@ -25,7 +25,7 @@ export function TasksView({ items, focus, jira }: { items: Item[]; focus?: strin
         {jira?.configured && <JiraSyncButton jira={jira} now={now.getTime()} onError={setError} />}
       </div>
       <p className="muted lead">
-        Loose tasks, and anything due now. Tasks under an initiative live on <a href="#/initiatives">Initiatives</a>, and show here when they’re due or
+        Loose tasks, and anything due now. Tasks under an initiative live on <a href="#/projects">Projects</a>, and show here when they’re due or
         Jira reopened them.
       </p>
       <AddTask items={items} onError={setError} />
@@ -57,7 +57,7 @@ export function TasksView({ items, focus, jira }: { items: Item[]; focus?: strin
       )}
       {sections.elsewhere > 0 && (
         <p className="muted small">
-          {sections.elsewhere} more task{sections.elsewhere === 1 ? '' : 's'} under initiatives, not due yet. <a href="#/initiatives">See Initiatives</a>
+          {sections.elsewhere} more task{sections.elsewhere === 1 ? '' : 's'} under initiatives, not due yet. <a href="#/projects">See Projects</a>
         </p>
       )}
       {sections.done.length > 0 && (
@@ -88,7 +88,7 @@ function AddTask({ items, onError }: { items: readonly Item[]; onError: (m: stri
     try {
       const added = await api.addItem({ kind: 'task', title, due: due || null, parentId: parentId || null });
       const shownHere = !added.parentId || (added.due !== null && added.due <= localDay(new Date()));
-      setNote(shownHere ? null : `Added under ${initiatives.find((i) => i.id === added.parentId)?.title ?? 'its initiative'}. It’s on Initiatives until it’s due.`);
+      setNote(shownHere ? null : `Added under ${initiatives.find((i) => i.id === added.parentId)?.title ?? 'its initiative'}. It’s on Projects until it’s due.`);
       setTitle('');
       setDue('');
       onError(null);

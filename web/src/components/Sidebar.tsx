@@ -6,6 +6,10 @@ import type { TabId } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 import { go, type Route } from '../route.ts';
 import { MeetingNotice } from './MeetingNotice.tsx';
+import type { Item } from '../../../shared/items.ts';
+import { lookOf } from '../../../shared/look.ts';
+import { projectFocus, projectList } from '../views/ProjectsView.tsx';
+import type { CSSProperties } from 'react';
 
 interface Props {
   tabs: readonly TabId[];
@@ -17,9 +21,13 @@ interface Props {
   now: number;
   warning: BannerState | null;
   hideWarning: (key: string) => void;
+  items: readonly Item[];
 }
 
-export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, warning, hideWarning }: Props) {
+export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, warning, hideWarning, items }: Props) {
+  // The project on screen: the one shown, or the one holding the item or initiative shown.
+  const focus = route.kind === 'tab' && route.tab === 'projects' && route.focus ? route.focus.replace(/^board:/, '') : null;
+  const shownProject = focus ? (focus === 'loose' ? 'loose' : projectFocus(items, focus)) : null;
   return (
     <nav className="sidebar" aria-label="Tabs">
       <div className="brand">
@@ -53,6 +61,7 @@ export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, war
                   {reason && <span className="visually-hidden">{reason}</span>}
                 </span>
               </button>
+              {tab === 'projects' && <ProjectLinks projects={projectList(items).filter((p) => p.status === 'open')} shown={shownProject} />}
             </li>
           );
         })}
@@ -73,6 +82,29 @@ export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, war
         <RestartButton launchd={launchd} />
       </div>
     </nav>
+  );
+}
+
+/** Each open project under the Projects tab, its colour beside it: press one to open it. */
+function ProjectLinks({ projects, shown }: { projects: readonly Item[]; shown: string | null }) {
+  if (projects.length === 0) return null;
+  return (
+    <ul className="tab-projects" aria-label="Projects">
+      {projects.map((p) => (
+        <li key={p.id}>
+          <button
+            type="button"
+            className={`tab-project${shown === p.id ? ' current' : ''}`}
+            aria-current={shown === p.id ? 'page' : undefined}
+            title={p.title}
+            onClick={() => go({ kind: 'tab', tab: 'projects', focus: p.id })}
+          >
+            <span className="tab-project-dot" style={{ '--look-hue': lookOf(p.id).hue } as CSSProperties} aria-hidden="true" />
+            <span className="tab-project-name">{p.title}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -35,7 +35,7 @@ export function JiraSettings({ jira }: { jira: JiraState | null }) {
     <div className="card">
       <h2>Jira</h2>
       <p className="muted">
-        A feed into Initiatives and Tasks, read-only: Workbench never changes Jira. Tickets assigned to you arrive in the Tasks tab’s inbox, and an
+        A feed into Projects and Tasks, read-only: Workbench never changes Jira. Tickets assigned to you arrive in the Tasks tab’s inbox, and an
         item closes when all its linked tickets are done (and reopens if one comes back). Create a token at{' '}
         <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noreferrer noopener">
           id.atlassian.com → Security → API tokens

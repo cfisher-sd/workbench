@@ -43,7 +43,7 @@ export function TaskRow({ task, items, now, open, toggle, onError, showParent = 
           {!done && task.stage !== 'todo' && <span className={`pill stage-${task.stage}`}>{task.stage === 'doing' ? 'in progress' : 'blocked'}</span>}
           {task.closedBy === 'jira' && <span className="pill">closed by Jira</span>}
           {path.length > 0 && (
-            <button type="button" className="pill parent-chip" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: path[path.length - 1]!.id })}>
+            <button type="button" className="pill parent-chip" onClick={() => go({ kind: 'tab', tab: 'projects', focus: path[path.length - 1]!.id })}>
               {path.map((p) => p.title).join(' › ')}
             </button>
           )}

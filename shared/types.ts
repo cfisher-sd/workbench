@@ -1,1 +1,1 @@
-export type TabId = 'calendar' | 'slack' | 'initiatives' | 'tasks' | 'agents' | 'assistant' | 'workshop';
+export type TabId = 'calendar' | 'slack' | 'projects' | 'tasks' | 'agents' | 'assistant' | 'workshop';

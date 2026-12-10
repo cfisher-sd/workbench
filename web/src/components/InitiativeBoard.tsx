@@ -3,7 +3,7 @@ import { descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item, ty
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
-import { AddChild, EditButton, EntryCard, look, RevealButton, StageCounts } from '../views/InitiativesView.tsx';
+import { AddChild, EditButton, EntryCard, look, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { LinkChips } from './LinkChips.tsx';
@@ -21,7 +21,8 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [over, setOver] = useState<Lifecycle | null>(null);
-  const back = () => go({ kind: 'tab', tab: 'initiatives', focus: item.id });
+  // Back to its project, this initiative in view.
+  const back = () => go({ kind: 'tab', tab: 'projects', focus: item.id });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -54,7 +55,7 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
   const underChip = (x: Item) => {
     const under = pathOf(items, x.id).filter((p) => p.kind === 'initiative').pop();
     return under && under.id !== item.id ? (
-      <button type="button" className="pill parent-chip" title="Open it full screen" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: `board:${under.id}` })}>
+      <button type="button" className="pill parent-chip" title="Open it full screen" onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${under.id}` })}>
         {under.title}
       </button>
     ) : null;
@@ -63,8 +64,8 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
   return (
     <section className="page init-page board-page">
       <div {...look(item.id, 'board-head')}>
-        <button type="button" className="btn small" onClick={back} title="Back to Initiatives (Esc)">
-          ← Initiatives
+        <button type="button" className="btn small" onClick={back} title="Back to its project (Esc)">
+          ← {pathOf(items, item.id).find((p) => p.kind === 'project')?.title ?? 'No project'}
         </button>
         <div className="board-title">
           {parents.length > 0 && <p className="small board-path">{parents.map((p) => p.title).join(' › ')}</p>}

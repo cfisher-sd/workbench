@@ -28,7 +28,7 @@ import { go, routeLabel, useRoute } from './route.ts';
 import { shortcutList, useShortcuts } from './shortcuts.ts';
 import { useNow } from './useNow.ts';
 import { CalendarView } from './views/CalendarView.tsx';
-import { InitiativesView } from './views/InitiativesView.tsx';
+import { ProjectsView } from './views/ProjectsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
 import { SettingsView } from './views/SettingsView.tsx';
@@ -167,17 +167,17 @@ export function App() {
   return (
     <JiraTickets.Provider value={jira?.tickets ?? {}}>
     <div className="app">
-      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} warning={banner} hideWarning={hide} />
+      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} warning={banner} hideWarning={hide} items={items} />
       <TodayTags.Provider value={plan.tags ?? []}>
       <main className="main">
         {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} />}
         {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}
         {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} jira={jira} />}
-        {route.kind === 'tab' && route.tab === 'initiatives' && <InitiativesView items={items} focus={route.focus} projectsDir={health?.projectsDir ?? null} />}
+        {route.kind === 'tab' && route.tab === 'projects' && <ProjectsView items={items} focus={route.focus} projectsDir={health?.projectsDir ?? null} />}
         {route.kind === 'tab' && route.tab === 'agents' && settings && <AgentsView sessions={sessions} settings={settings} items={items} workItems={workItems} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'assistant' && settings && <AssistantView sessions={sessions} reviews={reviews} settings={settings} items={items} proposals={proposals} plan={plan} wrapups={wrapups} prReviews={prReviews} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'slack' && settings && <SlackView slack={slack} settings={settings} />}
-        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'initiatives', 'agents', 'assistant', 'slack'].includes(route.tab) && <Placeholder tab={route.tab} />}
+        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'projects', 'agents', 'assistant', 'slack'].includes(route.tab) && <Placeholder tab={route.tab} />}
         {route.kind === 'settings' && (
           <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} jira={jira} />
         )}

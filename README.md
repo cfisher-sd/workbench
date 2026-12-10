@@ -11,7 +11,7 @@ lights, keyboard shortcuts and the LaunchAgent), then the tabs:
 | --- | --- |
 | Calendar, with meeting warnings | 2 ✅ |
 | Slack: mentions, DMs and saved items, through Claude | 2b ✅ |
-| Initiatives and Tasks, with Jira | 3 ✅ |
+| Projects and Tasks, with Jira | 3 ✅ |
 | Agents: sessions in worktrees, terminal view, finishing with a pull request | 4–7 ✅ |
 | Assistant: chats with Claude about code, initiatives and artifacts | 8 ✅ |
 | Workbench connector: sessions find and propose tasks, chats start agents | ✅ |
@@ -20,7 +20,7 @@ lights, keyboard shortcuts and the LaunchAgent), then the tabs:
 | Local PR review: sd-code-review in a worktree, drafts, one GitHub review | 9 ✅ |
 | Conductor, Bakery | 10 |
 
-The **Workshop**, **Calendar**, **Slack**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs
+The **Workshop**, **Calendar**, **Slack**, **Projects**, **Tasks**, **Agents** and **Assistant** tabs
 are built: see below. Conductor and Bakery are not.
 
 ## Requirements
@@ -159,7 +159,7 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
   open the Slack app directly (`slack://channel?team=…&id=…&message=…`) instead of a browser tab.
   Without it they stay web links.
 
-## Initiatives and Tasks
+## Projects and Tasks
 
 Four kinds of item. **Projects** hold initiatives; **initiatives** hold sub-initiatives, entries and
 tasks; **entries** (a piece of work on its way from idea to done) hold tasks; **tasks** are short-term
@@ -187,13 +187,15 @@ renames its folder; moving it moves the folder with everything inside. Deleting 
 (and everything in it) to `~/Workbench/.trash`, and its tasks move up to the nearest initiative.
 Tasks, and every item's history and flags, stay in the database.
 
-### Initiatives
+### Projects
 
-- **Projects** are panels across the top, each with its colour band, its open initiatives and its
-  entries by stage (📌 pins one first; the others go by most recent activity). Press one to show its
-  board. The dashed **+** panel at the end asks for a name and makes a new project. Under the panels,
-  the project's 📂 opens its folder in Finder and ✎ edits it.
-- **A project's initiatives** are a board: each a full-height column, scrolling sideways, pinned ones
+- **The Projects tab** shows a panel per project, each with its colour band, its open initiatives and
+  its entries by stage (📌 pinned ones first, then the most recently active). The dashed **+** panel
+  asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
+  Initiatives outside any project (Jira makes them that way) get a **No project** panel.
+- **A project full screen:** pressing its panel (or its name in the sidebar) opens it: a header in its
+  colour with ← Projects, 📌, 📂 (its folder in Finder) and ✎, its stage counts and links, an
+  **Add an initiative** box, and its initiatives as a board: each a full-height column, scrolling sideways, pinned ones
   first, then the most recently active (a change to it or anything under it). A column's header (the same
   height on every column) has the title, 📌, ⤢ and ✎; under it, how many open entries are at each stage,
   the target date, importance (high, medium or low; not set counts as medium) and links. Below that
@@ -209,10 +211,10 @@ Tasks, and every item's history and flags, stay in the database.
 - **An initiative full screen:** ⤢, or double-clicking its header, shows its open entries at any depth
   in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
   entry to another column to set its stage (back to the worked-out one clears it). An entry in a
-  sub-initiative names it. **← Initiatives** or Escape goes back.
+  sub-initiative names it. **← <its project>** or Escape goes back to its project.
 - **Tasks** are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
-  A task under an initiative or entry lives on Initiatives, and shows on Tasks too only when it's due
+  A task under an initiative or entry lives on Projects, and shows on Tasks too only when it's due
   today or overdue, or Jira reopened it; then it names what it's under (click to open it there).
 
 Any item can link to **any number** of Jira tickets (a key like `SNAP-123` or a Jira link), web links,
@@ -221,11 +223,11 @@ links, mark it done or dropped, change what kind it is (where it sits and what i
 delete it. Each item keeps a short history.
 
 The Tasks light turns green for tasks due today or overdue, for new tickets in the Jira inbox, and for
-tasks Jira reopened. The Initiatives light turns green for projects, initiatives and entries Jira reopened.
+tasks Jira reopened. The Projects light turns green for projects, initiatives and entries Jira reopened.
 
 ### Jira
 
-Jira is a feed into Initiatives and Tasks, not a place to work. Workbench reads Jira, and changes a
+Jira is a feed into Projects and Tasks, not a place to work. Workbench reads Jira, and changes a
 ticket only from a wrap-up step you press (a status move or a comment; see Assistant → Wrap up).
 
 - **Connect:** Settings → Integrations → Jira. Give the site (default `https://seconddinner.atlassian.net`),

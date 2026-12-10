@@ -378,7 +378,7 @@ export function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; 
         {item && (
           <>
             {' '}
-            · <a href={`#/${item.kind === 'task' ? 'tasks' : 'initiatives'}/${encodeURIComponent(item.id)}`}>{item.title}</a>
+            · <a href={`#/${item.kind === 'task' ? 'tasks' : 'projects'}/${encodeURIComponent(item.id)}`}>{item.title}</a>
           </>
         )}
         {work && (

@@ -16,7 +16,7 @@ export function linkFromText(text: string): LinkDraft | null {
   return null;
 }
 
-/** Everything about one item, editable: shared by the Initiatives and Tasks tabs. */
+/** Everything about one item, editable: shared by the Projects and Tasks tabs. */
 export function ItemDetail({ item, items, onError }: { item: Item; items: readonly Item[]; onError: (msg: string | null) => void }) {
   const [title, setTitle] = useState(item.title);
   const [notes, setNotes] = useState(item.notes);

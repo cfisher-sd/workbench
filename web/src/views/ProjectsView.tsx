@@ -17,9 +17,6 @@ export function look(id: string, className: string): { className: string; style:
 }
 
 const IMPORTANCE: Record<number, string> = { 3: 'high', 2: 'medium', 1: 'low' };
-/** The project tab last shown; NO_PROJECT for initiatives outside any project. */
-const PROJECT_KEY = 'workbench.project';
-const NO_PROJECT = '-';
 
 /** The project an item is in (itself, for a project), or null. */
 function projectOf(items: readonly Item[], id: string): Item | null {
@@ -28,80 +25,64 @@ function projectOf(items: readonly Item[], id: string): Item | null {
   return pathOf(items, id).find((p) => p.kind === 'project') ?? null;
 }
 
+/** Where Projects is: the list, one project (or the initiatives outside any) full screen, or an initiative full screen. */
+export type ProjectsPlace = { view: 'list' } | { view: 'project'; project: Item | null; target: string | null } | { view: 'initiative'; item: Item };
+
+/** What a Projects focus names: `board:<initiative>`, `loose`, a project, or any item in one (shown in its project, in view). */
+export function projectsPlace(items: readonly Item[], focus: string | undefined): ProjectsPlace {
+  if (!focus) return { view: 'list' };
+  if (focus.startsWith('board:')) {
+    const item = items.find((i) => i.id === focus.slice(6) && i.kind === 'initiative');
+    return item ? { view: 'initiative', item } : { view: 'list' };
+  }
+  if (focus === LOOSE) return { view: 'project', project: null, target: null };
+  const item = items.find((i) => i.id === focus);
+  if (!item) return { view: 'list' };
+  const project = projectOf(items, focus);
+  return { view: 'project', project, target: item.kind === 'project' ? null : item.id };
+}
+
+/** The focus for initiatives outside any project. */
+export const LOOSE = 'loose';
+
+/** Where an item's project is shown: its project, or the initiatives outside any. */
+export function projectFocus(items: readonly Item[], id: string): string {
+  return projectOf(items, id)?.id ?? LOOSE;
+}
+
 /**
- * Projects as panels, each one a folder in the projects folder; the dashed + panel makes a new one. A project's initiatives are a board: each
- * a full-height column, pinned ones first, then the most recently active; the board scrolls sideways.
- * Inside a column: its entries (each with its stage), tasks and sub-initiatives, stacked.
+ * Projects: a panel each (each one a folder in the projects folder), and a dashed + panel that makes a
+ * new one. Pressing a panel opens the project full screen, its initiatives as a board.
  */
-export function InitiativesView({ items, focus, projectsDir }: { items: Item[]; focus?: string; projectsDir: string | null }) {
-  const now = new Date(useNow(60_000));
-  const [error, setError] = useState<string | null>(null);
-  // Sub-initiatives start open; this holds the ones you folded (or, done ones, opened).
-  const [toggled, setToggled] = useState<Set<string>>(() => new Set());
-  const [editing, setEditing] = useState<string | null>(null);
-  const [naming, setNaming] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(() => localStorage.getItem(PROJECT_KEY));
-  const choose = (id: string) => {
-    setChosen(id);
-    localStorage.setItem(PROJECT_KEY, id);
-  };
+export function ProjectsView({ items, focus, projectsDir }: { items: Item[]; focus?: string; projectsDir: string | null }) {
+  const place = projectsPlace(items, focus);
+  if (place.view === 'initiative') return <InitiativeBoard key={place.item.id} item={place.item} items={items} />;
+  if (place.view === 'project') return <ProjectBoard key={place.project?.id ?? LOOSE} project={place.project} target={place.target} items={items} />;
+  return <ProjectList items={items} projectsDir={projectsDir} />;
+}
 
-  // Arriving at an item (from a task's chip): its project's tab, everything above it unfolded, in view.
-  useEffect(() => {
-    if (!focus || focus.startsWith('board:')) return;
-    const p = projectOf(items, focus);
-    choose(p?.id ?? NO_PROJECT);
-    setToggled((cur) => {
-      const next = new Set(cur);
-      for (const x of [...pathOf(items, focus), items.find((i) => i.id === focus)]) if (x && x.status === 'open') next.delete(x.id);
-      return next;
-    });
-    setTimeout(() => document.getElementById(`item-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }), 50);
-    // Only when the focus changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus]);
-
-  const toggle = (id: string) =>
-    setToggled((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  // An initiative opened full screen: its entries by stage.
-  const boardItem = focus?.startsWith('board:') ? items.find((i) => i.id === focus.slice(6) && i.kind === 'initiative') : undefined;
-  if (boardItem) return <InitiativeBoard key={boardItem.id} item={boardItem} items={items} />;
-
+/** Open projects, pinned first, then the most recently active; then finished ones. */
+export function projectList(items: readonly Item[]): Item[] {
   const projects = items.filter((i) => i.kind === 'project');
-  const openProjects = initiativeOrder(items, projects.filter((p) => p.status === 'open'));
-  const closedProjects = projects.filter((p) => p.status !== 'open');
-  const loose = childrenOf(items, null).filter((i) => i.kind === 'initiative');
-  const tabs = [...openProjects, ...closedProjects];
-  // The chosen tab if it's still there, else the first project, else the initiatives outside projects.
-  const project = tabs.find((p) => p.id === chosen) ?? (chosen === NO_PROJECT && loose.length > 0 ? null : (tabs[0] ?? null));
-  const top = project ? childrenOf(items, project.id).filter((i) => i.kind === 'initiative') : loose;
-  const openTop = initiativeOrder(items, top.filter((i) => i.status === 'open'));
-  const closedTop = top.filter((i) => i.status !== 'open');
-  const ctx: Ctx = { items, now, toggled, toggle, editing, setEditing, onError: setError };
-  const act = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
+  return [...initiativeOrder(items, projects.filter((p) => p.status === 'open')), ...projects.filter((p) => p.status !== 'open')];
+}
 
+function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: string | null }) {
+  const [naming, setNaming] = useState(false);
+  const projects = projectList(items);
+  const loose = childrenOf(items, null).filter((i) => i.kind === 'initiative');
   return (
-    <section className="page init-page">
-      <div className="init-page-head">
-        <div>
-          <h1>Initiatives</h1>
-          <p className="muted small">
-            Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their entries folders inside those. Whatever you or an agent saves there shows up here.
-          </p>
-        </div>
-      </div>
+    <section className="page projects-page">
+      <h1>Projects</h1>
+      <p className="muted small">
+        Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their entries folders inside those. Whatever you or an agent saves there shows up here.
+      </p>
       <div className="project-panels" role="list" aria-label="Projects">
-        {tabs.map((p) => (
-          <ProjectPanel key={p.id} project={p} items={items} on={p.id === project?.id} onClick={() => choose(p.id)} />
+        {projects.map((p) => (
+          <ProjectPanel key={p.id} project={p} items={items} onClick={() => go({ kind: 'tab', tab: 'projects', focus: p.id })} />
         ))}
         {loose.length > 0 && (
-          <button type="button" role="listitem" className={`project-panel plain${project === null ? ' on' : ''}`} aria-pressed={project === null} onClick={() => choose(NO_PROJECT)}>
+          <button type="button" role="listitem" className="project-panel plain" onClick={() => go({ kind: 'tab', tab: 'projects', focus: LOOSE })}>
             <span className="project-panel-title">No project</span>
             <span className="project-panel-sub muted small">
               {loose.length} initiative{loose.length === 1 ? '' : 's'} from Jira or elsewhere
@@ -112,89 +93,155 @@ export function InitiativesView({ items, focus, projectsDir }: { items: Item[]; 
           <span aria-hidden="true">+</span>
         </button>
       </div>
+      {projects.length === 0 && loose.length === 0 && <p className="muted">No projects yet. Press + to make one: it becomes a folder, with its initiatives and entries as folders inside it. A folder you make there yourself becomes a project too.</p>}
       {naming && (
         <NewProjectDialog
           close={() => setNaming(false)}
           made={(p) => {
             setNaming(false);
-            choose(p.id);
+            go({ kind: 'tab', tab: 'projects', focus: p.id });
           }}
         />
-      )}
-      {error && <p className="error">{error}</p>}
-      {tabs.length === 0 && loose.length === 0 ? (
-        <div className="card empty-projects">
-          <p>No projects yet. Press + above to make one: it becomes a folder, with its initiatives and entries as folders inside it.</p>
-          <p className="muted small">A folder you make there yourself becomes a project too.</p>
-        </div>
-      ) : (
-        <>
-          {project ? (
-            <div className="project-bar">
-              <span className="row-actions">
-                <button
-                  type="button"
-                  className={`btn small icon-btn pin-btn${project.pinnedFirst ? ' on' : ''}`}
-                  aria-pressed={project.pinnedFirst}
-                  aria-label={project.pinnedFirst ? `Unpin ${project.title}` : `Pin ${project.title}`}
-                  title={project.pinnedFirst ? 'Pinned: the first tab. Press to unpin.' : 'Pin it as the first tab'}
-                  onClick={() => act(api.updateItem(project.id, { pinnedFirst: !project.pinnedFirst }))}
-                >
-                  📌
-                </button>
-                <RevealButton item={project} onError={setError} />
-                <EditButton item={project} editing={editing === project.id} onClick={() => setEditing(editing === project.id ? null : project.id)} />
-              </span>
-              <InitMeta item={project} ctx={ctx} />
-              <FlagNote item={project} />
-              <AddItem kind="initiative" parentId={project.id} placeholder="Add an initiative" onError={setError} compact />
-            </div>
-          ) : (
-            <div className="project-bar">
-              <p className="muted small">Initiatives outside any project (from Jira, say). Move one into a project from its ✎.</p>
-            </div>
-          )}
-          {project && editing === project.id && <ItemDetail key={project.id} item={project} items={items} onError={setError} />}
-          {project?.notes && editing !== project.id && <p className="item-details project-notes">{project.notes}</p>}
-          <div className="init-board">
-            {openTop.length === 0 && <p className="muted">No open initiatives{project ? ` in ${project.title}` : ''}.</p>}
-            {openTop.map((i) => (
-              <InitiativeColumn key={i.id} item={i} ctx={ctx} />
-            ))}
-            {closedTop.length > 0 && (
-              <section className="init-col done-col">
-                <div className="init-col-head">
-                  <h2 className="init-col-title muted">
-                    Done and dropped <span className="count">{closedTop.length}</span>
-                  </h2>
-                </div>
-                <div className="init-col-body">
-                  <ul className="initiatives">
-                    {closedTop.map((i) => (
-                      <InitiativeNode key={i.id} item={i} ctx={ctx} depth={1} />
-                    ))}
-                  </ul>
-                </div>
-              </section>
-            )}
-          </div>
-        </>
       )}
     </section>
   );
 }
 
+/**
+ * One project full screen (or the initiatives outside any): its header, and its initiatives as a board,
+ * each a full-height column, pinned first, then the most recently active, scrolling sideways. Escape or
+ * ← Projects goes back to the list.
+ */
+function ProjectBoard({ project, target, items }: { project: Item | null; target: string | null; items: Item[] }) {
+  const now = new Date(useNow(60_000));
+  const [error, setError] = useState<string | null>(null);
+  // Sub-initiatives start open; this holds the ones you folded (or, done ones, opened).
+  const [toggled, setToggled] = useState<Set<string>>(() => new Set());
+  const [editing, setEditing] = useState<string | null>(null);
+  const back = () => go({ kind: 'tab', tab: 'projects' });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key === 'Escape' && !t.closest('input, textarea, select, [contenteditable], .overlay')) back();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Arriving at an item in it (from a task's chip): everything above it unfolded, and it in view.
+  useEffect(() => {
+    if (!target) return;
+    setToggled((cur) => {
+      const next = new Set(cur);
+      for (const x of [...pathOf(items, target), items.find((i) => i.id === target)]) if (x && x.status === 'open') next.delete(x.id);
+      return next;
+    });
+    setTimeout(() => document.getElementById(`item-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' }), 50);
+    // Only when the target changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
+  const toggle = (id: string) =>
+    setToggled((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const top = childrenOf(items, project?.id ?? null).filter((i) => i.kind === 'initiative');
+  const openTop = initiativeOrder(items, top.filter((i) => i.status === 'open'));
+  const closedTop = top.filter((i) => i.status !== 'open');
+  const ctx: Ctx = { items, now, toggled, toggle, editing, setEditing, onError: setError };
+  const act = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
+
+  return (
+    <section className="page init-page board-page">
+      {project ? (
+        <div {...look(project.id, 'board-head')}>
+          <button type="button" className="btn small" onClick={back} title="Back to Projects (Esc)">
+            ← Projects
+          </button>
+          <div className="board-title">
+            <h1 title={project.title}>{project.title}</h1>
+          </div>
+          <span className="row-actions">
+            <button
+              type="button"
+              className={`btn small icon-btn pin-btn${project.pinnedFirst ? ' on' : ''}`}
+              aria-pressed={project.pinnedFirst}
+              aria-label={project.pinnedFirst ? `Unpin ${project.title}` : `Pin ${project.title}`}
+              title={project.pinnedFirst ? 'Pinned: first in Projects. Press to unpin.' : 'Pin it first in Projects'}
+              onClick={() => act(api.updateItem(project.id, { pinnedFirst: !project.pinnedFirst }))}
+            >
+              📌
+            </button>
+            <RevealButton item={project} onError={setError} />
+            <EditButton item={project} editing={editing === project.id} onClick={() => setEditing(editing === project.id ? null : project.id)} />
+          </span>
+        </div>
+      ) : (
+        <div className="board-head plain">
+          <button type="button" className="btn small" onClick={back} title="Back to Projects (Esc)">
+            ← Projects
+          </button>
+          <div className="board-title">
+            <h1>No project</h1>
+            <p className="small muted board-path">Initiatives outside any project (from Jira, say). Move one into a project from its ✎.</p>
+          </div>
+        </div>
+      )}
+      {project && (
+        <div className="board-meta">
+          <InitMeta item={project} ctx={ctx} />
+          <FlagNote item={project} />
+          <span className="board-add-init">
+            <AddItem kind="initiative" parentId={project.id} placeholder="Add an initiative" onError={setError} compact />
+          </span>
+        </div>
+      )}
+      {project && editing === project.id && <ItemDetail key={project.id} item={project} items={items} onError={setError} />}
+      {project?.notes && editing !== project.id && <p className="item-details board-notes">{project.notes}</p>}
+      {error && <p className="error">{error}</p>}
+      <div className="init-board">
+        {openTop.length === 0 && (
+          <p className="muted">{project ? 'No initiatives yet. Add one above: each becomes a column here, and a folder in the project’s.' : 'No open initiatives.'}</p>
+        )}
+        {openTop.map((i) => (
+          <InitiativeColumn key={i.id} item={i} ctx={ctx} />
+        ))}
+        {closedTop.length > 0 && (
+          <section className="init-col done-col">
+            <div className="init-col-head">
+              <h2 className="init-col-title muted">
+                Done and dropped <span className="count">{closedTop.length}</span>
+              </h2>
+            </div>
+            <div className="init-col-body">
+              <ul className="initiatives">
+                {closedTop.map((i) => (
+                  <InitiativeNode key={i.id} item={i} ctx={ctx} depth={1} />
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** A project as a panel: its colour, title, and how many initiatives and entries it holds. */
-function ProjectPanel({ project, items, on, onClick }: { project: Item; items: readonly Item[]; on: boolean; onClick: () => void }) {
+function ProjectPanel({ project, items, onClick }: { project: Item; items: readonly Item[]; onClick: () => void }) {
   const inits = childrenOf(items, project.id).filter((i) => i.kind === 'initiative' && i.status === 'open').length;
   const { hue, pattern } = lookOf(project.id);
   return (
     <button
       type="button"
       role="listitem"
-      className={`project-panel${on ? ' on' : ''}${project.status !== 'open' ? ' is-done' : ''}`}
+      className={`project-panel${project.status !== 'open' ? ' is-done' : ''}`}
       style={{ '--look-hue': hue } as CSSProperties}
-      aria-pressed={on}
       title={project.title}
       onClick={onClick}
     >
@@ -537,14 +584,14 @@ function openBoardOn(item: Item) {
   return (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest('.row-actions, input, select, textarea')) return;
     window.getSelection()?.removeAllRanges();
-    go({ kind: 'tab', tab: 'initiatives', focus: `board:${item.id}` });
+    go({ kind: 'tab', tab: 'projects', focus: `board:${item.id}` });
   };
 }
 
 /** ⤢ opens the initiative full screen, its entries by stage. */
 function BoardButton({ item }: { item: Item }) {
   return (
-    <button type="button" className="btn small icon-btn" aria-label={`Open ${item.title} full screen`} title="Open full screen: entries by stage" onClick={() => go({ kind: 'tab', tab: 'initiatives', focus: `board:${item.id}` })}>
+    <button type="button" className="btn small icon-btn" aria-label={`Open ${item.title} full screen`} title="Open full screen: entries by stage" onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${item.id}` })}>
       ⤢
     </button>
   );
