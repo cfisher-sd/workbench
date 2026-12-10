@@ -29,7 +29,7 @@ function projectOf(items: readonly Item[], id: string): Item | null {
 }
 
 /**
- * Projects as tabs, each one a folder in the projects folder. A project's initiatives are a board: each
+ * Projects as panels, each one a folder in the projects folder; the dashed + panel makes a new one. A project's initiatives are a board: each
  * a full-height column, pinned ones first, then the most recently active; the board scrolls sideways.
  * Inside a column: its entries (each with its stage), tasks and sub-initiatives, stacked.
  */
@@ -39,6 +39,7 @@ export function InitiativesView({ items, focus, projectsDir }: { items: Item[]; 
   // Sub-initiatives start open; this holds the ones you folded (or, done ones, opened).
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<string | null>(null);
+  const [naming, setNaming] = useState(false);
   const [chosen, setChosen] = useState<string | null>(() => localStorage.getItem(PROJECT_KEY));
   const choose = (id: string) => {
     setChosen(id);
@@ -95,30 +96,35 @@ export function InitiativesView({ items, focus, projectsDir }: { items: Item[]; 
           </p>
         </div>
       </div>
-      <nav className="project-tabs" aria-label="Projects">
+      <div className="project-panels" role="list" aria-label="Projects">
         {tabs.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            {...look(p.id, `project-tab${p.id === project?.id ? ' on' : ''}${p.status !== 'open' ? ' is-done' : ''}`)}
-            aria-pressed={p.id === project?.id}
-            onClick={() => choose(p.id)}
-          >
-            {p.pinnedFirst && <span aria-hidden="true">📌 </span>}
-            {p.title}
-          </button>
+          <ProjectPanel key={p.id} project={p} items={items} on={p.id === project?.id} onClick={() => choose(p.id)} />
         ))}
         {loose.length > 0 && (
-          <button type="button" className={`project-tab plain${project === null ? ' on' : ''}`} aria-pressed={project === null} onClick={() => choose(NO_PROJECT)}>
-            No project
+          <button type="button" role="listitem" className={`project-panel plain${project === null ? ' on' : ''}`} aria-pressed={project === null} onClick={() => choose(NO_PROJECT)}>
+            <span className="project-panel-title">No project</span>
+            <span className="project-panel-sub muted small">
+              {loose.length} initiative{loose.length === 1 ? '' : 's'} from Jira or elsewhere
+            </span>
           </button>
         )}
-        <AddItem kind="project" parentId={null} placeholder="New project" onError={setError} compact onAdded={(p) => choose(p.id)} />
-      </nav>
+        <button type="button" role="listitem" className="project-panel new" aria-label="New project" title="New project" onClick={() => setNaming(true)}>
+          <span aria-hidden="true">+</span>
+        </button>
+      </div>
+      {naming && (
+        <NewProjectDialog
+          close={() => setNaming(false)}
+          made={(p) => {
+            setNaming(false);
+            choose(p.id);
+          }}
+        />
+      )}
       {error && <p className="error">{error}</p>}
       {tabs.length === 0 && loose.length === 0 ? (
         <div className="card empty-projects">
-          <p>No projects yet. Make one above: it becomes a folder, with its initiatives and entries as folders inside it.</p>
+          <p>No projects yet. Press + above to make one: it becomes a folder, with its initiatives and entries as folders inside it.</p>
           <p className="muted small">A folder you make there yourself becomes a project too.</p>
         </div>
       ) : (
@@ -175,6 +181,86 @@ export function InitiativesView({ items, focus, projectsDir }: { items: Item[]; 
         </>
       )}
     </section>
+  );
+}
+
+/** A project as a panel: its colour, title, and how many initiatives and entries it holds. */
+function ProjectPanel({ project, items, on, onClick }: { project: Item; items: readonly Item[]; on: boolean; onClick: () => void }) {
+  const inits = childrenOf(items, project.id).filter((i) => i.kind === 'initiative' && i.status === 'open').length;
+  const { hue, pattern } = lookOf(project.id);
+  return (
+    <button
+      type="button"
+      role="listitem"
+      className={`project-panel${on ? ' on' : ''}${project.status !== 'open' ? ' is-done' : ''}`}
+      style={{ '--look-hue': hue } as CSSProperties}
+      aria-pressed={on}
+      title={project.title}
+      onClick={onClick}
+    >
+      <span className={`project-panel-band look look-${pattern}`} aria-hidden="true" />
+      <span className="project-panel-title">
+        {project.pinnedFirst && <span aria-hidden="true">📌 </span>}
+        {project.title}
+      </span>
+      <span className="project-panel-sub muted small">
+        {inits} initiative{inits === 1 ? '' : 's'}
+        {project.status !== 'open' ? ` · ${project.status}` : ''}
+      </span>
+      <StageCounts items={items} id={project.id} />
+    </button>
+  );
+}
+
+/** Names a new project, then makes it (and its folder). */
+function NewProjectDialog({ close, made }: { close: () => void; made: (p: Item) => void }) {
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || busy) return;
+    setBusy(true);
+    try {
+      made(await api.addItem({ kind: 'project', title, parentId: null }));
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="overlay" onClick={close}>
+      <form
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-project-title"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            close();
+          }
+        }}
+        onSubmit={submit}
+      >
+        <h2 id="new-project-title">New project</h2>
+        <label className="field">
+          <span>Name</span>
+          <input autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Snap" />
+        </label>
+        <p className="muted small">It becomes a folder in the projects folder, with its initiatives and entries as folders inside it.</p>
+        {error && <p className="error">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" className="btn primary" disabled={!title.trim() || busy}>
+            {busy ? 'Making…' : 'Make it'}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

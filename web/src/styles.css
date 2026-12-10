@@ -649,15 +649,21 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .draft-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .draft-new, .submit-box { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 
-/* Projects: tabs above the board, each with its own colour. */
+/* Projects: panels above the board, each with its own colour band; the last, dashed, makes a new one. */
 :root { --concept: #a39a8f; --exploration: #6aa8ff; --execution: #5fbf7f; }
-.project-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; flex: none; }
-.project-tab { border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; opacity: 0.7; }
-.project-tab.plain { background: var(--panel); color: var(--muted); }
-.project-tab:hover { opacity: 0.9; }
-.project-tab.on { opacity: 1; outline: 2px solid var(--brass); outline-offset: 1px; font-weight: 600; }
-.project-tab.is-done { text-decoration: line-through; }
-.project-tabs .add-row.compact { width: min(260px, 100%); }
+.project-panels { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; margin-bottom: 8px; flex: none; }
+.project-panel { position: relative; flex: 0 0 200px; min-height: 92px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 22px 12px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+.project-panel:hover { border-color: var(--brass-dim); }
+.project-panel.on { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
+.project-panel.is-done { opacity: 0.6; }
+.project-panel.is-done .project-panel-title { text-decoration: line-through; }
+.project-panel-band { position: absolute; inset: 0 0 auto 0; height: 14px; }
+.project-panel-title { font-weight: 600; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.project-panel-sub { line-height: 1.3; }
+.project-panel .stage-chip { font-size: 11px; }
+.project-panel.plain { padding-top: 12px; }
+.project-panel.new { flex-basis: 92px; align-items: center; justify-content: center; padding: 0; background: none; border: 2px dashed var(--line); color: var(--muted); font-size: 34px; font-weight: 300; }
+.project-panel.new:hover { border-color: var(--brass); color: var(--brass); }
 .project-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; flex: none; }
 .project-bar .init-meta { flex: 1; min-width: 0; }
 .project-bar .add-row.compact { width: min(360px, 100%); margin-left: auto; }
