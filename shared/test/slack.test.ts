@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { briefingPrompt } from '../assistant.ts';
 import { cleanSlackText, compareTs, handledFor, normalizeSlackSettings, slackItemsFrom, slackPrompt, waitingOnYou } from '../slack.ts';
 
-const link = (c: string, ts: string) => `https://sd.slack.com/archives/${c}/p${ts.replace('.', '')}`;
+const link = (c: string, ts: string) => `https://sd.enterprise.slack.com/archives/${c}/p${ts.replace('.', '')}`;
 
 describe('Slack', () => {
   it('cleans Slack markup', () => {
@@ -37,6 +37,7 @@ describe('Slack', () => {
         { kind: 'mention', channelId: 'C1', channelName: '#eng', author: 'Pat', text: 'old <@U1|Caleb>', ts: '1765000000.000100', permalink: link('C1', '1765000000.000100'), threadTs: null, myReaction: null },
         { kind: 'dm', channelId: 'D1', channelName: 'Sam', author: 'Sam', text: 'new', ts: '1765100000.000100', permalink: link('D1', '1765100000.000100') },
         { kind: 'dm', channelId: 'D2', channelName: 'Evil', author: 'X', text: 'x', ts: '1765100000.1', permalink: 'https://evil.example/x' },
+        { kind: 'dm', channelId: 'D3', channelName: 'Evil', author: 'X', text: 'x', ts: '1765100000.2', permalink: 'https://slack.com.evil.example/x' },
         { kind: 'nope', channelId: 'C1', ts: '1765000000.1', permalink: link('C1', '1') },
         { kind: 'dm', channelId: 'D1', channelName: 'Sam', author: 'Sam', text: 'dup', ts: '1765100000.000100', permalink: link('D1', '1765100000.000100') },
       ],

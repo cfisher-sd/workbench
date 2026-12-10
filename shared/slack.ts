@@ -145,7 +145,8 @@ ${who}
 
 Collect, using slack_search_public_and_private (results come back as markdown; extract the fields yourself):
 1. kind "mention": messages that mention me (<@${me}>) posted on or after ${since}.
-2. kind "dm": direct messages and group DMs other people sent me on or after ${since}, whether or not I replied.
+2. kind "dm": one item per direct message or group DM conversation with a message from someone else on or after ${since}:
+   the newest message other people sent me there, whether or not I replied.
 3. kind "saved": my saved items (search query "is:saved"), newest first, at most 15.
 For every item set threadTs to the thread_ts in its permalink when it is a reply in a thread, else null.
 
@@ -158,6 +159,7 @@ Then report what's needed to tell which mentions and DMs I already handled. Repo
    Newest first, at most 15 calls; several at once is fine. If my user id is among a reaction's users, set
    myReaction to that emoji; otherwise, and for saved items, null.
 
+Always do steps 4 and 5: without them every item looks unanswered.
 Rules: do not post, react, or change anything. Skip messages I wrote myself (they only go in "mine"). Keep each
 text under 400 characters. Use the permalink exactly as the tool gives it. If a search or call fails, return what
 you have. At most 60 items, newest first.`;
@@ -241,7 +243,7 @@ export function slackItemsFrom(raw: unknown): SlackItem[] {
     const kind = (['mention', 'dm', 'saved'] as const).find((k) => k === o.kind);
     const channelId = str(o.channelId, 40);
     const permalink = str(o.permalink, 500);
-    if (!kind || !channelId || !tsOk(o.ts) || !permalink || !/^https:\/\/[a-z0-9-]+\.slack\.com\//i.test(permalink)) continue;
+    if (!kind || !channelId || !tsOk(o.ts) || !permalink || !/^https:\/\/(?:[a-z0-9-]+\.)+slack\.com\//i.test(permalink)) continue;
     const item: RawItem = {
       kind,
       channelId,
