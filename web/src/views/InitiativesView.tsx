@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { lookOf } from '../../../shared/look.ts';
-import { childrenOf, dueLabel, initiativeOrder, pathOf, progress, type Item, type ItemKind } from '../../../shared/items.ts';
+import { childrenOf, descendantsOf, dueLabel, initiativeOrder, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { FlagNote } from '../components/FlagNote.tsx';
 import { ItemDetail } from '../components/ItemDetail.tsx';
@@ -102,17 +102,16 @@ interface Ctx {
 
 /** An initiative's progress, target, importance and links. */
 function InitMeta({ item, ctx }: { item: Item; ctx: Ctx }) {
-  const { done, total } = progress(ctx.items, item.id);
+  // A pip per task under it at any depth (dropped ones left out), filled when done.
+  const tasks = descendantsOf(ctx.items, item.id).filter((i) => i.kind === 'task' && i.status !== 'dropped');
+  const done = tasks.filter((t) => t.status === 'done').length;
   return (
     <span className="init-meta">
-      {total > 0 && (
-        <span className="progress" title={`${done} of ${total} tasks done`}>
-          <span className="progress-bar">
-            <span style={{ width: `${Math.round((done / total) * 100)}%` }} />
-          </span>
-          <span className="muted small">
-            {done}/{total}
-          </span>
+      {tasks.length > 0 && (
+        <span className="pips" role="img" aria-label={`${done} of ${tasks.length} tasks done`}>
+          {tasks.map((t) => (
+            <span key={t.id} className={`pip${t.status === 'done' ? ' done' : ''}`} title={`${t.title}${t.status === 'done' ? ' (done)' : ''}`} />
+          ))}
         </span>
       )}
       {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, ctx.now)}</span>}

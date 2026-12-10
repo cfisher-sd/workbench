@@ -367,6 +367,10 @@ input[type='range'] { max-width: 240px; padding: 0; }
 .progress { display: inline-flex; align-items: center; gap: 6px; }
 .progress-bar { width: 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; display: inline-block; }
 .progress-bar > span { display: block; height: 100%; background: var(--green); }
+/* An initiative's tasks: a pip each, filled when done. */
+.pips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; }
+.pip { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--green); box-sizing: border-box; }
+.pip.done { background: var(--green); }
 .add-pair { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .add-pair .add-row.compact { flex: 1; min-width: 220px; }
 .add-row.compact input { padding: 4px 8px; font-size: 14px; }
