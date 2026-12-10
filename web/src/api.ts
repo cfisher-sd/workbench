@@ -5,7 +5,8 @@ import type { Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
 import type { BranchChanges, Session, WorktreeInfo } from '../../shared/agents.ts';
-import type { JiraState } from '../../shared/jira.ts';
+import type { ReviewState } from '../../shared/reviews.ts';
+import type { JiraState, JiraTicket, NewTicket } from '../../shared/jira.ts';
 
 export interface DataInfo {
   file: string;
@@ -74,6 +75,9 @@ export const api = {
   testJira: () => request<{ ok: boolean; message: string }>('POST', '/api/jira/test', {}),
   dismissTicket: (key: string) => request<JiraState>('POST', '/api/jira/dismiss', { key }),
   ingestTicket: (key: string, to: { kind: 'task' | 'initiative'; parentId?: string | null } | { itemId: string }) => request<Item>('POST', '/api/jira/ingest', { key, ...to }),
+  jiraDefaults: (itemId: string) => request<{ project: string | null; parent: string | null; issueType: string }>('GET', `/api/items/${encodeURIComponent(itemId)}/jira-defaults`),
+  issueTypes: (project: string) => request<{ name: string; subtask: boolean; level: number }[]>('GET', `/api/jira/issue-types?project=${encodeURIComponent(project)}`),
+  createTicket: (itemId: string, t: NewTicket) => request<{ ticket: JiraTicket; item: Item }>('POST', `/api/items/${encodeURIComponent(itemId)}/jira`, t),
   sortTickets: (keys: string[]) => request<{ filed: number; errors: string[] }>('POST', '/api/jira/sort', { keys }),
   dataInfo: () => request<DataInfo>('GET', '/api/data'),
   backUp: () => request<DataInfo>('POST', '/api/data/backup', {}),
@@ -84,6 +88,10 @@ export const api = {
   interruptClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/interrupt`, {}),
   closeClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/close`, {}),
   removeSession: (id: string, o: { worktree: boolean; branch: boolean }) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/remove`, o),
+  reviews: () => request<ReviewState>('GET', '/api/reviews'),
+  refreshReviews: () => request<ReviewState>('POST', '/api/reviews/refresh', {}),
+  reviewChat: (url: string) => request<Session>('POST', '/api/reviews/chat', { url }),
+  startToday: () => request<Session>('POST', '/api/assistant/today', {}),
   startChat: (b: { title?: string; question?: string; folder?: string; itemId?: string }) => request<Session>('POST', '/api/agents/chats', b),
   changes: (id: string) => request<BranchChanges>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/changes`),
   diff: (id: string, file: string) => request<{ text: string; cut: boolean }>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/diff?file=${encodeURIComponent(file)}`),

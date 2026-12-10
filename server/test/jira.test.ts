@@ -22,6 +22,7 @@ interface FakeIssue {
 /** A tiny Jira: /myself, enhanced search (assigned-to-me or key in (...)) and issue by key. */
 function fakeJira(issues: Record<string, FakeIssue>) {
   const calls: { url: string; auth: string | null }[] = [];
+  const created: { fields: Record<string, unknown> }[] = [];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const toApi = (key: string) => {
     const i = issues[key]!;
@@ -50,11 +51,22 @@ function fakeJira(issues: Record<string, FakeIssue>) {
       const keys = keyList ? keyList[1]!.split(',').filter((k) => issues[k]) : Object.keys(issues).filter((k) => issues[k]!.mine && issues[k]!.cat !== 'done');
       return json({ issues: keys.map(toApi), isLast: true });
     }
+    if (u.pathname === '/rest/api/3/issue/createmeta/SNAP/issuetypes') {
+      return json({ issueTypes: [{ name: 'Task', subtask: false, hierarchyLevel: 0 }, { name: 'Epic', hierarchyLevel: 1 }, { name: 'Sub-task', subtask: true, hierarchyLevel: -1 }] });
+    }
+    if (u.pathname === '/rest/api/3/issue' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { fields: { project: { key: string }; summary: string; issuetype: { name: string }; parent?: { key: string }; assignee?: { accountId: string } } };
+      if (body.fields.project.key !== 'SNAP') return json({ errorMessages: ['No project'] }, 400);
+      created.push(body);
+      const key = `SNAP-${100 + created.length}`;
+      issues[key] = { summary: body.fields.summary, cat: 'new', mine: body.fields.assignee?.accountId === 'me-1', level: body.fields.issuetype.name === 'Epic' ? 1 : 0, ...(body.fields.parent ? { parent: body.fields.parent.key } : {}) };
+      return json({ id: '1', key }, 201);
+    }
     const one = /^\/rest\/api\/3\/issue\/(.+)$/.exec(u.pathname);
     if (one) return issues[one[1]!] ? json(toApi(one[1]!)) : json({}, 404);
     return json({}, 404);
   }) as typeof fetch;
-  return { fetchImpl, calls };
+  return { fetchImpl, calls, created };
 }
 
 let dir: string;
@@ -165,5 +177,39 @@ describe('Jira', () => {
     expect(items).toHaveLength(3);
     expect((await call('GET', '/api/jira')).json().inbox).toEqual([]);
     expect((await call('POST', '/api/jira/sort', { keys: ['SNAP-1'] })).json().errors).toHaveLength(1);
+  });
+});
+
+describe('Create in Jira', () => {
+  it('suggests the epic above, makes the ticket assigned to you, and links it', async () => {
+    issues['SNAP-50'] = { summary: 'Shop epic', cat: 'indeterminate', mine: false, level: 1 };
+    await connect();
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Shop', links: [{ type: 'jira', key: 'SNAP-50' }] })).json();
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'Bundle prices', notes: 'Line one\nLine two\n\nSecond para', parentId: init.id })).json();
+    await call('POST', '/api/jira/sync');
+
+    expect((await call('GET', `/api/items/${task.id}/jira-defaults`)).json()).toEqual({ project: 'SNAP', parent: 'SNAP-50', issueType: 'Task' });
+    expect((await call('GET', `/api/items/${init.id}/jira-defaults`)).json()).toEqual({ project: 'SNAP', parent: null, issueType: 'Epic' });
+    expect((await call('GET', '/api/jira/issue-types?project=SNAP')).json().map((t: { name: string }) => t.name)).toEqual(['Epic', 'Task', 'Sub-task']);
+    expect((await call('GET', '/api/jira/issue-types?project=bad key')).statusCode).toBe(400);
+
+    const res = await call('POST', `/api/items/${task.id}/jira`, { project: 'snap', issueType: 'Task', summary: 'Bundle prices', description: 'Line one\nLine two\n\nSecond para', parent: 'SNAP-50' });
+    expect(res.statusCode).toBe(200);
+    const { ticket, item } = res.json();
+    expect(ticket).toMatchObject({ key: 'SNAP-101', summary: 'Bundle prices', mine: true, parent: 'SNAP-50' });
+    expect(item.links).toEqual([expect.objectContaining({ type: 'jira', key: 'SNAP-101' })]);
+    const fields = jira.created[0]!.fields as { assignee: unknown; parent: unknown; description: { content: { content: { type: string }[] }[] } };
+    expect(fields.assignee).toEqual({ accountId: 'me-1' });
+    expect(fields.parent).toEqual({ key: 'SNAP-50' });
+    expect(fields.description.content).toHaveLength(2);
+    expect(fields.description.content[0]!.content.map((n) => n.type)).toEqual(['text', 'hardBreak', 'text']);
+    // Linked, so it isn't news in the inbox.
+    expect((await call('GET', '/api/jira')).json().inbox).not.toContain('SNAP-101');
+
+    // Jira's own refusal comes back as the error.
+    const bad = await call('POST', `/api/items/${task.id}/jira`, { project: 'NOPE', issueType: 'Task', summary: 'x' });
+    expect(bad.statusCode).toBe(502);
+    expect(bad.json().error).toContain('No project');
+    expect((await call('POST', `/api/items/${task.id}/jira`, { project: 'SNAP', issueType: 'Task', summary: 'x', parent: 'not a key' })).statusCode).toBe(400);
   });
 });

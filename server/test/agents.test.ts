@@ -58,6 +58,7 @@ beforeEach(async () => {
       'printf "%s\\n" "$*" >> "$d/gh-log"',
       'case "$1 $2" in',
       '  "pr view") if [ -f "$d/gh-state" ]; then cat "$d/gh-state"; else echo "no pull requests found for branch \\"$3\\"" >&2; exit 1; fi ;;',
+      '  "search prs") if [ -f "$d/gh-reviews" ]; then cat "$d/gh-reviews"; else echo "[]"; fi ;;',
       '  "pr create") echo \'{"number":7,"url":"https://github.com/o/r/pull/7","title":"T","state":"OPEN","isDraft":true}\' > "$d/gh-state"; echo https://github.com/o/r/pull/7 ;;',
       'esac',
       '',
@@ -396,5 +397,40 @@ describe('chats', () => {
     expect(c).toMatchObject({ title: 'How is the build set up?', worktree: host });
     await call('POST', `/api/agents/sessions/${c.id}/close`);
     await until(() => built.agents.get(c.id).terminal === false);
+  });
+});
+
+describe('assistant', () => {
+  it('lists review requests, lights Assistant, and reviews one in a chat in its repo', async () => {
+    git(host, 'remote', 'set-url', 'origin', 'https://github.com/o/cube.git');
+    const url = 'https://github.com/o/cube/pull/3';
+    writeFileSync(path.join(dir, 'gh-reviews'), JSON.stringify([{ url, number: 3, title: 'Add X', repository: { nameWithOwner: 'o/cube' }, author: { login: 'pat' }, updatedAt: '2026-12-09T10:00:00Z', isDraft: false }]));
+    const state = (await call('POST', '/api/reviews/refresh')).json();
+    expect(state.items).toHaveLength(1);
+    expect(built.lights.signal('assistant').green.some((g) => g.key === `review:${url}`)).toBe(true);
+
+    const chat = (await call('POST', '/api/reviews/chat', { url })).json();
+    expect(chat).toMatchObject({ kind: 'chat', title: 'Review #3: Add X', worktree: host, pr: { number: 3, url, state: 'OPEN' } });
+    expect(chat.prompt).toContain(`gh pr diff ${url}`);
+    expect(chat.prompt).toContain('You’re in a checkout of the repo');
+    // Asking again opens the same chat.
+    expect((await call('POST', '/api/reviews/chat', { url })).json().id).toBe(chat.id);
+    expect((await call('POST', '/api/reviews/chat', { url: 'https://github.com/o/cube/pull/999' })).statusCode).toBe(404);
+    await call('POST', `/api/agents/sessions/${chat.id}/close`);
+    await until(() => built.agents.get(chat.id).terminal === false);
+  });
+
+  it('starts today’s thread once, with the day in it', async () => {
+    const today = new Date();
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    await call('POST', '/api/items', { kind: 'task', title: 'Write the doc', due: day });
+    const t = (await call('POST', '/api/assistant/today')).json();
+    expect(t).toMatchObject({ kind: 'chat', day, worktree: dir });
+    expect(t.title).toMatch(/^Today: /);
+    expect(t.prompt).toContain('- Write the doc (due');
+    expect(t.prompt).toContain('(calendar not connected)');
+    expect((await call('POST', '/api/assistant/today')).json().id).toBe(t.id);
+    await call('POST', `/api/agents/sessions/${t.id}/close`);
+    await until(() => built.agents.get(t.id).terminal === false);
   });
 });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { descendantsOf, parseJiraRef, type Item, type LinkDraft } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
+import { CreateTicket } from './CreateTicket.tsx';
 import { LinkChips } from './LinkChips.tsx';
 
 /** Turns what you typed into a link: a Jira key or Jira URL, or any web link. */
@@ -21,6 +22,8 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
   const [notes, setNotes] = useState(item.notes);
   const [linkText, setLinkText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [made, setMade] = useState<string | null>(null);
   const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
 
   const below = new Set(descendantsOf(items, item.id).map((i) => i.id));
@@ -93,6 +96,11 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
             Start session
           </button>
         )}
+        {item.status === 'open' && !creating && (
+          <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
+            Create in Jira
+          </button>
+        )}
         <button type="button" className="btn small" title="Talk it through with Claude: no branch, nothing changed" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: `item:${item.id}` })}>
           Chat
         </button>
@@ -135,6 +143,17 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
           </button>
         )}
       </div>
+      {made && <p className="muted small">Created {made} in Jira and linked it.</p>}
+      {creating && (
+        <CreateTicket
+          item={item}
+          onCancel={() => setCreating(false)}
+          onDone={(key) => {
+            setCreating(false);
+            setMade(key);
+          }}
+        />
+      )}
       <details className="history">
         <summary>History</summary>
         <ul>

@@ -96,6 +96,8 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE sessions ADD COLUMN pr TEXT;`,
   // 4: chats, which have a folder and no branch.
   `ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'agent' CHECK (kind IN ('agent', 'chat'));`,
+  // 5: a day's Assistant thread.
+  `ALTER TABLE sessions ADD COLUMN day TEXT; CREATE INDEX sessions_day ON sessions(day);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

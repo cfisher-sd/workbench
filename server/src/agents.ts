@@ -51,6 +51,7 @@ interface Row {
   updated_at: string;
   pr: string | null;
   kind: Session['kind'];
+  day: string | null;
 }
 
 function fromRow(r: Row): Session {
@@ -89,6 +90,7 @@ function fromRow(r: Row): Session {
     activityNote: null,
     activityAt: null,
     pr,
+    day: r.day,
   };
 }
 
@@ -157,10 +159,10 @@ export class AgentService {
   private write(s: Session): void {
     if (this.stopping) return;
     this.deps.db.run(
-      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind, day)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET title = excluded.title, status = excluded.status, note = excluded.note, started_at = excluded.started_at, updated_at = excluded.updated_at, pr = excluded.pr`,
-      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind,
+      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind, s.day,
     );
     const i = this.sessions.findIndex((x) => x.id === s.id);
     this.sessions = i < 0 ? [...this.sessions, s] : this.sessions.map((x) => (x.id === s.id ? s : x));
@@ -208,6 +210,7 @@ export class AgentService {
       activityNote: null,
       activityAt: null,
       pr: null,
+      day: null,
     };
     const session: Session = { ...base, prompt: input.prompt(base) };
     this.write(session);
@@ -231,7 +234,7 @@ export class AgentService {
   }
 
   /** A chat: Claude Code in `folder`, with no branch or worktree of its own. Claude starts at once. */
-  createChat(input: { title: string; folder: string; itemId: string | null; prompt: string }): Session {
+  createChat(input: { title: string; folder: string; itemId: string | null; prompt: string; pr?: PullRequest | null; day?: string | null }): Session {
     const folder = input.folder.trim().replace(/(.)\/+$/, '$1');
     if (!folder.startsWith('/')) throw new AgentError(400, 'The folder must be a full path, starting with /.');
     let dir = false;
@@ -264,7 +267,8 @@ export class AgentService {
       activity: null,
       activityNote: null,
       activityAt: null,
-      pr: null,
+      pr: input.pr ?? null,
+      day: input.day ?? null,
     };
     this.write(chat);
     return this.startTerminal(chat.id);
@@ -467,7 +471,7 @@ export class AgentService {
 
   /** Checks every open pull request (a timer calls this). Errors are left for the next go. */
   async refreshOpenPrs(): Promise<void> {
-    for (const s of this.sessions.filter((x) => x.pr?.state === 'OPEN' && x.status === 'ready' && existsSync(x.worktree))) {
+    for (const s of this.sessions.filter((x) => x.kind === 'agent' && x.pr?.state === 'OPEN' && x.status === 'ready' && existsSync(x.worktree))) {
       try {
         await this.refreshPr(s.id);
       } catch {

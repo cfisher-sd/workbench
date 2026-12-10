@@ -62,3 +62,49 @@ export function normalizeTicket(t: JiraTicket): JiraTicket {
 export function emptyJiraState(): JiraState {
   return { configured: false, user: null, lastSync: null, syncing: false, error: null, tickets: {}, inbox: [] };
 }
+
+/** A ticket to make in Jira from a task or initiative. */
+export interface NewTicket {
+  project: string;
+  issueType: string;
+  summary: string;
+  description: string;
+  /** The epic (or story, for a sub-task) it goes under. */
+  parent: string | null;
+  assignToMe: boolean;
+}
+
+export const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,19}$/;
+export const TICKET_KEY = /^[A-Z][A-Z0-9_]{0,19}-\d+$/;
+
+/** "SNAP-12" → "SNAP". */
+export function projectOf(key: string): string {
+  return key.replace(/-\d+$/, '');
+}
+
+/**
+ * Where a new ticket for an item probably goes: under the nearest epic linked on it or above it, in that
+ * epic's project; else the project of the nearest linked ticket; else the project most of your tickets
+ * are in. An initiative suggests an Epic, a task a Task.
+ */
+export function ticketDefaults(
+  path: readonly { kind: 'initiative' | 'task'; links: readonly { type: string; key?: string }[] }[],
+  tickets: Record<string, Pick<JiraTicket, 'level' | 'mine'>>,
+): { project: string | null; parent: string | null; issueType: string } {
+  const self = path[path.length - 1];
+  const issueType = self?.kind === 'initiative' ? 'Epic' : 'Task';
+  let project: string | null = null;
+  // Nearest first: the item, then its parent, and so on up. An epic doesn't go under another epic.
+  for (let i = path.length - 1; i >= 0; i--) {
+    const keys = path[i]!.links.flatMap((l) => (l.type === 'jira' && l.key ? [l.key] : []));
+    const epic = issueType === 'Epic' ? undefined : keys.find((k) => tickets[k]?.level === 1);
+    if (epic) return { project: projectOf(epic), parent: epic, issueType };
+    project ??= keys[0] ? projectOf(keys[0]) : null;
+  }
+  if (!project) {
+    const counts = new Map<string, number>();
+    for (const [k, t] of Object.entries(tickets)) if (t.mine) counts.set(projectOf(k), (counts.get(projectOf(k)) ?? 0) + 1);
+    project = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  }
+  return { project, parent: null, issueType };
+}

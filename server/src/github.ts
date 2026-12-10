@@ -2,6 +2,7 @@
 // token. Every call runs gh with an argument list, in the session's worktree so gh knows the repo.
 
 import { normalizePr, type PullRequest } from '../../shared/agents.ts';
+import { normalizeReviews, type ReviewRequest } from '../../shared/reviews.ts';
 import { run, type Runner } from './exec.ts';
 
 export class GitHubError extends Error {
@@ -39,6 +40,12 @@ export class GitHub {
       if (err instanceof GitHubError && /no pull requests? found/i.test(err.message)) return null;
       throw err;
     }
+  }
+
+  /** Open pull requests waiting on your review, across GitHub. */
+  async reviewRequests(): Promise<ReviewRequest[]> {
+    const out = await this.gh(process.cwd(), ['search', 'prs', '--review-requested=@me', '--state=open', '--json', 'number,title,url,repository,author,updatedAt,isDraft', '--limit', '100']);
+    return normalizeReviews(JSON.parse(out));
   }
 
   /** Opens a pull request from `head` into `base`, then reads it back. */

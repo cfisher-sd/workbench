@@ -35,10 +35,14 @@ export interface AgentSettings {
   /** Where a chat starts unless you pick another folder; empty means the folder holding the first repo. */
   chatFolder: string;
   chatPermissionMode: PermissionMode;
+  /** Start a thread with a briefing on weekday mornings. */
+  daily: boolean;
+  /** When, local time, HH:MM. */
+  dailyAt: string;
 }
 
 export function defaultAgentSettings(): AgentSettings {
-  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default' };
+  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default', daily: true, dailyAt: '08:30' };
 }
 
 /** The folder a new chat starts in: the setting, else the folder holding the first repo, else null (home). */
@@ -91,8 +95,10 @@ export interface Session {
   /** "Claude needs your permission to use Bash", or why the terminal ended. */
   activityNote: string | null;
   activityAt: string | null;
-  /** Its pull request on GitHub, as last seen. */
+  /** Its pull request on GitHub, as last seen; for a review chat, the one it reviews. */
   pr: PullRequest | null;
+  /** A day's thread on the Assistant tab: that day, YYYY-MM-DD. */
+  day: string | null;
 }
 
 export type PrState = 'OPEN' | 'CLOSED' | 'MERGED';
@@ -260,6 +266,8 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     permissionMode: MODES.find((m) => m === r.permissionMode) ?? d.permissionMode,
     chatFolder: chatFolder.startsWith('/') ? chatFolder.replace(/(.)\/+$/, '$1') : '',
     chatPermissionMode: MODES.find((m) => m === r.chatPermissionMode) ?? d.chatPermissionMode,
+    daily: typeof r.daily === 'boolean' ? r.daily : d.daily,
+    dailyAt: typeof r.dailyAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.dailyAt) ? r.dailyAt : d.dailyAt,
   };
 }
 

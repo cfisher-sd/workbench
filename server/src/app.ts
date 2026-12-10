@@ -2,11 +2,11 @@ import { existsSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import fastifyStatic from '@fastify/static';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Health } from '../../shared/api.ts';
-import { cleanSite, ticketUrl } from '../../shared/jira.ts';
+import { cleanSite, PROJECT_KEY, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
 import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
-import type { Item } from '../../shared/items.ts';
+import { localDay, pathOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, type ChatContext, type Session } from '../../shared/agents.ts';
@@ -14,13 +14,16 @@ import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { BackupService } from './backup.ts';
 import { Git } from './git.ts';
 import { GitHub } from './github.ts';
+import { ReviewService } from './reviews.ts';
+import { briefingPrompt, dailyDue, dayTitle } from '../../shared/assistant.ts';
+import { repoSlug, reviewPrompt } from '../../shared/reviews.ts';
 import { TerminalHost } from './pty.ts';
 import fastifyWebsocket from '@fastify/websocket';
 import { CalendarService, calendarGreen } from './calendar.ts';
 import { Db } from './db.ts';
 import { EventHub } from './events.ts';
 import { flagsGreen, ItemError, ItemStore, tasksGreen } from './items.ts';
-import { ATLASSIAN_TOKEN, JiraService } from './jira.ts';
+import { ATLASSIAN_TOKEN, JiraNotConfigured, JiraService } from './jira.ts';
 import { GoogleAuth, googleRedirectUri } from './google.ts';
 import { MeetingWatcher } from './meetingWatcher.ts';
 import type { Notifier } from './notify.ts';
@@ -142,16 +145,27 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     play: opts.play ?? (async () => {}),
   });
   await watcher.load();
-  /** Agent sessions light the Agents tab; chats light Assistant. */
+  /** Agent sessions light the Agents tab; chats and review requests light Assistant. */
   function setAgentLights(sessions: readonly Session[]): void {
     lights.setSignal('agents', agentsSignal(sessions.filter((s) => s.kind === 'agent')));
-    lights.setSignal('assistant', agentsSignal(sessions.filter((s) => s.kind === 'chat')));
+    const chats = agentsSignal(sessions.filter((s) => s.kind === 'chat'));
+    const asked = reviews.get().items.map((r) => ({ key: `review:${r.url}`, text: `Review requested: ${r.repo}#${r.number} ${r.title}` }));
+    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked] });
   }
+  const github = new GitHub(undefined, opts.ghBin);
+  const git = new Git();
+  const reviews = new ReviewService({
+    github,
+    onChange: (state) => {
+      hub.publish({ type: 'reviews', reviews: state });
+      setAgentLights(agents.list());
+    },
+  });
   const agents = new AgentService({
     db,
     dataDir: opts.dataDir,
-    git: new Git(),
-    github: new GitHub(undefined, opts.ghBin),
+    git,
+    github,
     terms: new TerminalHost(),
     port: opts.port,
     claudeBin: opts.claudeBin,
@@ -165,6 +179,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   setAgentLights(agents.list());
   let lightTimer: NodeJS.Timeout | null = null;
   let prTimer: NodeJS.Timeout | null = null;
+  let dailyTimer: NodeJS.Timeout | null = null;
   if (opts.background) {
     calendar.start();
     watcher.start();
@@ -176,6 +191,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }, 30_000);
     // Open pull requests are checked now and then, so a merge shows without opening the session.
     prTimer = setInterval(() => void agents.refreshOpenPrs().then(() => linkPrs(agents.list())), 10 * 60_000);
+    reviews.start();
+    // The day's thread starts itself once a weekday morning, at the time set.
+    dailyTimer = setInterval(() => void autoDaily().catch((err: Error) => app.log.warn({ err: err.message }, 'day thread')), 60_000);
   }
   app.addHook('onClose', async () => {
     calendar.stop();
@@ -184,6 +202,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     backups.stop();
     if (lightTimer) clearInterval(lightTimer);
     if (prTimer) clearInterval(prTimer);
+    if (dailyTimer) clearInterval(dailyTimer);
+    reviews.stop();
   });
   const startedAt = new Date().toISOString();
   let testCount = 0;
@@ -437,6 +457,42 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     await jiraSvc.disconnect();
     return { ok: true };
   });
+  // Making a ticket from a task or initiative: what Jira lets the project make, a suggestion, then create.
+  const jiraFail = (reply: FastifyReply, err: unknown) => reply.code(err instanceof JiraNotConfigured ? 400 : 502).send({ error: (err as Error).message });
+  app.get<{ Querystring: { project?: string } }>('/api/jira/issue-types', async (req, reply) => {
+    const project = (req.query.project ?? '').trim().toUpperCase();
+    if (!PROJECT_KEY.test(project)) return reply.code(400).send({ error: 'A project key looks like SNAP.' });
+    try {
+      return await jiraSvc.issueTypes(project);
+    } catch (err) {
+      return jiraFail(reply, err);
+    }
+  });
+  app.get<{ Params: { id: string } }>('/api/items/:id/jira-defaults', async (req) => {
+    const item = items.get(req.params.id);
+    return ticketDefaults([...pathOf(items.list(), item.id), item], jiraSvc.get().tickets);
+  });
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/items/:id/jira', async (req, reply) => {
+    const item = items.get(req.params.id);
+    const b = req.body ?? {};
+    const project = typeof b.project === 'string' ? b.project.trim().toUpperCase() : '';
+    const issueType = typeof b.issueType === 'string' ? b.issueType.trim() : '';
+    const summary = typeof b.summary === 'string' ? b.summary.trim().replace(/\s+/g, ' ') : '';
+    const parent = typeof b.parent === 'string' && b.parent.trim() ? b.parent.trim().toUpperCase() : null;
+    if (!PROJECT_KEY.test(project)) return reply.code(400).send({ error: 'A project key looks like SNAP.' });
+    if (!issueType || issueType.length > 60) return reply.code(400).send({ error: 'Pick an issue type.' });
+    if (!summary || summary.length > 255) return reply.code(400).send({ error: 'A ticket needs a summary of at most 255 characters.' });
+    if (parent !== null && !TICKET_KEY.test(parent)) return reply.code(400).send({ error: 'The parent must be a ticket key like SNAP-12.' });
+    const description = typeof b.description === 'string' ? b.description.slice(0, 30_000) : '';
+    let ticket;
+    try {
+      ticket = await jiraSvc.create({ project, issueType, summary, description, parent, assignToMe: b.assignToMe !== false });
+    } catch (err) {
+      return jiraFail(reply, err);
+    }
+    const linked = await items.addLink(item.id, { type: 'jira', key: ticket.key, url: ticket.url });
+    return { ticket, item: linked };
+  });
   app.post('/api/jira/test', async () => {
     try {
       return { ok: true, message: await jiraSvc.test() };
@@ -627,6 +683,73 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     await unlinkSession(req.params.id);
     return { ok: true, note };
   });
+  // ---------- Assistant: the day's thread and review requests ----------
+  /** Today's thread, started with a briefing if there isn't one yet. */
+  function startDay(now = new Date()): Session {
+    const today = localDay(now);
+    const existing = agents.list().find((s) => s.day === today);
+    if (existing) return existing;
+    const cal = calendar.get();
+    const all = items.list();
+    const jira = jiraSvc.get();
+    const folder = defaultChatFolder(settings.get().agents) || os.homedir();
+    const prompt = briefingPrompt(
+      {
+        now,
+        calendarLive: cal.kind === 'live',
+        meetings: cal.kind === 'live' ? cal.items.filter((m) => localDay(new Date(m.start)) === today || (m.allDay && m.start.slice(0, 10) <= today && m.end.slice(0, 10) > today)) : [],
+        due: all.filter((i) => i.kind === 'task' && i.status === 'open' && i.due !== null && i.due <= today),
+        flagged: all.filter((i) => i.status === 'open' && i.flag !== null),
+        inbox: jira.inbox.flatMap((k) => (jira.tickets[k] ? [jira.tickets[k]] : [])),
+        sessions: agents.list(),
+        reviews: reviews.get().items,
+      },
+      folder,
+    );
+    return agents.createChat({ title: dayTitle(now), folder, itemId: null, prompt, day: today });
+  }
+  /** Once a weekday, at the time set: removing the day's thread doesn't bring it back the same day. */
+  async function autoDaily(now = new Date()): Promise<void> {
+    if (!dailyDue(now, settings.get().agents)) return;
+    const today = localDay(now);
+    const doc = (db.getDoc('assistant') ?? {}) as { lastAuto?: string };
+    if (doc.lastAuto === today) return;
+    if (!agents.list().some((s) => s.day === today)) {
+      // Fresher review requests for the briefing; a failure leaves the last list.
+      await reviews.refresh();
+      startDay(now);
+    }
+    db.setDoc('assistant', { ...doc, lastAuto: today });
+  }
+  app.post('/api/assistant/today', async () => startDay());
+  app.get('/api/reviews', async () => reviews.get());
+  app.post('/api/reviews/refresh', async () => {
+    await reviews.refresh();
+    return reviews.get();
+  });
+  // A chat about one review request, in a checkout of its repo when you have one.
+  app.post<{ Body: { url?: unknown } }>('/api/reviews/chat', async (req, reply) => {
+    const r = reviews.get().items.find((x) => x.url === req.body?.url);
+    if (!r) return reply.code(404).send({ error: 'That isn’t one of your review requests. Refresh the list.' });
+    const open = agents.list().find((s) => s.kind === 'chat' && s.pr?.url === r.url);
+    if (open) return open;
+    let folder: string | null = null;
+    for (const repo of settings.get().agents.repos) {
+      const remote = await git.git(repo.path, ['remote', 'get-url', 'origin']).catch(() => '');
+      if (repoSlug(remote)?.toLowerCase() === r.repo.toLowerCase()) {
+        folder = repo.path;
+        break;
+      }
+    }
+    return agents.createChat({
+      title: `Review #${r.number}: ${r.title}`.slice(0, 200),
+      folder: folder ?? defaultChatFolder(settings.get().agents) ?? os.homedir(),
+      itemId: null,
+      prompt: reviewPrompt(r, folder !== null),
+      pr: { number: r.number, url: r.url, title: r.title, state: 'OPEN', draft: r.draft, checkedAt: new Date().toISOString() },
+    });
+  });
+
   // A chat: Claude Code in a folder, about an initiative or task or anything, with no branch.
   app.post<{ Body: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown } }>('/api/agents/chats', async (req, reply) => {
     const b = req.body ?? {};

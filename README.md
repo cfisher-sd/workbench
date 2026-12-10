@@ -181,7 +181,12 @@ changes a ticket.
 - **Status:** each Jira chip shows the ticket's live status, coloured by category: To Do, In Progress
   or Done.
 
-Still to come: **Create in Jira** (Initiative → Epic → children).
+- **Create in Jira:** a task or initiative's **Create in Jira** makes a ticket from it and links it, so
+  the item follows the ticket from then on. It suggests where the ticket goes: under the nearest epic
+  linked on the item or above it, in that epic's project (else the nearest linked ticket's project, else
+  the project most of your tickets are in), as a Task, or an Epic for an initiative. The types offered
+  are the project's own. Summary and description come from the item's title and notes, and it's assigned
+  to you unless you untick it. This is the one thing Workbench writes to Jira.
 
 ## Agents
 
@@ -249,6 +254,24 @@ session** on the Agents tab.
   filters to merged, clean ones with no session; **Prune** tidies worktrees whose folder is gone.
   Removing always asks first, never touches a checkout itself, a locked worktree or one with changes,
   and deletes a branch only if it's merged.
+
+## Assistant
+
+Claude, for talking things through rather than changing code. Three things on the tab:
+
+- **Today's thread:** on weekday mornings (08:30 by default; Settings → Agents) Workbench starts a chat
+  with what it knows about the day: today's meetings (declined ones left out), tasks due or overdue,
+  flagged items, new Jira tickets, agent sessions that need you or whose pull request merged, and pull
+  requests waiting on your review. Claude writes a short briefing and what it would do first, then waits;
+  keep using the same chat through the day. **Start today's thread** starts it any time. If you remove
+  the day's thread it doesn't come back until the next day.
+- **Waiting on your review:** open pull requests where your review is requested, from
+  `gh search prs --review-requested=@me`, checked every 10 minutes (and **Refresh**). New ones light the
+  Assistant tab. **Review in chat** opens a chat in your checkout of that repo (matched by its `origin`
+  remote; else the chat folder), where Claude reads the pull request with `gh pr view` and
+  `gh pr diff` and gives a summary, risks and suggestions. It doesn't check out branches, change files,
+  or post anything on GitHub unless you ask.
+- **Chats:** see Agents above. Each runs in the same in-page terminal.
 
 ## Workshop
 

@@ -1,7 +1,7 @@
 // Jira Cloud's REST API with your email and an API token (Basic auth). Read-only: Workbench searches and
 // reads issues, and never changes anything in Jira.
 
-import { emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type StatusCategory } from '../../shared/jira.ts';
+import { emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type NewTicket, type StatusCategory } from '../../shared/jira.ts';
 import { inboxKeys, linkedKeys, syncItems } from '../../shared/jiraSync.ts';
 import type { Settings } from '../../shared/settings.ts';
 import { Backoff } from './google.ts';
@@ -52,6 +52,19 @@ export function mapIssue(issue: ApiIssue, site: string, myAccountId: string | nu
     mine: myAccountId !== null && f.assignee?.accountId === myAccountId,
     updated: f.updated ? new Date(f.updated).toISOString() : new Date(0).toISOString(),
     url: ticketUrl(site, issue.key),
+  };
+}
+
+/** Plain text as Atlassian Document Format: a paragraph per blank-line block, line breaks kept. */
+export function adf(text: string): object {
+  const blocks = text.trim().split(/\n\s*\n/);
+  return {
+    type: 'doc',
+    version: 1,
+    content: blocks.map((b) => ({
+      type: 'paragraph',
+      content: b.split('\n').flatMap((line, i) => [...(i > 0 ? [{ type: 'hardBreak' }] : []), ...(line ? [{ type: 'text', text: line }] : [])]),
+    })),
   };
 }
 
@@ -113,6 +126,36 @@ export class JiraClient {
       if (!nextPageToken || j.isLast) break;
     }
     return out;
+  }
+
+  /** The issue types a project can create, highest in the hierarchy first. */
+  async issueTypes(project: string): Promise<{ name: string; subtask: boolean; level: number }[]> {
+    const res = await this.call('GET', `/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes?maxResults=50`);
+    if (!res.ok) await this.fail(res);
+    const j = (await res.json()) as { issueTypes?: unknown[]; values?: unknown[] };
+    return (j.issueTypes ?? j.values ?? [])
+      .flatMap((x) => {
+        const t = (x ?? {}) as { name?: unknown; subtask?: unknown; hierarchyLevel?: unknown };
+        return typeof t.name === 'string' ? [{ name: t.name, subtask: t.subtask === true, level: typeof t.hierarchyLevel === 'number' ? t.hierarchyLevel : t.subtask === true ? -1 : 0 }] : [];
+      })
+      .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+  }
+
+  /** Makes an issue; its key. */
+  async create(t: NewTicket, me: string): Promise<string> {
+    const fields: Record<string, unknown> = {
+      project: { key: t.project },
+      issuetype: { name: t.issueType },
+      summary: t.summary,
+      ...(t.description.trim() ? { description: adf(t.description) } : {}),
+      ...(t.parent ? { parent: { key: t.parent } } : {}),
+      ...(t.assignToMe && me ? { assignee: { accountId: me } } : {}),
+    };
+    const res = await this.call('POST', '/rest/api/3/issue', { fields });
+    if (!res.ok) await this.fail(res);
+    const j = (await res.json()) as { key?: unknown };
+    if (typeof j.key !== 'string') throw new Error('Jira made the ticket but didn’t say its key.');
+    return j.key;
   }
 
   /** One issue, or null when Jira can't find it or you can't see it. */
@@ -264,6 +307,23 @@ export class JiraService {
       }
       this.set({ error: message, syncing: false });
     }
+  }
+
+  async issueTypes(project: string): Promise<{ name: string; subtask: boolean; level: number }[]> {
+    return (await this.client()).issueTypes(project);
+  }
+
+  /** Makes a ticket in Jira and keeps it, so the item it's linked to follows it from now on. */
+  async create(t: NewTicket): Promise<JiraTicket> {
+    const client = await this.client();
+    const me = await client.myself();
+    const key = await client.create(t, me.accountId);
+    const site = this.deps.settings().jira.site;
+    const ticket = (await client.issue(key, me.accountId)) ?? { key, summary: t.summary, status: 'To Do', category: 'new', issueType: t.issueType, level: 0, parent: t.parent, assignee: t.assignToMe ? me.displayName : null, mine: t.assignToMe, updated: this.now().toISOString(), url: `${site}/browse/${key}` };
+    this.state = { ...this.state, tickets: { ...this.state.tickets, [key]: ticket } };
+    await this.save();
+    this.deps.onChange(this.state);
+    return ticket;
   }
 
   /** Items changed (a link added or removed): the inbox may change without asking Jira. */

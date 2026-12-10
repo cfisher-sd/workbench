@@ -1,4 +1,5 @@
 import type { Session } from './agents.ts';
+import type { ReviewState } from './reviews.ts';
 import type { CalendarState } from './calendar.ts';
 import type { Item } from './items.ts';
 import type { JiraState } from './jira.ts';
@@ -26,6 +27,7 @@ export type LiveEvent =
   | { type: 'items'; items: Item[] }
   | { type: 'jira'; jira: JiraState }
   | { type: 'agents'; sessions: Session[] }
+  | { type: 'reviews'; reviews: ReviewState }
   | { type: 'calendar'; calendar: CalendarState }
   | { type: 'alerts'; alerts: AlertState }
   /** A warning just fired (or a test): pages show its banner even if their clock disagrees. */

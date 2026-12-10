@@ -179,6 +179,13 @@ function ChatSettings({ settings, save }: { settings: Settings; save: Save }) {
       <div className="form-grid">
         <label htmlFor="ag-chat-folder">Chat folder</label>
         <input id="ag-chat-folder" value={folder} onChange={(e) => setFolder(e.target.value)} onBlur={() => void saveFolder()} placeholder={fallback ?? 'Your home folder'} />
+        <label htmlFor="ag-daily">Today’s thread</label>
+        <div className="row-actions">
+          <label className="check">
+            <input id="ag-daily" type="checkbox" checked={a.daily} onChange={(e) => void save({ ...settings, agents: { ...a, daily: e.target.checked } })} /> Start it on weekdays at
+          </label>
+          <input type="time" aria-label="Time" value={a.dailyAt} disabled={!a.daily} onChange={(e) => e.target.value && void save({ ...settings, agents: { ...a, dailyAt: e.target.value } })} />
+        </div>
         <label htmlFor="ag-chat-mode">Permission mode</label>
         <select id="ag-chat-mode" value={a.chatPermissionMode} onChange={(e) => void save({ ...settings, agents: { ...a, chatPermissionMode: e.target.value as PermissionMode } })}>
           {MODES.map((m) => (
