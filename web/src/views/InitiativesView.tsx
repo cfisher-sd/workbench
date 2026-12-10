@@ -140,9 +140,7 @@ function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
             >
               {item.pinnedFirst ? '📌 Pinned' : '📌 Pin'}
             </button>
-            <button type="button" className="btn small" aria-pressed={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)}>
-              {editing === item.id ? 'Close' : 'Edit'}
-            </button>
+            <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
           </span>
         </div>
         <InitMeta item={item} ctx={ctx} />
@@ -244,9 +242,7 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
               </button>
             </>
           )}
-          <button type="button" className="btn small" aria-pressed={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)}>
-            {editing === item.id ? 'Close' : 'Edit'}
-          </button>
+          <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
         </span>
       </div>
       <InitMeta item={item} ctx={ctx} />
@@ -258,6 +254,16 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
         </div>
       )}
     </li>
+  );
+}
+
+/** ✎ opens an item's details; pressed, it closes them. */
+function EditButton({ item, editing, onClick }: { item: Item; editing: boolean; onClick: () => void }) {
+  const label = editing ? `Close ${item.title}` : `Edit ${item.title}`;
+  return (
+    <button type="button" className={`btn small icon-btn${editing ? ' on' : ''}`} aria-pressed={editing} aria-label={label} title={editing ? 'Close' : 'Edit'} onClick={onClick}>
+      ✎
+    </button>
   );
 }
 

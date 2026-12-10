@@ -381,6 +381,8 @@ input[type='range'] { max-width: 240px; padding: 0; }
 .init-col .initiative > .init-meta { display: flex; margin: 4px 0 0 28px; }
 .init-col .init-body { margin-left: 12px; }
 .add-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.icon-btn { min-width: 30px; padding: 2px 8px; font-size: 14px; line-height: 1.2; }
+.icon-btn.on { border-color: var(--brass); color: var(--brass); }
 .pin-btn.on { border-color: var(--brass); color: var(--brass); }
 .pill.importance-3 { border-color: var(--brass); color: var(--brass); }
 .done-col { background: transparent; border-style: dashed; }
