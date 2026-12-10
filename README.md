@@ -329,8 +329,8 @@ Claude, for talking things through rather than changing code. On the tab:
   - Each entry has a strip down its left side with an icon for its kind (Slack, Jira, task, meeting,
     session, review). Press it to go there: the task or session in Workbench, or the ticket, message,
     meeting or pull request where it lives.
-  - Mark each entry done (**✓**, a soft green header and border) or ignored (**✕**, soft red); unmarked
-    ones have a white border. Press the same mark again to clear it. Marks are kept with the plan.
+  - Each card's border is its kind's colour. Mark an entry done (**✓**, a soft green header) or ignored
+    (**✕**, a soft red header). Press the same mark again to clear it. Marks are kept with the plan.
   - Press an entry's title to fold it or open it. Marking one folds it.
   - **Tag for today:** **+ Today** on a task, a Jira inbox ticket, a Slack mention or DM, or a review
     request puts it on the plan. Today's plan gets it at once, with no Claude run, as "You tagged it for

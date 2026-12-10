@@ -497,8 +497,9 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-summary { margin: 8px 0 4px; }
 .plan-when { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 12px 0 2px; }
 .plan-list { list-style: none; margin: 0; padding: 0; }
-/* Unmarked: a white border. Marked: the header and border take the mark's colour, soft green for done, soft red for ignored. */
-.plan-row { border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 8px; margin: 6px 0; overflow: hidden; }
+/* Marked: the header takes the mark's colour, soft green for done, soft red for ignored. */
+/* The border is the kind's colour, one piece with the strip on the left. */
+.plan-row { --kind: var(--muted); border: 1px solid color-mix(in srgb, var(--kind) 55%, transparent); border-radius: 8px; margin: 6px 0; overflow: hidden; }
 .plan-row-head { padding: 6px 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .plan-row-title { min-width: 0; flex: 1; }
 .plan-marks { flex-shrink: 0; }
@@ -506,10 +507,8 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-row p { margin: 2px 0 0; }
 .plan-row .row-actions { flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .plan-row .btn { white-space: nowrap; }
-/* A marked card's border is its header's colour. */
 .plan-row.done { --mark: rgba(95, 211, 138, 0.16); }
 .plan-row.ignored { --mark: rgba(255, 106, 95, 0.16); }
-.plan-row.done, .plan-row.ignored { border-color: var(--mark); }
 .plan-row.done .plan-row-head, .plan-row.ignored .plan-row-head { background: var(--mark); }
 .plan-row.ignored .plan-row-body { opacity: 0.7; }
 .plan-row.collapsed .plan-row-body { display: none; }
@@ -520,7 +519,7 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-row-head { border-radius: 0 7px 0 0; }
 .plan-row.collapsed .plan-row-head { border-radius: 0 7px 7px 0; }
 /* The kind: a strip down the whole left side, in its colour, with its symbol and name. */
-.plan-kind { --kind: var(--muted); flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 0; border-radius: 7px 0 0 7px; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, transparent); border-right: 1px solid color-mix(in srgb, var(--kind) 35%, transparent); }
+.plan-kind { flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 0; border-radius: 7px 0 0 7px; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, transparent); }
 .plan-kind.go { font: inherit; cursor: pointer; text-decoration: none; border-top: 0; border-bottom: 0; border-left: 0; }
 .plan-kind.go:hover { background: color-mix(in srgb, var(--kind) 30%, transparent); }
 .plan-kind.go:focus-visible { outline: 2px solid var(--kind); outline-offset: -2px; }
@@ -532,12 +531,12 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-row.collapsed .plan-kind { flex-direction: row; flex-basis: 64px; padding: 4px 0; }
 .plan-row.collapsed .plan-kind-icon { width: 20px; height: 20px; }
 .plan-row.collapsed .plan-kind-label { display: none; }
-.kind-slack .plan-kind { --kind: #c98bdb; }
-.kind-jira .plan-kind { --kind: #6aa8ff; }
-.kind-task .plan-kind { --kind: var(--brass); }
-.kind-meeting .plan-kind { --kind: #5fc8c0; }
-.kind-session .plan-kind { --kind: var(--green); }
-.kind-review .plan-kind { --kind: #f08c5a; }
+.plan-row.kind-slack { --kind: #c98bdb; }
+.plan-row.kind-jira { --kind: #6aa8ff; }
+.plan-row.kind-task { --kind: var(--brass); }
+.plan-row.kind-meeting { --kind: #5fc8c0; }
+.plan-row.kind-session { --kind: var(--green); }
+.plan-row.kind-review { --kind: #f08c5a; }
 .score-badge { position: relative; flex-shrink: 0; }
 .plan-score { min-width: 2.4em; padding: 1px 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); cursor: pointer; }
 .plan-score:hover, .plan-score[aria-expanded='true'] { border-color: var(--brass); }
