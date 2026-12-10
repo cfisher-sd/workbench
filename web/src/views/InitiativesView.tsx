@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type MouseEvent } from 'react';
 import { lookOf } from '../../../shared/look.ts';
 import { childrenOf, descendantsOf, dueLabel, initiativeOrder, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
@@ -135,7 +135,7 @@ function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
   const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
   return (
     <section id={`item-${item.id}`} className={`init-col${item.pinnedFirst ? ' pinned' : ''}`}>
-      <div {...look(item.id, 'init-col-head')}>
+      <div {...look(item.id, 'init-col-head')} onDoubleClick={openBoardOn(item)} title="Double-click to open full screen">
         <div className="init-col-titlebar">
           <h2 className="init-col-title" title={item.title}>
             {item.title}
@@ -242,7 +242,7 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
 
   return (
     <li id={`item-${item.id}`} className={`card initiative depth-${Math.min(depth, 3)}${item.status !== 'open' ? ' is-done' : ''}`}>
-      <div {...look(item.id, 'init-head')}>
+      <div {...look(item.id, 'init-head')} onDoubleClick={openBoardOn(item)}>
         <button type="button" className="disclosure" aria-expanded={isOpen} aria-label={isOpen ? `Fold ${item.title}` : `Open ${item.title}`} onClick={() => toggle(item.id)}>
           {isOpen ? '▾' : '▸'}
         </button>
@@ -274,6 +274,15 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
       )}
     </li>
   );
+}
+
+/** Double-clicking a header opens it full screen, unless it's on one of the header's buttons. */
+function openBoardOn(item: Item) {
+  return (e: MouseEvent) => {
+    if ((e.target as HTMLElement).closest('.row-actions, input, select, textarea')) return;
+    window.getSelection()?.removeAllRanges();
+    go({ kind: 'tab', tab: 'initiatives', focus: `board:${item.id}` });
+  };
 }
 
 /** ⤢ opens the initiative full screen, its tasks on a board by stage. */

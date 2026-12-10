@@ -172,7 +172,8 @@ One store of items (the `items` and `item_links` tables), shown two ways:
   the bottom of the column. Sub-initiatives fold with ▾.
   Importance and pinning feed the day plan's score. Finished initiatives sit in a last column.
   Every initiative's header has its own colour and pattern, picked from its id, so it stays the same.
-- **An initiative full screen:** ⤢ on any initiative (or sub-initiative) opens it as a board, its tasks
+- **An initiative full screen:** ⤢ on any initiative (or sub-initiative), or double-clicking its header,
+  opens it as a board, its tasks
   at any depth in **To do**, **In progress**, **Blocked** and **Done** (dropped ones left out). Drag a
   card to another column, or pick one from its menu. Done marks the task done (as ticking it does,
   wrap-up included); any other column reopens it there. A task in a sub-initiative names it (press to

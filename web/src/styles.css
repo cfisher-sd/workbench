@@ -85,6 +85,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 .look-crosshatch { background-image: repeating-linear-gradient(45deg, var(--ink) 0 1px, transparent 1px 9px), repeating-linear-gradient(-45deg, var(--ink) 0 1px, transparent 1px 9px); }
 .look-rings { background-image: radial-gradient(circle, transparent 5px, var(--ink) 5px 7px, transparent 7.5px); background-size: 18px 18px; }
 .look-waves { background-image: radial-gradient(circle at 50% 0, transparent 6px, var(--ink) 6px 8px, transparent 8.5px); background-size: 18px 10px; }
+.init-col-head { cursor: default; user-select: none; }
 .init-col-head.look { border-radius: 11px 11px 0 0; border-bottom-color: hsl(var(--look-hue) 45% 35%); }
 
 .initiative > .init-head.look { margin: -10px -12px 6px; padding: 8px 12px; border-radius: 11px 11px 0 0; }
