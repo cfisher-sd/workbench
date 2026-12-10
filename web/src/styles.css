@@ -739,7 +739,10 @@ button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 36% 25%); }
 
 /* A project: the explorer (laid out like its folder) beside the inspector, each full height, each scrolling. */
 .explorer-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 14px; margin-top: 12px; }
-.explorer, .inspector { min-height: 0; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+/* Each panel: its contents scroll; a footer with its name, faint, stays at the bottom. */
+.pane { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.pane-body { flex: 1; min-height: 0; overflow-y: auto; }
+.pane-foot { flex: none; padding: 6px 14px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); opacity: 0.45; user-select: none; }
 .explorer { padding: 8px 6px; }
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree-empty { padding: 10px 12px; }

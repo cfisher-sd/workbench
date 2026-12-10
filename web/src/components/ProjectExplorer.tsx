@@ -72,37 +72,43 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
 
   return (
     <div className="explorer-layout">
-      <nav className="explorer" aria-label="Project explorer">
-        <ul className="tree" role="tree">
-          {project && (
-            <li role="treeitem" aria-selected={shown?.id === project.id}>
-              <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}`}>
-                <button type="button" id={`node-${project.id}`} className="node node-project" onClick={() => select(project.id)}>
-                  <span className="node-icon square" style={{ '--look-hue': lookOf(project.id).hue } as CSSProperties} aria-hidden="true" />
-                  <span className="node-title">{project.title}</span>
-                </button>
-                <AddButton item={project} onAdd={setAdding} />
-              </div>
-            </li>
-          )}
-          {top.map((i) => (
-            <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} />
-          ))}
-          {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
-        </ul>
-      </nav>
-      <section className="inspector" aria-label="Inspector">
-        {error && <p className="error">{error}</p>}
-        {shown ? (
-          file && shown.files.includes(file) ? (
-            <FileView item={shown} path={file} close={() => setOpened(null)} />
+      <div className="pane">
+        <nav className="explorer pane-body" aria-label="Project explorer">
+          <ul className="tree" role="tree">
+            {project && (
+              <li role="treeitem" aria-selected={shown?.id === project.id}>
+                <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}`}>
+                  <button type="button" id={`node-${project.id}`} className="node node-project" onClick={() => select(project.id)}>
+                    <span className="node-icon square" style={{ '--look-hue': lookOf(project.id).hue } as CSSProperties} aria-hidden="true" />
+                    <span className="node-title">{project.title}</span>
+                  </button>
+                  <AddButton item={project} onAdd={setAdding} />
+                </div>
+              </li>
+            )}
+            {top.map((i) => (
+              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} />
+            ))}
+            {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
+          </ul>
+        </nav>
+        <div className="pane-foot" aria-hidden="true">Explorer</div>
+      </div>
+      <div className="pane">
+        <section className="inspector pane-body" aria-label="Inspector">
+          {error && <p className="error">{error}</p>}
+          {shown ? (
+            file && shown.files.includes(file) ? (
+              <FileView item={shown} path={file} close={() => setOpened(null)} />
+            ) : (
+              <Inspect key={shown.id} item={shown} items={items} now={now} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
+            )
           ) : (
-            <Inspect key={shown.id} item={shown} items={items} now={now} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
-          )
-        ) : (
-          <p className="muted">Initiatives outside any project (from Jira, say). Select one to see it; move it into a project from its details.</p>
-        )}
-      </section>
+            <p className="muted">Initiatives outside any project (from Jira, say). Select one to see it; move it into a project from its details.</p>
+          )}
+        </section>
+        <div className="pane-foot" aria-hidden="true">Inspector</div>
+      </div>
       {adding && (
         <NewItemDialog
           parent={adding}
