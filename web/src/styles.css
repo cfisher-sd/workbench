@@ -659,7 +659,7 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 /* Projects: panels above the board, each with its own colour band; the last, dashed, makes a new one. */
 :root { --concept: #a39a8f; --exploration: #6aa8ff; --execution: #5fbf7f; }
 .project-panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 16px 0; }
-.page.projects-page { max-width: 1400px; }
+.page.projects-page { max-width: none; }
 .project-panel { position: relative; min-height: 120px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 22px 12px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
 .project-panel:hover { border-color: var(--brass-dim); }
 .project-panel.on { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
