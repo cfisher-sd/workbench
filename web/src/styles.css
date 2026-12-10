@@ -499,3 +499,10 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-schedule { margin-top: 10px; }
 .plan-schedule ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .plan-time { display: inline-block; min-width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Wrap-ups */
+.wrap-step { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.wrap-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.wrap-body p { margin: 0; }
+.wrap-text { width: 100%; font: inherit; }
+.wrap-step a { cursor: pointer; }

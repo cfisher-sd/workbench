@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isMerged, type BranchChanges, type FileChange, type Session } from '../../../shared/agents.ts';
 import { api } from '../api.ts';
+import { go } from '../route.ts';
 import { ago } from '../time.ts';
 
 /** A pull request's state, as a chip. */
@@ -110,9 +111,14 @@ export function ChangesPanel({ s, onFinish }: { s: Session; onFinish: (note: str
               </button>
             </div>
           ) : (
-            <button type="button" className="btn primary small" onClick={() => setFinishing(true)}>
-              Finish…
-            </button>
+            <div className="row-actions">
+              <button type="button" className="btn small" title="Draft the follow-ups in Jira and Slack, and close its task" onClick={() => void act('wrap', () => api.startWrapUp({ sessionId: s.id }).then(() => go({ kind: 'tab', tab: 'assistant' })))}>
+                Wrap up
+              </button>
+              <button type="button" className="btn primary small" onClick={() => setFinishing(true)}>
+                Finish…
+              </button>
+            </div>
           )}
         </div>
       )}

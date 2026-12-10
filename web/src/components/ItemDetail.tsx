@@ -104,6 +104,14 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
         <button type="button" className="btn small" title="Talk it through with Claude: no branch, nothing changed" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: `item:${item.id}` })}>
           Chat
         </button>
+        <button
+          type="button"
+          className="btn small"
+          title="Draft the follow-ups: move and comment on its Jira tickets, reply in its Slack threads, close it"
+          onClick={() => act(api.startWrapUp({ itemId: item.id }).then(() => go({ kind: 'tab', tab: 'assistant' })))}
+        >
+          Wrap up
+        </button>
         {item.status === 'open' ? (
           <>
             <button type="button" className="btn small" onClick={() => act(api.updateItem(item.id, { status: 'done' }))}>

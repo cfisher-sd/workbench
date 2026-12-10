@@ -1,7 +1,7 @@
 // Jira Cloud's REST API with your email and an API token (Basic auth). Read-only: Workbench searches and
 // reads issues, and never changes anything in Jira.
 
-import { emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type NewTicket, type StatusCategory } from '../../shared/jira.ts';
+import { emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type JiraTransition, type NewTicket, type StatusCategory } from '../../shared/jira.ts';
 import { inboxKeys, linkedKeys, syncItems } from '../../shared/jiraSync.ts';
 import type { Settings } from '../../shared/settings.ts';
 import { Backoff } from './google.ts';
@@ -156,6 +156,29 @@ export class JiraClient {
     const j = (await res.json()) as { key?: unknown };
     if (typeof j.key !== 'string') throw new Error('Jira made the ticket but didn’t say its key.');
     return j.key;
+  }
+
+  /** Where the issue can move from its status now. */
+  async transitions(key: string): Promise<JiraTransition[]> {
+    const res = await this.call('GET', `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`);
+    if (!res.ok) await this.fail(res);
+    const j = (await res.json()) as { transitions?: unknown[] };
+    return (j.transitions ?? []).flatMap((x) => {
+      const t = (x ?? {}) as { id?: unknown; name?: unknown; to?: { name?: unknown; statusCategory?: { key?: unknown } } };
+      if (typeof t.id !== 'string' || typeof t.name !== 'string') return [];
+      const cat = t.to?.statusCategory?.key;
+      return [{ id: t.id, name: t.name, to: typeof t.to?.name === 'string' ? t.to.name : t.name, category: cat === 'done' ? 'done' : cat === 'indeterminate' ? 'indeterminate' : 'new' } satisfies JiraTransition];
+    });
+  }
+
+  async transition(key: string, id: string): Promise<void> {
+    const res = await this.call('POST', `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`, { transition: { id } });
+    if (!res.ok) await this.fail(res);
+  }
+
+  async comment(key: string, text: string): Promise<void> {
+    const res = await this.call('POST', `/rest/api/3/issue/${encodeURIComponent(key)}/comment`, { body: adf(text) });
+    if (!res.ok) await this.fail(res);
   }
 
   /** One issue, or null when Jira can't find it or you can't see it. */
@@ -324,6 +347,28 @@ export class JiraService {
     await this.save();
     this.deps.onChange(this.state);
     return ticket;
+  }
+
+  async transitions(key: string): Promise<JiraTransition[]> {
+    return (await this.client()).transitions(key);
+  }
+
+  /** Moves a ticket, then reads it back so its status here is Jira's. */
+  async transition(key: string, id: string): Promise<JiraTicket | null> {
+    const client = await this.client();
+    await client.transition(key, id);
+    const me = await client.myself();
+    const t = await client.issue(key, me.accountId);
+    if (t) {
+      this.state = { ...this.state, tickets: { ...this.state.tickets, [key]: t } };
+      await this.save();
+      this.deps.onChange(this.state);
+    }
+    return t;
+  }
+
+  async comment(key: string, text: string): Promise<void> {
+    await (await this.client()).comment(key, text);
   }
 
   /** Items changed (a link added or removed): the inbox may change without asking Jira. */

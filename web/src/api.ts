@@ -9,6 +9,8 @@ import type { ReviewState } from '../../shared/reviews.ts';
 import type { SlackState } from '../../shared/slack.ts';
 import type { Proposal } from '../../shared/proposals.ts';
 import type { PlanState } from '../../shared/plan.ts';
+import type { WrapUp } from '../../shared/wrapup.ts';
+import type { JiraTransition } from '../../shared/jira.ts';
 import type { JiraState, JiraTicket, NewTicket } from '../../shared/jira.ts';
 
 export interface DataInfo {
@@ -103,6 +105,13 @@ export const api = {
   dismissProposal: (id: string) => request<Proposal>('POST', `/api/proposals/${encodeURIComponent(id)}/dismiss`, {}),
   plan: () => request<PlanState>('GET', '/api/assistant/plan'),
   planDay: () => request<PlanState>('POST', '/api/assistant/plan', {}),
+  wrapups: () => request<WrapUp[]>('GET', '/api/wrapups'),
+  startWrapUp: (b: { itemId?: string; sessionId?: string }) => request<WrapUp>('POST', '/api/wrapups', b),
+  jiraTransitions: (key: string) => request<JiraTransition[]>('GET', `/api/jira/transitions?key=${encodeURIComponent(key)}`),
+  wrapUpJira: (id: string, b: { key: string; transitionId: string | null; transitionName: string | null; comment: string }) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/jira`, b),
+  wrapUpSlack: (id: string, index: number, text: string) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/slack`, { index, text }),
+  closeWrapUpTask: (id: string) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/close-task`, {}),
+  dismissWrapUp: (id: string) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/dismiss`, {}),
   startToday: () => request<Session>('POST', '/api/assistant/today', {}),
   startChat: (b: { title?: string; question?: string; folder?: string; itemId?: string }) => request<Session>('POST', '/api/agents/chats', b),
   changes: (id: string) => request<BranchChanges>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/changes`),

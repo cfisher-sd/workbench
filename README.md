@@ -16,6 +16,7 @@ shortcuts and the LaunchAgent. The tabs are placeholders that say what's coming:
 | Assistant: chats with Claude about code, initiatives and artifacts | 8 ✅ |
 | Workbench connector: sessions find and propose tasks, chats start agents | ✅ |
 | Plan my day: a headless run lists what needs you, with a schedule | ✅ |
+| Wrap up: Jira moves and comments, Slack replies, closing the task, on your click | ✅ |
 | Local PR review, Conductor, Bakery | 9–10 |
 
 The **Workshop**, **Calendar**, **Slack**, **Initiatives**, **Tasks**, **Agents** and **Assistant** tabs
@@ -312,6 +313,18 @@ Claude, for talking things through rather than changing code. On the tab:
   `gh pr diff` and gives a summary, risks and suggestions. It doesn't check out branches, change files,
   or post anything on GitHub unless you ask.
 - **Chats:** see Agents above. Each runs in the same in-page terminal.
+- **Wrap up:** once work is done, Workbench drafts the follow-ups where it came from:
+  - **When it's drafted:** when an agent session's pull request merges, when you mark a task done, or
+    when you press **Wrap up** on a task or on a merged session's Finish box.
+  - **Jira:** each linked ticket that isn't done yet gets a status to move it to and a comment naming
+    the PR. The status defaults to the first "done" one, and you can change it.
+  - **Slack:** each linked Slack message gets a reply in its thread.
+  - **The task:** if it's still open, you can mark it done.
+
+  Nothing goes out until you press that step's button, and you can edit each text first. Jira calls go
+  through your API token. A Slack reply goes through a headless run whose only tool is Slack's send,
+  told to post your text as written. A wrap-up closes itself once every step is done, and lights the
+  Assistant tab while it's open.
 - **Proposed tasks:** what chats and sessions proposed through the Workbench connector (below), one
   card per batch. Each row is a new task (on its own or under an initiative) or an addition to a task
   you already have (its notes and links go onto that task). Untick rows, fix titles, then **Add**; or

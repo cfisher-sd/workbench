@@ -4,6 +4,8 @@ import type { Item } from '../../../shared/items.ts';
 import type { Proposal } from '../../../shared/proposals.ts';
 import type { PlanState } from '../../../shared/plan.ts';
 import { DayPlan } from '../components/DayPlan.tsx';
+import { WrapUpCard } from '../components/WrapUpCard.tsx';
+import type { WrapUp } from '../../../shared/wrapup.ts';
 import type { ReviewRequest, ReviewState } from '../../../shared/reviews.ts';
 import type { Settings } from '../../../shared/settings.ts';
 import { api } from '../api.ts';
@@ -16,10 +18,10 @@ function localDay(d: Date): string {
 }
 
 /**
- * Plan my day, the day's thread, tasks your chats proposed, review requests to talk through, and chats: Claude Code in a
+ * Plan my day, the day's thread, follow-ups for finished work, tasks your chats proposed, review requests to talk through, and chats: Claude Code in a
  * folder, with no branch.
  */
-export function AssistantView({ sessions, reviews, settings, items, proposals, plan, focus }: { sessions: Session[]; reviews: ReviewState; settings: Settings; items: readonly Item[]; proposals: readonly Proposal[]; plan: PlanState; focus?: string }) {
+export function AssistantView({ sessions, reviews, settings, items, proposals, plan, wrapups, focus }: { sessions: Session[]; reviews: ReviewState; settings: Settings; items: readonly Item[]; proposals: readonly Proposal[]; plan: PlanState; wrapups: readonly WrapUp[]; focus?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const chats = sessions.filter((s) => s.kind === 'chat');
@@ -86,6 +88,10 @@ export function AssistantView({ sessions, reviews, settings, items, proposals, p
           </div>
         )}
       </div>
+
+      {wrapups.filter((w) => w.status === 'open').map((w) => (
+        <WrapUpCard key={w.id} w={w} now={now} />
+      ))}
 
       {proposals.filter((p) => p.status === 'open').map((p) => (
         <ProposalCard key={p.id} p={p} items={items} now={now} />

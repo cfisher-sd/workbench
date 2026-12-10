@@ -22,6 +22,15 @@ export interface JiraTicket {
   missing?: boolean;
 }
 
+/** A move a ticket can make from its status now. */
+export interface JiraTransition {
+  id: string;
+  name: string;
+  /** The status it lands in. */
+  to: string;
+  category: StatusCategory;
+}
+
 export interface JiraState {
   configured: boolean;
   /** Who the token signs in as, from the last good sync. */

@@ -14,6 +14,7 @@ import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
 import { PlanService } from './plan.ts';
+import { WrapUpError, WrapUpService } from './wrapups.ts';
 import { BackupService } from './backup.ts';
 import { Git } from './git.ts';
 import { GitHub } from './github.ts';
@@ -161,7 +162,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const proposed = proposals.get().flatMap((p) => (p.status === 'open' ? [{ key: `proposal:${p.id}`, text: `Proposed tasks: ${p.summary} (${p.rows.length})` }] : []));
     const p = plan?.get();
     const planned = p?.plan && p.finishedAt && !p.error && !p.running ? [{ key: `plan:${p.finishedAt}`, text: 'Your day plan is ready' }] : [];
-    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked, ...proposed, ...planned] });
+    const wrapping = (wrapups?.get() ?? []).flatMap((w) => (w.status === 'open' ? [{ key: `wrapup:${w.id}`, text: `Wrap up: ${w.title}` }] : []));
+    lights.setSignal('assistant', { red: chats.red, green: [...chats.green, ...asked, ...proposed, ...planned, ...wrapping] });
   }
   const slackSignal = (s: SlackState) => ({
     red: null,
@@ -193,6 +195,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
   // Set once the services it plans from exist (below); the lights read it.
   let plan: PlanService | undefined;
+  let wrapups: WrapUpService | undefined;
   const proposals = new ProposalService({
     db,
     items,
@@ -213,9 +216,20 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     onChange: (sessions) => {
       hub.publish({ type: 'agents', sessions });
       setAgentLights(sessions);
+      wrapMerged(sessions);
     },
   });
   agents.load();
+  // Sessions whose pull request was already merged: only a merge seen from now on makes a wrap-up.
+  const mergedSeen = new Set(agents.list().flatMap((s) => (s.pr?.state === 'MERGED' ? [s.id] : [])));
+  function wrapMerged(sessions: readonly Session[]): void {
+    for (const s of sessions) {
+      if (s.kind !== 'agent' || s.pr?.state !== 'MERGED' || mergedSeen.has(s.id)) continue;
+      mergedSeen.add(s.id);
+      const item = s.itemId ? (items.list().find((i) => i.id === s.itemId) ?? null) : null;
+      wrapups?.make('merged', item, s);
+    }
+  }
   setAgentLights(agents.list());
   let lightTimer: NodeJS.Timeout | null = null;
   let prTimer: NodeJS.Timeout | null = null;
@@ -311,7 +325,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // Workshop: work items for improving Workbench itself.
   app.setErrorHandler(async (err, _req, reply) => {
-    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError) {
+    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError) {
       return reply.code(err.status).send({ error: err.message });
     }
     const e = err as { statusCode?: number; message?: string };
@@ -441,7 +455,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.post<{ Body: Record<string, unknown> }>('/api/items', async (req) => items.add((req.body ?? {}) as never));
   app.put<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/items/:id', async (req) => {
     const b = req.body ?? {};
-    return items.update(req.params.id, {
+    const was = items.get(req.params.id).status;
+    const updated = await items.update(req.params.id, {
       kind: b.kind as never,
       title: b.title as never,
       notes: b.notes as never,
@@ -450,6 +465,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       due: b.due as never,
       pinned: b.pinned as never,
     });
+    // You marked it done: draft the follow-ups for its tickets and Slack threads.
+    if (was === 'open' && updated.status === 'done') wrapups?.make('done', updated, sessionFor(updated));
+    return updated;
   });
   app.post<{ Params: { id: string }; Body: { delta?: unknown } }>('/api/items/:id/move', async (req, reply) => {
     const delta = req.body?.delta;
@@ -723,6 +741,56 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     await unlinkSession(req.params.id);
     return { ok: true, note };
   });
+  // ---------- Wrap-ups: follow-ups in Jira and Slack once work is done ----------
+  /** The newest agent session linked from an item, for its pull request. */
+  function sessionFor(item: Item): Session | null {
+    const ids = new Set(item.links.flatMap((l) => (l.type === 'session' ? [l.sessionId] : [])));
+    return agents.list().filter((s) => s.kind === 'agent' && ids.has(s.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+  }
+  wrapups = new WrapUpService({
+    db,
+    items,
+    tickets: () => jiraSvc.get().tickets,
+    jira: { transition: (key, id) => jiraSvc.transition(key, id), comment: (key, text) => jiraSvc.comment(key, text) },
+    slackReply: (channelId, threadTs, text) => slack.reply(channelId, threadTs, text),
+    onChange: (list) => {
+      hub.publish({ type: 'wrapups', wrapups: list });
+      setAgentLights(agents.list());
+    },
+  });
+  setAgentLights(agents.list());
+  app.get('/api/wrapups', async () => wrapups!.get());
+  app.post<{ Body: { itemId?: unknown; sessionId?: unknown } }>('/api/wrapups', async (req, reply) => {
+    const b = req.body ?? {};
+    const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
+    const session = typeof b.sessionId === 'string' ? agents.get(b.sessionId) : item ? sessionFor(item) : null;
+    if (!item && !session) return reply.code(400).send({ error: 'Wrap up an item or a session.' });
+    const w = wrapups!.make('manual', item ?? (session?.itemId ? (items.list().find((i) => i.id === session.itemId) ?? null) : null), session);
+    if (!w) return reply.code(400).send({ error: 'Nothing to follow up: no open Jira ticket, Slack thread or open task.' });
+    return w;
+  });
+  app.get<{ Querystring: { key?: string } }>('/api/jira/transitions', async (req, reply) => {
+    const key = req.query.key ?? '';
+    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return reply.code(400).send({ error: 'That isn’t a Jira key.' });
+    return jiraSvc.transitions(key);
+  });
+  app.post<{ Params: { id: string }; Body: { key?: unknown; transitionId?: unknown; transitionName?: unknown; comment?: unknown } }>('/api/wrapups/:id/jira', async (req, reply) => {
+    const b = req.body ?? {};
+    if (typeof b.key !== 'string') return reply.code(400).send({ error: 'Which ticket?' });
+    return wrapups!.jira(req.params.id, b.key, {
+      transitionId: typeof b.transitionId === 'string' && b.transitionId ? b.transitionId : null,
+      transitionName: typeof b.transitionName === 'string' ? b.transitionName.slice(0, 100) : null,
+      comment: typeof b.comment === 'string' ? b.comment : '',
+    });
+  });
+  app.post<{ Params: { id: string }; Body: { index?: unknown; text?: unknown } }>('/api/wrapups/:id/slack', async (req, reply) => {
+    const b = req.body ?? {};
+    if (typeof b.index !== 'number' || typeof b.text !== 'string') return reply.code(400).send({ error: 'Which thread, and what reply?' });
+    return wrapups!.slack(req.params.id, b.index, b.text);
+  });
+  app.post<{ Params: { id: string } }>('/api/wrapups/:id/close-task', async (req) => wrapups!.closeTask(req.params.id));
+  app.post<{ Params: { id: string } }>('/api/wrapups/:id/dismiss', async (req) => wrapups!.dismiss(req.params.id));
+
   // ---------- Assistant: plan my day ----------
   function todaysMeetings(now: Date) {
     const cal = calendar.get();

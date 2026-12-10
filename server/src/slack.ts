@@ -129,6 +129,33 @@ export class SlackService {
     return `Slack works: signed in as ${typeof v.displayName === 'string' ? v.displayName : 'you'} · ${bridgeDetail(out)}`;
   }
 
+  /**
+   * Posts your reply in a thread: a run whose only tool is Slack's send, told to post the text as given.
+   * Only ever from a button you pressed (a wrap-up). Answers with the message's link.
+   */
+  async reply(channelId: string, threadTs: string, text: string): Promise<string> {
+    if (!/^[CDGZ][A-Z0-9]{2,20}$/.test(channelId) || !/^\d{9,11}\.\d{1,6}$/.test(threadTs)) throw new Error('That isn’t a Slack thread Workbench can reply to.');
+    const message = text.trim();
+    if (!message || message.length > 4000) throw new Error('The reply must be 1–4000 characters.');
+    const send = 'mcp__claude_ai_Slack__slack_send_message';
+    const out = await this.deps.bridge.run({
+      prompt: [
+        'Call slack_send_message exactly once, with these arguments and nothing else changed:',
+        JSON.stringify({ channel_id: channelId, thread_ts: threadTs, message }),
+        'Post the message exactly as given: do not edit, shorten, translate or add to it. Then return sent=true and the',
+        'message link it gives back. If the call fails, return sent=false and the error. Use no other tool.',
+      ].join('\n'),
+      schema: { type: 'object', properties: { sent: { type: 'boolean' }, link: { type: 'string' }, error: { type: 'string' } }, required: ['sent'] },
+      allowedTools: [send],
+      blockedTools: SLACK_WRITE_TOOLS.filter((t) => t !== send),
+      model: this.deps.settings().model,
+      timeoutMs: 120_000,
+    });
+    const v = (out.value ?? {}) as { sent?: unknown; link?: unknown; error?: unknown };
+    if (v.sent !== true) throw new Error(`Slack didn’t take the reply${typeof v.error === 'string' && v.error ? `: ${v.error.slice(0, 200)}` : '.'}`);
+    return typeof v.link === 'string' && /^https:\/\/(?:[a-z0-9-]+\.)+slack\.com\//i.test(v.link) ? v.link : '';
+  }
+
   private set(p: Partial<SlackState>): void {
     this.state = { ...this.state, ...p };
     this.deps.onChange(this.state);

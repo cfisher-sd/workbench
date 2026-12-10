@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,6 +24,8 @@ interface FakeIssue {
 function fakeJira(issues: Record<string, FakeIssue>) {
   const calls: { url: string; auth: string | null }[] = [];
   const created: { fields: Record<string, unknown> }[] = [];
+  const comments: { key: string; body: unknown }[] = [];
+  const moves: { key: string; id: string }[] = [];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const toApi = (key: string) => {
     const i = issues[key]!;
@@ -62,11 +65,32 @@ function fakeJira(issues: Record<string, FakeIssue>) {
       issues[key] = { summary: body.fields.summary, cat: 'new', mine: body.fields.assignee?.accountId === 'me-1', level: body.fields.issuetype.name === 'Epic' ? 1 : 0, ...(body.fields.parent ? { parent: body.fields.parent.key } : {}) };
       return json({ id: '1', key }, 201);
     }
+    const sub = /^\/rest\/api\/3\/issue\/([^/]+)\/(transitions|comment)$/.exec(u.pathname);
+    if (sub) {
+      const [, key, what] = sub as unknown as [string, string, string];
+      if (!issues[key]) return json({}, 404);
+      if (what === 'comment') {
+        comments.push({ key, body: JSON.parse(String(init?.body)).body });
+        return json({ id: 'c1' }, 201);
+      }
+      if (init?.method === 'POST') {
+        const id = JSON.parse(String(init.body)).transition.id as string;
+        moves.push({ key, id });
+        issues[key]!.cat = id === '31' ? 'done' : 'indeterminate';
+        return new Response(null, { status: 204 });
+      }
+      return json({
+        transitions: [
+          { id: '21', name: 'Start', to: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } },
+          { id: '31', name: 'Done', to: { name: 'Done', statusCategory: { key: 'done' } } },
+        ],
+      });
+    }
     const one = /^\/rest\/api\/3\/issue\/(.+)$/.exec(u.pathname);
     if (one) return issues[one[1]!] ? json(toApi(one[1]!)) : json({}, 404);
     return json({}, 404);
   }) as typeof fetch;
-  return { fetchImpl, calls, created };
+  return { fetchImpl, calls, created, comments, moves };
 }
 
 let dir: string;
@@ -85,7 +109,10 @@ beforeEach(async () => {
   };
   jira = fakeJira(issues);
   await secrets.delete('atlassian-token');
-  built = await buildApp({ port: PORT, dataDir: dir, secrets, webDist: path.join(dir, 'none'), launchd: false, fetchImpl: jira.fetchImpl });
+  // Stands in for headless claude (Slack replies): logs its arguments and prompt, answers from a file.
+  const fake = path.join(dir, 'fake-claude');
+  writeFileSync(fake, `#!/bin/sh\nprintf "%s\\n" "$@" > "${dir}/args"\ncat > "${dir}/prompt"\ncat "${dir}/answer"\n`, { mode: 0o755 });
+  built = await buildApp({ port: PORT, dataDir: dir, secrets, webDist: path.join(dir, 'none'), launchd: false, fetchImpl: jira.fetchImpl, bridgeBin: fake });
 });
 
 afterEach(async () => {
@@ -211,5 +238,70 @@ describe('Create in Jira', () => {
     expect(bad.statusCode).toBe(502);
     expect(bad.json().error).toContain('No project');
     expect((await call('POST', `/api/items/${task.id}/jira`, { project: 'SNAP', issueType: 'Task', summary: 'x', parent: 'not a key' })).statusCode).toBe(400);
+  });
+});
+
+describe('Wrap up', () => {
+  it('drafts follow-ups when you mark a task done, and sends each only when you press it', async () => {
+    await connect();
+    const slackLink = 'https://sd.enterprise.slack.com/archives/C0123/p1765100000000100?thread_ts=1765000000.000200&cid=C0123';
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'Fix the shop', links: [{ type: 'jira', key: 'SNAP-1' }, { type: 'jira', key: 'SNAP-2' }, { type: 'url', url: slackLink, label: 'Pat in #shop' }] })).json();
+    expect((await call('PUT', `/api/items/${task.id}`, { status: 'done' })).json().status).toBe('done');
+    const [w] = (await call('GET', '/api/wrapups')).json();
+    expect(w).toMatchObject({ trigger: 'done', itemId: task.id, closeTask: null, pr: null });
+    expect(w.jira.map((j: { key: string; status: string; comment: string }) => [j.key, j.status, j.comment])).toEqual([
+      ['SNAP-1', 'In Progress', 'Done: Fix the shop'],
+      ['SNAP-2', 'To Do', 'Done: Fix the shop'],
+    ]);
+    // The thread the linked reply is in.
+    expect(w.slack).toEqual([expect.objectContaining({ channelId: 'C0123', threadTs: '1765000000.000200', text: 'This is done: Fix the shop' })]);
+    expect(built.lights.signal('assistant').green.map((g) => g.key)).toContain(`wrapup:${w.id}`);
+    // Nothing went out on its own.
+    expect(jira.comments).toEqual([]);
+    expect(jira.moves).toEqual([]);
+
+    expect((await call('GET', '/api/jira/transitions?key=SNAP-1')).json().map((t: { id: string; category: string }) => [t.id, t.category])).toEqual([
+      ['21', 'indeterminate'],
+      ['31', 'done'],
+    ]);
+    const sent = (await call('POST', `/api/wrapups/${w.id}/jira`, { key: 'SNAP-1', transitionId: '31', transitionName: 'Done', comment: 'Shipped it.' })).json();
+    expect(sent.jira[0].result).toBe('Moved to Done, commented');
+    expect(jira.moves).toEqual([{ key: 'SNAP-1', id: '31' }]);
+    expect(JSON.stringify(jira.comments[0])).toContain('Shipped it.');
+    expect((await call('GET', '/api/jira')).json().tickets['SNAP-1'].status).toBe('Done');
+    expect((await call('POST', `/api/wrapups/${w.id}/jira`, { key: 'SNAP-1', transitionId: '31', comment: '' })).statusCode).toBe(409);
+    expect((await call('POST', `/api/wrapups/${w.id}/jira`, { key: 'SNAP-2', transitionId: null, comment: ' ' })).statusCode).toBe(400);
+    expect((await call('POST', `/api/wrapups/${w.id}/jira`, { key: 'SNAP-2', comment: 'Not needed after all.' })).json().jira[1].result).toBe('Commented');
+
+    // The Slack reply: a run whose only tool is Slack's send, with your text as given.
+    writeFileSync(path.join(dir, 'answer'), JSON.stringify({ type: 'result', is_error: false, structured_output: { sent: true, link: 'https://sd.enterprise.slack.com/archives/C0123/p1765200000000100' } }));
+    const replied = (await call('POST', `/api/wrapups/${w.id}/slack`, { index: 0, text: 'Fixed, thanks Pat!' })).json();
+    expect(replied.slack[0].result).toBe('Replied: https://sd.enterprise.slack.com/archives/C0123/p1765200000000100');
+    const args = readFileSync(path.join(dir, 'args'), 'utf8').split('\n');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__claude_ai_Slack__slack_send_message');
+    expect(args[args.indexOf('--disallowedTools') + 1]).not.toContain('slack_send_message,');
+    expect(readFileSync(path.join(dir, 'prompt'), 'utf8')).toContain('{"channel_id":"C0123","thread_ts":"1765000000.000200","message":"Fixed, thanks Pat!"}');
+    // Every step done: it closes itself and the light goes out.
+    expect(replied.status).toBe('closed');
+    expect(built.lights.signal('assistant').green.map((g) => g.key)).not.toContain(`wrapup:${w.id}`);
+  });
+
+  it('wraps up on request, offers to close an open task, and says when there’s nothing to do', async () => {
+    await connect();
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'Old bug', links: [{ type: 'jira', key: 'SNAP-2' }] })).json();
+    const w = (await call('POST', '/api/wrapups', { itemId: task.id })).json();
+    expect(w).toMatchObject({ trigger: 'manual', closeTask: { itemId: task.id, result: null } });
+    // Asking again gives the same one.
+    expect((await call('POST', '/api/wrapups', { itemId: task.id })).json().id).toBe(w.id);
+    expect((await call('POST', `/api/wrapups/${w.id}/close-task`)).json().closeTask.result).toBe('Marked done');
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === task.id).status).toBe('done');
+    // Closing it from the wrap-up doesn't make another.
+    expect((await call('GET', '/api/wrapups')).json()).toHaveLength(1);
+    expect((await call('POST', `/api/wrapups/${w.id}/dismiss`)).json().status).toBe('closed');
+
+    const bare = (await call('POST', '/api/items', { kind: 'initiative', title: 'Nothing linked' })).json();
+    expect((await call('POST', '/api/wrapups', { itemId: bare.id })).json().error).toContain('Nothing to follow up');
+    await call('PUT', `/api/items/${bare.id}`, { status: 'done' });
+    expect((await call('GET', '/api/wrapups')).json()).toHaveLength(1);
   });
 });

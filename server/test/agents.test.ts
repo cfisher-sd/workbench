@@ -341,6 +341,12 @@ describe('finishing', () => {
     writeFileSync(path.join(dir, 'gh-state'), JSON.stringify({ number: 7, url: 'https://github.com/o/r/pull/7', title: 'T', state: 'MERGED', isDraft: false }));
     expect((await call('POST', `/api/agents/sessions/${s.id}/pr/refresh`)).json().pr.state).toBe('MERGED');
     expect(built.lights.signal('agents').green.some((g) => g.key === `merged:${s.id}`)).toBe(true);
+    // The merge drafts the wrap-up: its ticket, and closing its task. Refreshing again doesn't make another.
+    const [wrap] = (await call('GET', '/api/wrapups')).json();
+    expect(wrap).toMatchObject({ trigger: 'merged', itemId: task.id, sessionId: s.id, pr: { number: 7 }, closeTask: { itemId: task.id } });
+    expect(wrap.jira.map((j: { key: string; comment: string }) => [j.key, j.comment])).toEqual([['SNAP-4', 'Done in PR #7: T\nhttps://github.com/o/r/pull/7']]);
+    await call('POST', `/api/agents/sessions/${s.id}/pr/refresh`);
+    expect((await call('GET', '/api/wrapups')).json()).toHaveLength(1);
 
     // Finish refuses while a change isn't committed; Claude is closed by then either way.
     const blocked = await call('POST', `/api/agents/sessions/${s.id}/finish`);
