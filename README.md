@@ -321,8 +321,12 @@ Claude, for talking things through rather than changing code. On the tab:
     plan (Open, Review in chat, Open in Jira, Open in Slack, Join) comes from Workbench, so it can't
     invent a link.
   - Tasks it thinks you're missing go to **Proposed tasks** below, so you review them first.
-  - Mark each entry **Done** (a soft green header) or **Ignore** (a soft red header); unmarked ones have
-    a plain header. Press any entry's header to fold it or open it. Marking one folds it. Press the same button again to clear it. Marks are kept with the plan.
+  - Each entry has a strip down its left side with an icon for its kind (Slack, Jira, task, meeting,
+    session, review). Press it to go there: the task or session in Workbench, or the ticket, message,
+    meeting or pull request where it lives.
+  - Mark each entry done (**✓**, a soft green header and border) or ignored (**✕**, soft red); unmarked
+    ones have a white border. Press the same mark again to clear it. Marks are kept with the plan.
+  - Press an entry's title to fold it or open it. Marking one folds it.
   - A finished plan lights the Assistant tab. The last plan is kept; **Plan again** replaces it.
 - **Today's thread:** on weekday mornings (08:30 by default; Settings → Agents) Workbench starts a chat
   with what it knows about the day: today's meetings (declined ones left out), tasks due or overdue,

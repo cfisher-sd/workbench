@@ -521,6 +521,10 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-row.collapsed .plan-row-head { border-radius: 0 7px 7px 0; }
 /* The kind: a strip down the whole left side, in its colour, with its symbol and name. */
 .plan-kind { --kind: var(--muted); flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 0; border-radius: 7px 0 0 7px; color: var(--kind); background: color-mix(in srgb, var(--kind) 16%, transparent); border-right: 1px solid color-mix(in srgb, var(--kind) 35%, transparent); }
+.plan-kind.go { font: inherit; cursor: pointer; text-decoration: none; border-top: 0; border-bottom: 0; border-left: 0; }
+.plan-kind.go:hover { background: color-mix(in srgb, var(--kind) 30%, transparent); }
+.plan-kind.go:focus-visible { outline: 2px solid var(--kind); outline-offset: -2px; }
+.mark-btn { min-width: 30px; padding: 2px 8px; font-size: 14px; line-height: 1.2; }
 .plan-kind-label { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .plan-row.collapsed .plan-kind { flex-direction: row; flex-basis: 64px; padding: 4px 0; }
 .plan-row.collapsed .plan-kind-icon { width: 20px; height: 20px; }

@@ -88,10 +88,13 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
   const [busy, setBusy] = useState(false);
   const session = s.kind === 'session' ? sessions.find((x) => x.id === s.id) : undefined;
   const reviewChat = s.kind === 'review' ? sessions.find((x) => x.pr?.url === s.url) : undefined;
+  // The kind strip goes to the thing itself: a task or session in Workbench, anything else where it lives.
+  const inside = (s.kind === 'task' && s.id !== null) || session !== undefined;
+  const outside = s.kind === 'task' || s.kind === 'session' ? null : s.url;
+  const goLabel = { task: 'Open the task', session: `Open the ${session?.kind === 'chat' ? 'chat' : 'session'}`, review: 'Open the pull request', jira: 'Open in Jira', slack: 'Open in Slack', meeting: 'Join the meeting' }[s.kind];
   const open = () => {
     if (s.kind === 'task' && s.id) go({ kind: 'tab', tab: 'tasks', focus: s.id });
     else if (session) go({ kind: 'tab', tab: session.kind === 'chat' ? 'assistant' : 'agents', focus: session.id });
-    else if (reviewChat) go({ kind: 'tab', tab: 'assistant', focus: reviewChat.id });
   };
   const chat = async () => {
     setBusy(true);
@@ -103,21 +106,35 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
     }
     setBusy(false);
   };
-  // Pressing the mark it has clears it.
   // Any card folds and opens from its header. Unmarked ones start open, marked ones folded; marking or
-  // clearing goes back to that.
+  // clearing goes back to that. Pressing the mark it has clears it.
   const [folded, setFolded] = useState<boolean | null>(null);
   const setMark = (m: PlanMark) => {
     setFolded(null);
     return api.markPlan(s.ref, mark === m ? null : m).catch((err: Error) => onError(err.message));
   };
   const collapsed = folded ?? mark !== null;
+  const strip = (
+    <>
+      <KindIcon kind={s.kind} />
+      <span className="plan-kind-label">{KIND_LABEL[s.kind]}</span>
+    </>
+  );
   return (
     <li className={`plan-row kind-${s.kind}${mark ? ` ${mark}` : ''}${collapsed ? ' collapsed' : ''}`}>
-      <div className="plan-kind" title={KIND_LABEL[s.kind]}>
-        <KindIcon kind={s.kind} />
-        <span className="plan-kind-label">{KIND_LABEL[s.kind]}</span>
-      </div>
+      {inside ? (
+        <button type="button" className="plan-kind go" title={goLabel} aria-label={goLabel} onClick={open}>
+          {strip}
+        </button>
+      ) : outside ? (
+        <a className="plan-kind go" href={outside} target="_blank" rel="noreferrer" title={goLabel} aria-label={goLabel}>
+          {strip}
+        </a>
+      ) : (
+        <div className="plan-kind" title={KIND_LABEL[s.kind]}>
+          {strip}
+        </div>
+      )}
       <div className="plan-main">
         <div className="plan-row-head">
           {e.score && <ScoreBadge score={e.score} />}
@@ -128,11 +145,11 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
             <strong>{s.title}</strong>
           </button>
           <div className="row-actions plan-marks">
-            <button type="button" className={`btn small${mark === 'done' ? ' on' : ''}`} aria-pressed={mark === 'done'} onClick={() => void setMark('done')}>
-              Done
+            <button type="button" className={`btn small mark-btn${mark === 'done' ? ' on' : ''}`} aria-pressed={mark === 'done'} aria-label="Done" title={mark === 'done' ? 'Done (press to clear)' : 'Done'} onClick={() => void setMark('done')}>
+              ✓
             </button>
-            <button type="button" className={`btn small${mark === 'ignored' ? ' on' : ''}`} aria-pressed={mark === 'ignored'} onClick={() => void setMark('ignored')}>
-              Ignore
+            <button type="button" className={`btn small mark-btn${mark === 'ignored' ? ' on' : ''}`} aria-pressed={mark === 'ignored'} aria-label="Ignore" title={mark === 'ignored' ? 'Ignored (press to clear)' : 'Ignore'} onClick={() => void setMark('ignored')}>
+              ✕
             </button>
           </div>
         </div>
@@ -142,9 +159,9 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
             <p className="muted small">{e.why}</p>
           </div>
           <div className="row-actions">
-            {(s.kind === 'task' || session || reviewChat) && (
-              <button type="button" className="btn small" onClick={open}>
-                {reviewChat ? 'Open chat' : 'Open'}
+            {reviewChat && (
+              <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: reviewChat.id })}>
+                Open chat
               </button>
             )}
             {s.kind === 'review' && !reviewChat && s.url && (
@@ -152,9 +169,9 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
                 {busy ? 'Starting…' : 'Review in chat'}
               </button>
             )}
-            {s.url && (
+            {s.kind === 'session' && s.url && (
               <a className="btn small" href={s.url} target="_blank" rel="noreferrer">
-                {s.kind === 'slack' ? 'Open in Slack' : s.kind === 'meeting' ? 'Join' : s.kind === 'jira' ? 'Open in Jira' : 'Open PR'}
+                Open PR
               </a>
             )}
           </div>
