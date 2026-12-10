@@ -207,7 +207,8 @@ Tasks, and every item's history and flags, stay in the database.
     Pointing at a row highlights it and shows a **+**: it opens a dialog to add something under it,
     picking what when there's a choice (an initiative in a project; a thread, sub-initiative or task in
     an initiative; a task in a thread). What you add is selected.
-  - **The inspector**, on the right, shows what you select: its kind, title and stage, what's inside
+  - **The inspector**, on the right, shows what you select (its title is the last breadcrumb, which
+    holds its 📂, and ⤢ for an initiative): a thread's stage as a pill in its colour, what's inside
     it (press one to go there), an add box (an initiative in a project; a thread or sub-initiative in an
     initiative), its tasks (with their own add box), and all its details: title, notes, dates, stage,
     folder and files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
@@ -227,7 +228,7 @@ Tasks, and every item's history and flags, stay in the database.
   in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
   thread to another column to set its stage (back to the worked-out one clears it). A thread in a
   sub-initiative names it.
-- **Breadcrumbs** are the bar at the top of Projects, a project and an initiative: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with the page's buttons in it: **Projects › the project ›
+- **Breadcrumbs** are the bar at the top of Projects, a project and an initiative: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with the buttons for what's shown in it (📂 its folder; ⤢ an initiative's threads by stage; ✎ on that board): **Projects › the project ›
   each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
 - **Tasks** are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.

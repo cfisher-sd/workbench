@@ -120,7 +120,22 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
   const at = selected ?? project;
   return (
     <section className="page init-page board-page">
-      <Breadcrumbs items={items} at={at} actions={project ? <RevealButton item={project} onError={setError} /> : undefined} />
+      <Breadcrumbs
+        items={items}
+        at={at}
+        actions={
+          at ? (
+            <>
+              {at.kind === 'initiative' && (
+                <button type="button" className="btn small icon-btn" title="Its threads by stage, full screen" aria-label={`Open ${at.title}’s threads by stage`} onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${at.id}` })}>
+                  ⤢
+                </button>
+              )}
+              <RevealButton item={at} onError={setError} />
+            </>
+          ) : undefined
+        }
+      />
       {error && <p className="error">{error}</p>}
       <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} />
     </section>

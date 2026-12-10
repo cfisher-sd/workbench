@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { canHold, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
-import { lookOf } from '../../../shared/look.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
-import { AddChild, LOOSE, NewItemDialog, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
+import { AddChild, LOOSE, NewItemDialog, StageCounts } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { TaskRow } from './TaskRow.tsx';
-
-const KIND_LABEL: Record<Item['kind'], string> = { project: 'Project', initiative: 'Initiative', thread: 'Thread', task: 'Task' };
 
 /** Selecting an item shows it in the inspector, and puts it in the address (so the breadcrumbs follow). */
 function select(id: string) {
@@ -292,34 +289,16 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
   const tasks = childrenOf(items, item.id).filter((t) => t.kind === 'task');
   const openTasks = tasks.filter((t) => t.status === 'open');
   const closedTasks = tasks.filter((t) => t.status !== 'open');
-  const hue = item.kind === 'thread' ? null : lookOf(item.id);
   return (
     <div className="inspect">
-      <div className={`inspect-head${hue ? ` look look-${hue.pattern}` : ` stage-${stage}`}`} style={hue ? ({ '--look-hue': hue.hue } as CSSProperties) : undefined}>
-        <ItemIcon item={item} size={28} />
-        <div className="inspect-title">
-          <span className="inspect-kind">
-            {KIND_LABEL[item.kind]}
-            {item.status !== 'open' ? ` · ${item.status}` : ''}
-          </span>
-          <h2 title={item.title}>{item.title}</h2>
-        </div>
+      <div className="inspect-meta">
         {stage && (
-          <span className={`stage-chip stage-${stage}`} title={item.lifecycle ? 'Set by you' : 'Worked out from what it has'}>
+          <span className={`stage-pill stage-${stage}`} title={item.lifecycle ? 'Its stage, set by you (change it in its details)' : 'Its stage, worked out from what it has: notes, files or a chat make it exploration; a Jira ticket, execution'}>
             {LIFECYCLES.find((l) => l.stage === stage)!.title}
             {item.lifecycle ? ' •' : ''}
           </span>
         )}
-        <span className="row-actions">
-          {item.kind === 'initiative' && (
-            <button type="button" className="btn small icon-btn" title="Its threads by stage, full screen" aria-label={`Open ${item.title}’s threads by stage`} onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${item.id}` })}>
-              ⤢
-            </button>
-          )}
-          {item.kind !== 'project' && <RevealButton item={item} onError={onError} />}
-        </span>
-      </div>
-      <div className="inspect-meta">
+        {item.status !== 'open' && <span className="pill">{item.status}</span>}
         {item.kind === 'project' && <StageCounts items={items} id={item.id} />}
         {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
         <FlagNote item={item} />
