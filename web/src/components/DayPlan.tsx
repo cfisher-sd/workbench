@@ -171,6 +171,7 @@ function PlanRow({ e, slackTeam, mark, sessions, onError }: { e: PlanEntry; slac
         </div>
         <div className="plan-row-body">
           <div>
+            {s.quote && <blockquote className="plan-quote small">{s.quote}</blockquote>}
             {e.action && <p className="small">{e.action}</p>}
             <p className="muted small">{e.added ? 'You tagged it for today. Plan again to have Claude write up a next step.' : e.why}</p>
           </div>

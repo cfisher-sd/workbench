@@ -99,3 +99,12 @@ describe('Today tags', () => {
     expect(plan.attention).toHaveLength(2);
   });
 });
+
+describe('Slack on the plan', () => {
+  it('titles a message by who and where, keeps its words apart, and still tells Claude them', () => {
+    const slack = [{ id: 'dm:D1:1', kind: 'dm', channelId: 'D1', channelName: 'Sam', author: 'Sam', text: 'Can you   look at\nthe deploy?', at, permalink: 'https://x.slack.com/archives/D1/p1765360800000100', handled: null }] as never;
+    const s = planSources({ ...input, slack }).find((x) => x.kind === 'slack')!;
+    expect([s.title, s.quote]).toEqual(['DM from Sam', 'Can you look at the deploy?']);
+    expect(planPrompt({ ...input, slack }, [s])).toContain('- [slack:dm:D1:1] DM from Sam: “Can you look at the deploy?” (');
+  });
+});

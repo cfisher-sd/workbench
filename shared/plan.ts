@@ -27,6 +27,8 @@ export interface PlanSource {
   id: string | null;
   /** How much it needs you, from what Workbench knows (see planScore.ts). */
   score: Score;
+  /** A message's own words, shown in the card's body (the title says who and where). */
+  quote?: string;
 }
 
 export type When = 'now' | 'today' | 'this-week';
@@ -160,7 +162,7 @@ export function planSources(b: PlanInput): PlanSource[] {
     out.push({ ref: `review:${r.url}`, kind: 'review', title: `${r.repo}#${r.number} ${r.title}`, detail: `review requested by ${r.author}${r.draft ? ', draft' : ''}, updated ${r.updatedAt.slice(0, 10)}`, url: r.url, id: null, score: score.review(r) });
   }
   for (const m of b.slack ?? []) {
-    out.push({ ref: `slack:${m.id}`, kind: 'slack', title: `${m.kind === 'dm' ? `DM from ${m.author}` : `${m.author} in ${m.channelName}`}: “${oneLine(m.text, 120)}”`, detail: `${m.at.slice(0, 16).replace('T', ' ')} UTC, not answered`, url: m.permalink, id: null, score: score.slack(m) });
+    out.push({ ref: `slack:${m.id}`, kind: 'slack', title: m.kind === 'dm' ? `DM from ${m.author}` : `${m.author} in ${m.channelName}`, quote: oneLine(m.text, 600), detail: `${m.at.slice(0, 16).replace('T', ' ')} UTC, not answered`, url: m.permalink, id: null, score: score.slack(m) });
   }
   // What you tagged scores higher, whatever else it has.
   return out.map((src) => {
@@ -237,7 +239,7 @@ export function planPrompt(b: PlanInput, sources: readonly PlanSource[]): string
   const initiatives = b.items.filter((i) => i.kind === 'initiative' && i.status === 'open').slice(0, 40);
   const group = (kind: SourceKind, title: string, none: string) => {
     const s = sources.filter((x) => x.kind === kind);
-    return [`${title}:`, ...(s.length ? s.map((x) => `- [${x.ref}] ${x.title} (${x.detail}) · score ${x.score.total}${x.score.parts.length ? `: ${scoreLine(x.score)}` : ''}`) : [`- ${none}`]), ''];
+    return [`${title}:`, ...(s.length ? s.map((x) => `- [${x.ref}] ${x.title}${x.quote ? `: “${oneLine(x.quote, 200)}”` : ''} (${x.detail}) · score ${x.score.total}${x.score.parts.length ? `: ${scoreLine(x.score)}` : ''}`) : [`- ${none}`]), ''];
   };
   return [
     `Plan my day. It’s ${b.now.toDateString()}, ${hhmm(b.now.toISOString())} local time. Below is everything my Workbench knows; each line starts with its ref.`,

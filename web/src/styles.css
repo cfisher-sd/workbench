@@ -524,6 +524,7 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-kind.go { font: inherit; cursor: pointer; text-decoration: none; border-top: 0; border-bottom: 0; border-left: 0; }
 .plan-kind.go:hover { background: color-mix(in srgb, var(--kind) 30%, transparent); }
 .plan-kind.go:focus-visible { outline: 2px solid var(--kind); outline-offset: -2px; }
+.plan-quote { margin: 4px 0 6px; padding: 2px 0 2px 10px; border-left: 2px solid color-mix(in srgb, var(--kind) 55%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan-tagged { color: var(--brass); font-weight: 600; }
 .today-btn { white-space: nowrap; }
 .today-btn.on { border-color: var(--brass); color: var(--brass); }
