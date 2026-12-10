@@ -842,6 +842,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     void plan!.run();
     return plan!.get();
   });
+  app.post<{ Body: { ref?: unknown; mark?: unknown } }>('/api/assistant/plan/mark', async (req, reply) => {
+    const ref = typeof req.body?.ref === 'string' ? req.body.ref : '';
+    const mark = req.body?.mark;
+    if (mark !== 'done' && mark !== 'ignored' && mark !== null) return reply.code(400).send({ error: 'Done, ignored or null?' });
+    if (!plan!.mark(ref, mark)) return reply.code(404).send({ error: 'That isn’t on the plan any more.' });
+    return plan!.get();
+  });
 
   // ---------- Assistant: the day's thread and review requests ----------
   /** Today's thread, started with a briefing if there isn't one yet. */

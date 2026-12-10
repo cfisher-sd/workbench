@@ -50,7 +50,11 @@ export interface DayPlan {
   schedule: PlanBlock[];
   /** The proposed batch of new tasks, if it suggested any. */
   proposalId: string | null;
+  /** What you did with each entry, by its source's ref; unmarked ones aren't here. */
+  marks?: Record<string, PlanMark>;
 }
+
+export type PlanMark = 'done' | 'ignored';
 
 export interface PlanState {
   running: boolean;

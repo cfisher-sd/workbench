@@ -116,4 +116,16 @@ describe('Plan my day', () => {
     const again = readFileSync(path.join(dir, 'args'), 'utf8').split('\n');
     expect(again[again.indexOf('--model') + 1]).toBe('opus');
   });
+
+  it('marks entries done or ignored, keeps the marks, and clears one pressed again', async () => {
+    writeFileSync(path.join(dir, 'answer'), result({ summary: 's', attention: [{ ref: `review:${PR}`, why: 'w', action: 'a', when: 'now' }], schedule: [], newTasks: [] }));
+    await planned();
+    const ref = `review:${PR}`;
+    expect((await call('POST', '/api/assistant/plan/mark', { ref, mark: 'done' })).json().plan.marks).toEqual({ [ref]: 'done' });
+    expect((await call('POST', '/api/assistant/plan/mark', { ref, mark: 'ignored' })).json().plan.marks).toEqual({ [ref]: 'ignored' });
+    expect((await call('POST', '/api/assistant/plan/mark', { ref, mark: 'bogus' })).statusCode).toBe(400);
+    expect((await call('POST', '/api/assistant/plan/mark', { ref: 'task:nope', mark: 'done' })).statusCode).toBe(404);
+    expect((await call('GET', '/api/assistant/plan')).json().plan.marks).toEqual({ [ref]: 'ignored' });
+    expect((await call('POST', '/api/assistant/plan/mark', { ref, mark: null })).json().plan.marks).toEqual({});
+  });
 });

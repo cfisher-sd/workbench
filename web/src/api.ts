@@ -8,7 +8,7 @@ import type { BranchChanges, Session, WorktreeInfo } from '../../shared/agents.t
 import type { ReviewState } from '../../shared/reviews.ts';
 import type { SlackState } from '../../shared/slack.ts';
 import type { Proposal } from '../../shared/proposals.ts';
-import type { PlanState } from '../../shared/plan.ts';
+import type { PlanMark, PlanState } from '../../shared/plan.ts';
 import type { WrapUp } from '../../shared/wrapup.ts';
 import type { PrReview, ReviewEvent } from '../../shared/prReview.ts';
 import type { JiraTransition } from '../../shared/jira.ts';
@@ -106,6 +106,7 @@ export const api = {
   dismissProposal: (id: string) => request<Proposal>('POST', `/api/proposals/${encodeURIComponent(id)}/dismiss`, {}),
   plan: () => request<PlanState>('GET', '/api/assistant/plan'),
   planDay: () => request<PlanState>('POST', '/api/assistant/plan', {}),
+  markPlan: (ref: string, mark: PlanMark | null) => request<PlanState>('POST', '/api/assistant/plan/mark', { ref, mark }),
   wrapups: () => request<WrapUp[]>('GET', '/api/wrapups'),
   startWrapUp: (b: { itemId?: string; sessionId?: string }) => request<WrapUp>('POST', '/api/wrapups', b),
   jiraTransitions: (key: string) => request<JiraTransition[]>('GET', `/api/jira/transitions?key=${encodeURIComponent(key)}`),

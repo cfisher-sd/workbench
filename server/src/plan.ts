@@ -1,7 +1,7 @@
 // Plan my day (see shared/plan.ts): a headless Claude run through the bridge, so there's no session or
 // terminal to see or close; it ends when it answers. One at a time; the last plan is kept.
 
-import { localDay, planFrom, planPrompt, planSources, PLAN_SCHEMA, ATLASSIAN_READ_TOOLS, ATLASSIAN_WRITE_TOOLS, emptyPlanState, type PlanInput, type PlanState } from '../../shared/plan.ts';
+import { localDay, planFrom, planPrompt, planSources, PLAN_SCHEMA, ATLASSIAN_READ_TOOLS, ATLASSIAN_WRITE_TOOLS, emptyPlanState, type PlanInput, type PlanMark, type PlanState } from '../../shared/plan.ts';
 import { SLACK_READ_TOOLS, SLACK_WRITE_TOOLS } from '../../shared/slack.ts';
 import { bridgeDetail, type ClaudeBridge } from './claudeBridge.ts';
 import type { Db } from './db.ts';
@@ -71,6 +71,22 @@ export class PlanService {
       // The last plan stays.
       this.set({ running: false, finishedAt: this.now().toISOString(), error: (err as Error).message });
     }
+    this.persist();
+  }
+
+  /** Marks an entry done or ignored, or clears it (null). False if the plan has no such entry. */
+  mark(ref: string, mark: PlanMark | null): boolean {
+    const plan = this.state.plan;
+    if (!plan || !plan.attention.some((e) => e.source.ref === ref)) return false;
+    const marks = { ...plan.marks };
+    if (mark) marks[ref] = mark;
+    else delete marks[ref];
+    this.set({ plan: { ...plan, marks } });
+    this.persist();
+    return true;
+  }
+
+  private persist(): void {
     const { running: _running, ...keep } = this.state;
     this.deps.db.setDoc(DOC, keep);
   }
