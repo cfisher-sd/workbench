@@ -133,12 +133,13 @@ function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
           <span className="row-actions">
             <button
               type="button"
-              className={`btn small pin-btn${item.pinnedFirst ? ' on' : ''}`}
+              className={`btn small icon-btn pin-btn${item.pinnedFirst ? ' on' : ''}`}
               aria-pressed={item.pinnedFirst}
+              aria-label={item.pinnedFirst ? `Unpin ${item.title}` : `Pin ${item.title}`}
               title={item.pinnedFirst ? 'Pinned: first on this board, and +10 on the day plan. Press to unpin.' : 'Pin it first, and score its work higher on the day plan'}
               onClick={() => act(api.updateItem(item.id, { pinnedFirst: !item.pinnedFirst }))}
             >
-              {item.pinnedFirst ? '📌 Pinned' : '📌 Pin'}
+              📌
             </button>
             <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
           </span>

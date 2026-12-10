@@ -164,7 +164,7 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
 One store of items (the `items` and `item_links` tables), shown two ways:
 
 - **Initiatives** are long-term, shown as a board: each top-level initiative is a full-height column,
-  and the board scrolls sideways. Pinned ones (**📌 Pin**) come first, then the most recently active
+  and the board scrolls sideways. Pinned ones (📌) come first, then the most recently active
   (a change to it or anything under it, at any depth). A column's head shows progress ("3/8": done
   tasks at any depth, dropped ones left out), the target date, importance (high, medium or low; not set
   counts as medium) and links; below it everything is open and stacked (notes, tasks, sub-initiatives,

@@ -383,7 +383,9 @@ input[type='range'] { max-width: 240px; padding: 0; }
 .add-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .icon-btn { min-width: 30px; padding: 2px 8px; font-size: 14px; line-height: 1.2; }
 .icon-btn.on { border-color: var(--brass); color: var(--brass); }
-.pin-btn.on { border-color: var(--brass); color: var(--brass); }
+.pin-btn { filter: grayscale(1); opacity: 0.55; }
+.pin-btn:hover { opacity: 0.85; }
+.pin-btn.on { filter: none; opacity: 1; border-color: var(--brass); background: rgb(217 164 65 / 14%); }
 .pill.importance-3 { border-color: var(--brass); color: var(--brass); }
 .done-col { background: transparent; border-style: dashed; }
 
