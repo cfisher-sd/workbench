@@ -507,7 +507,10 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .plan-row .btn { white-space: nowrap; }
 .plan-row.done .plan-row-head { background: rgba(95, 211, 138, 0.16); }
 .plan-row.ignored .plan-row-head { background: rgba(255, 106, 95, 0.16); }
-.plan-row.ignored .plan-row-body, .plan-row.ignored .plan-row-title { opacity: 0.7; }
+.plan-row.ignored .plan-row-body { opacity: 0.7; }
+.plan-row.collapsed .plan-row-body { display: none; }
+.plan-toggle { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.plan-caret { color: var(--muted); display: inline-block; width: 1em; }
 .plan-row .btn.on { border-color: var(--brass); color: var(--brass); }
 .plan-row.done .btn.on { border-color: var(--green); color: var(--green); }
 .plan-row.ignored .btn.on { border-color: var(--red); color: var(--red); }

@@ -103,13 +103,31 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
     setBusy(false);
   };
   // Pressing the mark it has clears it.
-  const setMark = (m: PlanMark) => api.markPlan(s.ref, mark === m ? null : m).catch((err: Error) => onError(err.message));
+  // Marking it folds it away; pressing the header opens it again.
+  const [expanded, setExpanded] = useState(false);
+  const setMark = (m: PlanMark) => {
+    setExpanded(false);
+    return api.markPlan(s.ref, mark === m ? null : m).catch((err: Error) => onError(err.message));
+  };
+  const collapsed = mark !== null && !expanded;
+  const title = (
+    <>
+      <span className="pill">{KIND_LABEL[s.kind]}</span> <strong>{s.title}</strong>
+    </>
+  );
   return (
-    <li className={`plan-row${mark ? ` ${mark}` : ''}`}>
+    <li className={`plan-row${mark ? ` ${mark}` : ''}${collapsed ? ' collapsed' : ''}`}>
       <div className="plan-row-head">
-        <div className="plan-row-title">
-          <span className="pill">{KIND_LABEL[s.kind]}</span> <strong>{s.title}</strong>
-        </div>
+        {mark ? (
+          <button type="button" className="plan-row-title plan-toggle" aria-expanded={!collapsed} onClick={() => setExpanded(!expanded)}>
+            <span className="plan-caret" aria-hidden="true">
+              {collapsed ? '▸' : '▾'}
+            </span>{' '}
+            {title}
+          </button>
+        ) : (
+          <div className="plan-row-title">{title}</div>
+        )}
         <div className="row-actions plan-marks">
           <button type="button" className={`btn small${mark === 'done' ? ' on' : ''}`} aria-pressed={mark === 'done'} onClick={() => void setMark('done')}>
             Done
