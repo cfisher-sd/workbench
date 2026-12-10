@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { canHold, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { canHold, canMoveInto, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
@@ -20,6 +20,66 @@ function folderChildren(items: readonly Item[], parentId: string | null): Item[]
   const inits = kids.filter((k) => k.kind === 'initiative');
   const threads = kids.filter((k) => k.kind === 'thread');
   return [...initiativeOrder(items, inits.filter((k) => k.status === 'open')), ...threads.filter((k) => k.status === 'open'), ...inits.filter((k) => k.status !== 'open'), ...threads.filter((k) => k.status !== 'open')];
+}
+
+/** Dragging an initiative or thread onto what should hold it moves it there. */
+interface Drag {
+  /** What's being dragged, and the row it's over (only one that can take it). */
+  item: Item | null;
+  over: string | null;
+  rowProps: (target: Item) => HTMLAttributes<HTMLDivElement>;
+  handleProps: (item: Item) => HTMLAttributes<HTMLDivElement>;
+}
+
+function useDrag(items: readonly Item[], onMoved: (item: Item, into: Item) => void, onError: (m: string | null) => void): Drag {
+  const [item, setItem] = useState<Item | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const takes = (target: Item) => item !== null && canMoveInto(items, item, target);
+  return {
+    item,
+    over,
+    handleProps: (it) =>
+      it.kind === 'initiative' || it.kind === 'thread'
+        ? {
+            draggable: true,
+            onDragStart: (e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', it.title);
+              setItem(it);
+            },
+            onDragEnd: () => {
+              setItem(null);
+              setOver(null);
+            },
+          }
+        : {},
+    rowProps: (target) => ({
+      onDragOver: (e) => {
+        if (!takes(target)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (over !== target.id) setOver(target.id);
+      },
+      onDragLeave: (e) => {
+        const to = e.relatedTarget;
+        if (over === target.id && !(to instanceof Element && e.currentTarget.contains(to))) setOver(null);
+      },
+      onDrop: (e) => {
+        e.preventDefault();
+        const moving = item;
+        setItem(null);
+        setOver(null);
+        if (!moving || !canMoveInto(items, moving, target)) return;
+        api.updateItem(moving.id, { parentId: target.id }).then(
+          () => {
+            onError(null);
+            onMoved(moving, target);
+          },
+          (err: Error) => onError(err.message),
+        );
+      },
+    }),
+  };
 }
 
 /**
@@ -68,6 +128,18 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
     if (selected?.id !== thread.id) select(thread.id);
   };
 
+  const drag = useDrag(
+    items,
+    // What took it unfolds, so you see where it went.
+    (_, into) =>
+      setFlipped((cur) => {
+        const next = new Set(cur);
+        next.delete(into.id);
+        return next;
+      }),
+    setError,
+  );
+
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
   const split = useSplit();
 
@@ -75,10 +147,10 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
     <div className="explorer-layout" ref={split.ref} style={{ '--explorer-w': `${split.width}px` } as CSSProperties}>
       <div className="pane">
         <nav className="explorer pane-body" aria-label="Project explorer">
-          <ul className="tree" role="tree">
+          <ul className={`tree${drag.item ? ' dragging' : ''}`} role="tree">
             {project && (
               <li role="treeitem" aria-selected={shown?.id === project.id}>
-                <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}`}>
+                <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}${drag.over === project.id ? ' drop-target' : ''}`} {...drag.rowProps(project)}>
                   <button type="button" id={`node-${project.id}`} className="node node-project" onClick={() => select(project.id)}>
                     <ItemIcon item={project} />
                     <span className="node-title">{project.title}</span>
@@ -88,7 +160,7 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
               </li>
             )}
             {top.map((i) => (
-              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} />
+              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} drag={drag} />
             ))}
             {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
           </ul>
@@ -226,6 +298,7 @@ function Node({
   flip,
   openFile,
   onAdd,
+  drag,
 }: {
   item: Item;
   items: readonly Item[];
@@ -236,6 +309,7 @@ function Node({
   flip: (id: string) => void;
   openFile: (thread: Item, path: string) => void;
   onAdd: (item: Item) => void;
+  drag: Drag;
 }) {
   const kids = item.kind === 'thread' ? [] : folderChildren(items, item.id);
   const hasKids = item.kind === 'thread' ? item.files.length > 0 : kids.length > 0;
@@ -246,7 +320,12 @@ function Node({
   const pad = { '--depth': depth } as CSSProperties;
   return (
     <li role="treeitem" aria-expanded={hasKids ? open : undefined} aria-selected={isSelected}>
-      <div className={`node-row${isSelected && !file ? ' selected' : ''}`} style={pad}>
+      <div
+        className={`node-row${isSelected && !file ? ' selected' : ''}${drag.over === item.id ? ' drop-target' : ''}${drag.item?.id === item.id ? ' drag-source' : ''}`}
+        style={pad}
+        {...drag.rowProps(item)}
+        {...drag.handleProps(item)}
+      >
         <button type="button" className="node-twist" aria-label={open ? `Fold ${item.title}` : `Unfold ${item.title}`} disabled={!hasKids} onClick={() => flip(item.id)}>
           {hasKids ? (open ? '▾' : '▸') : ''}
         </button>
@@ -274,7 +353,7 @@ function Node({
                   </div>
                 </li>
               ))
-            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={onAdd} />)}
+            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={onAdd} drag={drag} />)}
         </ul>
       )}
     </li>

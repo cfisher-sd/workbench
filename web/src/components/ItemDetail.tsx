@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { canHold, descendantsOf, ITEM_KINDS, lifecycleOf, LIFECYCLES, parseJiraRef, type Item, type ItemKind, type Lifecycle, type LinkDraft } from '../../../shared/items.ts';
+import { canHold, descendantsOf, pathOf, ITEM_KINDS, lifecycleOf, LIFECYCLES, parseJiraRef, type Item, type ItemKind, type Lifecycle, type LinkDraft } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { CreateTicket } from './CreateTicket.tsx';
@@ -119,7 +119,7 @@ export function ItemDetail({
             </select>
           </label>
         )}
-        {item.kind !== 'project' && (
+        {item.kind !== 'project' && !(inspector && pathOf(items, item.id)[0]?.kind === 'project') && (
         <label className="field inline">
           <span>Under</span>
           <select value={item.parentId ?? ''} onChange={(e) => act(api.updateItem(item.id, { parentId: e.target.value || null }))}>
@@ -133,7 +133,7 @@ export function ItemDetail({
         </label>
         )}
       </div>
-      {item.path && item.kind !== 'project' && (
+      {item.path && item.kind !== 'project' && !inspector && (
         <div className="field">
           <span>Folder</span>
           <div className="folder-row">
@@ -181,7 +181,21 @@ export function ItemDetail({
           </button>
         </div>
       </div>
-      {item.kind !== 'project' && (
+      {item.kind === 'thread' && inspector && item.files.length > 0 && (
+        <div className="field">
+          <span>Files</span>
+          <ul className="file-list small">
+            {item.files.map((f) => (
+              <li key={f}>
+                <button type="button" className="file-link" onClick={() => onOpenFile?.(f)}>
+                  📄 {f}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {item.kind !== 'project' && !(inspector && item.kind === 'initiative') && (
         <label className="check small">
           <input type="checkbox" checked={item.pinned} onChange={(e) => act(api.updateItem(item.id, { pinned: e.target.checked }))} />
           Keep open even when all its Jira tickets are done

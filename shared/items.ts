@@ -275,6 +275,15 @@ export function isAncestor(items: readonly Item[], ancestorId: string, id: strin
   return false;
 }
 
+/**
+ * Whether `item` can be moved into `target`: the target holds that kind, isn't the item or anything
+ * under it, and isn't already its parent.
+ */
+export function canMoveInto(items: readonly Item[], item: Item, target: Item): boolean {
+  if (target.id === item.id || target.id === item.parentId || !canHold(target.kind, item.kind)) return false;
+  return !descendantsOf(items, item.id).some((d) => d.id === target.id);
+}
+
 /** Everything under an item, any depth. */
 export function descendantsOf(items: readonly Item[], id: string): Item[] {
   const out: Item[] = [];

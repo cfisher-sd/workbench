@@ -207,17 +207,21 @@ Tasks, and every item's history and flags, stay in the database.
     Pointing at a row highlights it and shows a **+**: it opens a dialog to add something under it,
     picking what when there's a choice (an initiative in a project; a thread, sub-initiative or task in
     an initiative; a task in a thread). What you add is selected.
+    **Drag** an initiative or thread onto the project or an initiative to move it there (its folder
+    moves too); only rows that can take it light up, and the one that took it unfolds.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
     holds ✎ to rename it in a dialog, its 📂, and ⤢ for an initiative): a thread's stage as a pill in
     its colour, its description (saved when you leave the box), what's inside
     it (press one to go there), an add box (an initiative in a project; a thread or sub-initiative in an
     initiative), its tasks (with their own add box), and the rest of its details: dates, stage,
-    folder and files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
+    a thread's files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
     **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder
     goes to `.trash` in the projects folder with everything in it, and its tasks move up to the nearest
     initiative (or to Tasks). Afterwards what held it is selected.
-    A project has no target date, importance, keep-open box or folder there (those belong to its initiatives; its
-    folder is the 📂 in the header).
+    Its folder is the 📂 in the breadcrumb, and where it sits is changed by dragging, so neither shows
+    there (only an initiative outside any project has **Under**, to move it into one). A project has no
+    target date, importance or keep-open box (those belong to its initiatives), nor has an initiative a
+    keep-open box.
     Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its thread.
     It reads again when the folder changes.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.

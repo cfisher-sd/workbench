@@ -829,3 +829,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .stage-pill.stage-exploration { --c: var(--exploration); }
 .stage-pill.stage-execution { --c: var(--execution); }
 .inspect-meta { padding-top: 14px; }
+
+/* Dragging in the explorer: what's moving dims, what would take it lights up. */
+.node-row[draggable='true'] { cursor: grab; }
+.node-row.drag-source { opacity: 0.45; }
+.tree.dragging .node-row:hover:not(.drop-target) { background: none; box-shadow: none; }
+.tree.dragging .node-row:hover:not(.drop-target) .node-title { color: inherit; }
+.tree.dragging .node-add { opacity: 0; }
+.node-row.drop-target { background: color-mix(in srgb, var(--brass) 22%, var(--panel-2)); box-shadow: inset 0 0 0 1px var(--brass); }

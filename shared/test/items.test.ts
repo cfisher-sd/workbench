@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardColumn, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
+import { boardColumn, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
 
 const NOW = new Date(2026, 11, 9, 12, 0);
 
@@ -24,6 +24,27 @@ function item(id: string, extra: Partial<Item> = {}): Item {
     ...extra,
   };
 }
+
+describe('canMoveInto', () => {
+  const p = item('p', { kind: 'project' });
+  const a = item('a', { kind: 'initiative', parentId: 'p' });
+  const b = item('b', { kind: 'initiative', parentId: 'p' });
+  const sub = item('sub', { kind: 'initiative', parentId: 'a' });
+  const t = item('t', { kind: 'thread', parentId: 'sub' });
+  const all = [p, a, b, sub, t];
+  it('moves into what can hold it', () => {
+    expect(canMoveInto(all, t, b)).toBe(true);
+    expect(canMoveInto(all, sub, b)).toBe(true);
+    expect(canMoveInto(all, sub, p)).toBe(true);
+  });
+  it('refuses what cannot hold it, its own parent, itself and what is under it', () => {
+    expect(canMoveInto(all, t, p)).toBe(false);
+    expect(canMoveInto(all, a, t)).toBe(false);
+    expect(canMoveInto(all, sub, a)).toBe(false);
+    expect(canMoveInto(all, a, a)).toBe(false);
+    expect(canMoveInto(all, a, sub)).toBe(false);
+  });
+});
 
 describe('links', () => {
   it('reads Jira keys and links', () => {
