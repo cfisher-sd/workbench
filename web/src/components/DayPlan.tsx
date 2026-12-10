@@ -103,31 +103,23 @@ function PlanRow({ e, mark, sessions, onError }: { e: PlanEntry; mark: PlanMark 
     setBusy(false);
   };
   // Pressing the mark it has clears it.
-  // Marking it folds it away; pressing the header opens it again.
-  const [expanded, setExpanded] = useState(false);
+  // Any card folds and opens from its header. Unmarked ones start open, marked ones folded; marking or
+  // clearing goes back to that.
+  const [folded, setFolded] = useState<boolean | null>(null);
   const setMark = (m: PlanMark) => {
-    setExpanded(false);
+    setFolded(null);
     return api.markPlan(s.ref, mark === m ? null : m).catch((err: Error) => onError(err.message));
   };
-  const collapsed = mark !== null && !expanded;
-  const title = (
-    <>
-      <span className="pill">{KIND_LABEL[s.kind]}</span> <strong>{s.title}</strong>
-    </>
-  );
+  const collapsed = folded ?? mark !== null;
   return (
     <li className={`plan-row${mark ? ` ${mark}` : ''}${collapsed ? ' collapsed' : ''}`}>
       <div className="plan-row-head">
-        {mark ? (
-          <button type="button" className="plan-row-title plan-toggle" aria-expanded={!collapsed} onClick={() => setExpanded(!expanded)}>
-            <span className="plan-caret" aria-hidden="true">
-              {collapsed ? '▸' : '▾'}
-            </span>{' '}
-            {title}
-          </button>
-        ) : (
-          <div className="plan-row-title">{title}</div>
-        )}
+        <button type="button" className="plan-row-title plan-toggle" aria-expanded={!collapsed} onClick={() => setFolded(!collapsed)}>
+          <span className="plan-caret" aria-hidden="true">
+            {collapsed ? '▸' : '▾'}
+          </span>{' '}
+          <span className="pill">{KIND_LABEL[s.kind]}</span> <strong>{s.title}</strong>
+        </button>
         <div className="row-actions plan-marks">
           <button type="button" className={`btn small${mark === 'done' ? ' on' : ''}`} aria-pressed={mark === 'done'} onClick={() => void setMark('done')}>
             Done
