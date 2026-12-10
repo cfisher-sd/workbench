@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { canHold, canMoveInto, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
+import { byFolder, canHold, canMoveInto, childrenOf, descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
@@ -14,12 +14,11 @@ function select(id: string) {
   go({ kind: 'tab', tab: 'projects', focus: id });
 }
 
-/** What a folder item holds, as the explorer lists it: sub-initiatives (open, by activity, then closed), then threads. */
+/** What a folder item holds, as the explorer lists it: its sub-initiatives and threads in their folders' order on disk, so nothing jumps. */
 function folderChildren(items: readonly Item[], parentId: string | null): Item[] {
-  const kids = childrenOf(items, parentId).filter((k) => k.kind === 'initiative' || k.kind === 'thread');
-  const inits = kids.filter((k) => k.kind === 'initiative');
-  const threads = kids.filter((k) => k.kind === 'thread');
-  return [...initiativeOrder(items, inits.filter((k) => k.status === 'open')), ...threads.filter((k) => k.status === 'open'), ...inits.filter((k) => k.status !== 'open'), ...threads.filter((k) => k.status !== 'open')];
+  return childrenOf(items, parentId)
+    .filter((k) => k.kind === 'initiative' || k.kind === 'thread')
+    .sort(byFolder);
 }
 
 /** Dragging an initiative or thread onto what should hold it moves it there. */

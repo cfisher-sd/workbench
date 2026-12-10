@@ -198,8 +198,9 @@ Tasks, and every item's history and flags, stay in the database.
   colour (with 📂 for its folder in Finder), each scrolling on its own above a faint footer naming it.
   Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
   double-click resets it); the width is kept.
-  - **The explorer**, on the left, is laid out like its folder: the project, its initiatives (open ones
-    by most recent activity, then finished ones), their sub-initiatives and threads, and each thread's
+  - **The explorer**, on the left, is laid out like its folder: the project, its initiatives, their
+    sub-initiatives and threads (each level in its folders' order on disk, by name, so nothing moves as
+    you work), and each thread's
     files (▸ unfolds them). Each kind has its icon: a box for a project and a flag for an initiative,
     in their colour; a needle and thread for a thread, in its stage's colour (grey concept, blue
     exploration, green execution), with the stage's name. The icons show in the inspector and

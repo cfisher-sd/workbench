@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardColumn, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
+import { boardColumn, byFolder, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
 
 const NOW = new Date(2026, 11, 9, 12, 0);
 
@@ -24,6 +24,16 @@ function item(id: string, extra: Partial<Item> = {}): Item {
     ...extra,
   };
 }
+
+describe('byFolder', () => {
+  it('orders by folder name as read from disk, whatever changed', () => {
+    const z = item('z', { kind: 'thread', path: 'P/Alpha/zebra', updatedAt: '2026-12-09T00:00:00Z', status: 'done' });
+    const a = item('a', { kind: 'initiative', path: 'P/Alpha/Apple' });
+    const b = item('b', { kind: 'thread', path: 'P/Alpha/banana' });
+    const none = item('n', { kind: 'thread', path: null });
+    expect([none, z, b, a].sort(byFolder).map((i) => i.id)).toEqual(['a', 'b', 'z', 'n']);
+  });
+});
 
 describe('canMoveInto', () => {
   const p = item('p', { kind: 'project' });

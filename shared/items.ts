@@ -276,6 +276,18 @@ export function isAncestor(items: readonly Item[], ancestorId: string, id: strin
 }
 
 /**
+ * Folder items in the order their folders sit on disk: by folder name, as the projects folder is read
+ * (plain string order), so it stays put as they change. Anything without a folder goes last, by title.
+ */
+export function byFolder(a: Item, b: Item): number {
+  const name = (i: Item) => (i.path === null ? null : i.path.slice(i.path.lastIndexOf('/') + 1));
+  const x = name(a);
+  const y = name(b);
+  if (x === null || y === null) return x === y ? (a.title < b.title ? -1 : a.title > b.title ? 1 : 0) : x === null ? 1 : -1;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/**
  * Whether `item` can be moved into `target`: the target holds that kind, isn't the item or anything
  * under it, and isn't already its parent.
  */
