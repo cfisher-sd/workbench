@@ -54,6 +54,17 @@ export function ItemDetail({ item, items, onError }: { item: Item; items: readon
           <span>{item.kind === 'initiative' ? 'Target date' : 'Due'}</span>
           <input type="date" value={item.due ?? ''} onChange={(e) => act(api.updateItem(item.id, { due: e.target.value || null }))} />
         </label>
+        {item.kind === 'initiative' && (
+          <label className="field inline" title="Counts toward the day plan’s score for everything under it">
+            <span>Importance</span>
+            <select value={item.importance ?? ''} onChange={(e) => act(api.updateItem(item.id, { importance: e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : null }))}>
+              <option value="">Not set (medium)</option>
+              <option value="3">High</option>
+              <option value="2">Medium</option>
+              <option value="1">Low</option>
+            </select>
+          </label>
+        )}
         <label className="field inline">
           <span>Under</span>
           <select value={item.parentId ?? ''} onChange={(e) => act(api.updateItem(item.id, { parentId: e.target.value || null }))}>

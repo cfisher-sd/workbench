@@ -12,7 +12,7 @@ import type { Db } from './db.ts';
 /** Keychain account for the Atlassian API token. */
 export const ATLASSIAN_TOKEN = 'atlassian-token';
 
-const FIELDS = ['summary', 'status', 'issuetype', 'assignee', 'updated', 'parent'];
+const FIELDS = ['summary', 'status', 'issuetype', 'assignee', 'updated', 'parent', 'priority', 'duedate'];
 /** How far up the hierarchy to fetch parents: sub-task → story → epic → initiative. */
 const ANCESTOR_DEPTH = 3;
 const ASSIGNED_JQL = 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC';
@@ -30,6 +30,8 @@ interface ApiIssue {
     issuetype?: { name?: string; subtask?: boolean; hierarchyLevel?: number };
     parent?: { key?: string };
     assignee?: { accountId?: string; displayName?: string } | null;
+    priority?: { name?: string } | null;
+    duedate?: string | null;
   };
 }
 
@@ -52,6 +54,8 @@ export function mapIssue(issue: ApiIssue, site: string, myAccountId: string | nu
     mine: myAccountId !== null && f.assignee?.accountId === myAccountId,
     updated: f.updated ? new Date(f.updated).toISOString() : new Date(0).toISOString(),
     url: ticketUrl(site, issue.key),
+    priority: f.priority?.name ?? null,
+    due: typeof f.duedate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.duedate) ? f.duedate : null,
   };
 }
 

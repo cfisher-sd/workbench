@@ -70,9 +70,15 @@ describe('Plan my day', () => {
     expect(s.detail).toMatch(/^sonnet · .*\$0\.200$/);
     expect(s.plan.summary).toBe('A review and an overdue task.');
     expect(s.plan.attention.map((e: { source: { ref: string; url: string | null; title: string } }) => [e.source.ref, e.source.title, e.source.url])).toEqual([
-      [`review:${PR}`, 'o/cube#3 Add X', PR],
       [`task:${task.id}`, 'Write the migration', null],
+      [`review:${PR}`, 'o/cube#3 Add X', PR],
     ]);
+    // Ordered by score, each with its parts.
+    const [t, r] = s.plan.attention;
+    expect(t.score.parts.map((p: { label: string }) => p.label)).toContain('“Draft swap”: medium importance (not set)');
+    expect(t.score.parts).toContainEqual(expect.objectContaining({ points: 30 }));
+    expect(r.score.parts[0]).toEqual({ label: 'pat is waiting on your review', points: 15 });
+    expect(t.score.total).toBeGreaterThan(r.score.total);
     expect(s.plan.schedule.map((b: { start: string }) => b.start)).toEqual(['09:30', '13:00']);
 
     // The prompt lists what it may point at; the run may read Jira and Slack, never write.

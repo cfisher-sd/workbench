@@ -98,6 +98,8 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'agent' CHECK (kind IN ('agent', 'chat'));`,
   // 5: a day's Assistant thread.
   `ALTER TABLE sessions ADD COLUMN day TEXT; CREATE INDEX sessions_day ON sessions(day);`,
+  // 6: how much an initiative matters (1 low, 2 medium, 3 high; null not set).
+  `ALTER TABLE items ADD COLUMN importance INTEGER;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

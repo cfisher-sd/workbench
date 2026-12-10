@@ -12,7 +12,7 @@ function item(id: string, kind: 'task' | 'initiative', keys: string[], extra: Pa
   return {
     id, kind, title: id, notes: '', status: 'open', parentId: null, due: null,
     links: keys.map((key, n) => ({ id: `${id}-${n}`, type: 'jira' as const, key, url: null })),
-    closedBy: null, pinned: false, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null, ...extra,
+    closedBy: null, pinned: false, importance: null, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null, ...extra,
   };
 }
 

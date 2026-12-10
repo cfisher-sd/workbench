@@ -18,6 +18,10 @@ export interface JiraTicket {
   mine: boolean;
   updated: string;
   url: string;
+  /** Jira's priority name ("High"); missing on tickets saved before it was read. */
+  priority?: string | null;
+  /** Jira's due date, YYYY-MM-DD. */
+  due?: string | null;
   /** Jira couldn't find it, or you can't see it. */
   missing?: boolean;
 }

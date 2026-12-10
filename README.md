@@ -160,7 +160,8 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
 One store of items (the `items` and `item_links` tables), shown two ways:
 
 - **Initiatives** are long-term. Each is a card you expand into a tree of tasks and sub-initiatives,
-  with progress ("3/8": done tasks at any depth, dropped ones left out), a target date, notes and links.
+  with progress ("3/8": done tasks at any depth, dropped ones left out), a target date, an importance
+  (high, medium or low; not set counts as medium), notes and links. Importance feeds the day plan's score.
 - **Tasks** are short-term: tasks not under any initiative, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
   A task under an initiative lives on Initiatives, and shows on Tasks too only when it's due today or
@@ -300,6 +301,22 @@ Claude, for talking things through rather than changing code. On the tab:
   appears on the card. It takes 10 seconds to a couple of minutes and roughly 10–30¢.
   - It may read Jira, Confluence and Slack to judge urgency. Their write tools are hidden, and
     everything else is denied.
+  - **Score:** every entry has a score from 0 to 100 that Workbench works out (`shared/planScore.ts`),
+    and the plan is ordered by it. Its parts:
+    - **Initiative:** the importance of the initiative it's under (high +20, medium or not set +10,
+      low 0), and +5 when that initiative's target date is within a week.
+    - **Due date:** the earliest of the task's own and its Jira tickets' due dates. Overdue +30, today
+      +25, tomorrow +15, within a week +8.
+    - **Jira:** priority (Highest +15, High +10, Medium +4), and +8 when a ticket is in progress.
+    - **Who's waiting:** an agent session that needs you +20, a review request +15 (a draft +8), an
+      unanswered DM +15 or mention +10.
+    - **Today's meetings:** one that's on now or starts within 2 hours +20, later today +10, an invite
+      you haven't answered +5. A ticket or initiative named in a meeting still to come today +10.
+    - **Flags and recency:** a flag +15. Activity in the last day +8, or in the last 3 days +4.
+
+    Claude sees each score and its parts. It may move one by up to 20 either way, only for something
+    it read (a thread that says it's urgent, a ticket comment), and that reason becomes a part of the
+    score. **Show scores** on the plan shows each entry's score and parts; it's off by default.
   - Claude only points at the things it was shown, by reference. Every title, link and button on the
     plan (Open, Review in chat, Open in Jira, Open in Slack, Join) comes from Workbench, so it can't
     invent a link.

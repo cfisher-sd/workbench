@@ -14,7 +14,7 @@ function item(id: string, extra: Partial<Item> = {}): Item {
     due: null,
     links: [],
     closedBy: null,
-    pinned: false,
+    pinned: false, importance: null,
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     doneAt: null,

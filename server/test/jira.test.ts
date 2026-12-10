@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type App } from '../src/app.ts';
+import { mapIssue } from '../src/jira.ts';
 import { MemorySecrets } from '../src/secrets.ts';
 
 const PORT = 4999;
@@ -321,5 +322,14 @@ describe('Ticket details for agents', () => {
     expect(d[0]).toMatchObject({ key: 'SNAP-1', summary: 'Fix the shop', status: 'In Progress', description: 'Steps for SNAP-1', url: `${SITE}/browse/SNAP-1` });
     expect(d[0]!.comments.map((c) => c.text)).toEqual(['Comment 2', 'Comment 3', 'Comment 4', 'Comment 5', 'Comment 6']);
     expect(d[0]!.comments[0]).toMatchObject({ author: 'Person 2', created: '2026-12-03' });
+  });
+});
+
+describe('mapIssue', () => {
+  it('reads priority and due date, and leaves a bad date out', () => {
+    const t = mapIssue({ key: 'SNAP-9', fields: { summary: 's', priority: { name: 'High' }, duedate: '2026-12-12' } }, 'https://x.atlassian.net', null)!;
+    expect([t.priority, t.due]).toEqual(['High', '2026-12-12']);
+    const bare = mapIssue({ key: 'SNAP-9', fields: { duedate: 'soon' } }, 'https://x.atlassian.net', null)!;
+    expect([bare.priority, bare.due]).toEqual([null, null]);
   });
 });

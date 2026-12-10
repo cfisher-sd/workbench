@@ -47,6 +47,17 @@ describe('items API', () => {
     expect(items.find((i: { id: string }) => i.id === task.id).links).toHaveLength(2);
   });
 
+  it('keeps an initiative’s importance across restarts, and refuses bad ones', async () => {
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Draft swap' })).json();
+    expect(init.importance).toBeNull();
+    expect((await call('PUT', `/api/items/${init.id}`, { importance: 3 })).json().importance).toBe(3);
+    expect((await call('PUT', `/api/items/${init.id}`, { importance: 5 })).statusCode).toBe(400);
+    await built.app.close();
+    built = await make();
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === init.id).importance).toBe(3);
+    expect((await call('PUT', `/api/items/${init.id}`, { importance: null })).json().importance).toBeNull();
+  });
+
   it('only lets initiatives hold items, and refuses loops', async () => {
     const a = (await call('POST', '/api/items', { kind: 'initiative', title: 'A' })).json();
     const b = (await call('POST', '/api/items', { kind: 'initiative', title: 'B', parentId: a.id })).json();
@@ -77,7 +88,7 @@ describe('items API', () => {
 
 describe('Tasks light', () => {
   it('lights for open tasks due today or overdue', () => {
-    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
+    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
     const green = tasksGreen(
       [
         { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },

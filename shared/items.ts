@@ -38,6 +38,8 @@ export interface Item {
   closedBy: 'you' | 'jira' | null;
   /** Never closes itself from Jira. */
   pinned: boolean;
+  /** An initiative's importance: 1 low, 2 medium, 3 high; null not set (counts as medium). */
+  importance: Importance | null;
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
@@ -60,7 +62,13 @@ export interface ItemDraft {
   links?: LinkDraft[];
 }
 
-export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned'>>;
+export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned' | 'importance'>>;
+
+export type Importance = 1 | 2 | 3;
+
+export function cleanImportance(v: unknown): Importance | null {
+  return v === 1 || v === 2 || v === 3 ? v : null;
+}
 
 // ---------- cleaning ----------
 
@@ -155,6 +163,7 @@ export function normalizeItem(raw: unknown): Item | null {
     links: links.slice(0, MAX_LINKS),
     closedBy: status === 'open' ? null : r.closedBy === 'jira' ? 'jira' : 'you',
     pinned: r.pinned === true,
+    importance: cleanImportance(r.importance),
     createdAt: r.createdAt,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
     doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,

@@ -10,6 +10,7 @@ import type { JiraTicket } from './jira.ts';
 import type { Meeting } from './meetings.ts';
 import type { ReviewRequest } from './reviews.ts';
 import type { SlackItem } from './slack.ts';
+import { ADJUST_MAX, adjusted, Scorer, scoreLine, type Score } from './planScore.ts';
 
 export type SourceKind = 'meeting' | 'task' | 'jira' | 'session' | 'review' | 'slack';
 
@@ -24,6 +25,8 @@ export interface PlanSource {
   url: string | null;
   /** The Workbench id it opens: item, session or meeting. */
   id: string | null;
+  /** How much it needs you, from what Workbench knows (see planScore.ts). */
+  score: Score;
 }
 
 export type When = 'now' | 'today' | 'this-week';
@@ -33,6 +36,8 @@ export interface PlanEntry {
   why: string;
   action: string;
   when: When;
+  /** Its score with Claude's nudge, if any; missing on plans made before scores. */
+  score?: Score;
 }
 
 export interface PlanBlock {
@@ -98,9 +103,10 @@ const oneLine = (s: string, max = 160) => s.replace(/\s+/g, ' ').trim().slice(0,
 export function planSources(b: PlanInput): PlanSource[] {
   const out: PlanSource[] = [];
   const day = localDay(b.now);
+  const score = new Scorer({ now: b.now, day, items: b.items, tickets: b.tickets, meetings: b.meetings });
   for (const m of b.meetings.filter((m) => m.responseStatus !== 'declined').sort((x, y) => x.start.localeCompare(y.start))) {
     const answer = m.responseStatus === 'needsAction' ? ', not answered' : m.responseStatus === 'tentative' ? ', tentative' : '';
-    out.push({ ref: `meeting:${m.id}`, kind: 'meeting', title: m.title, detail: `${m.allDay ? 'all day' : `${hhmm(m.start)}–${hhmm(m.end)}`}${answer}`, url: m.joinUrl ?? m.htmlLink ?? null, id: m.id });
+    out.push({ ref: `meeting:${m.id}`, kind: 'meeting', title: m.title, detail: `${m.allDay ? 'all day' : `${hhmm(m.start)}–${hhmm(m.end)}`}${answer}`, url: m.joinUrl ?? m.htmlLink ?? null, id: m.id, score: score.meeting(m) });
   }
   const byId = new Map(b.items.map((i) => [i.id, i]));
   const urgency = (i: Item) => (i.flag ? 0 : i.due && i.due < day ? 1 : i.due === day ? 2 : i.due ? 3 : 4);
@@ -114,22 +120,22 @@ export function planSources(b: PlanInput): PlanSource[] {
       t.links.some((l) => l.type === 'jira') ? `Jira ${t.links.flatMap((l) => (l.type === 'jira' ? [l.key] : [])).join(', ')}` : '',
       t.notes ? `notes: ${oneLine(t.notes, 120)}` : '',
     ].filter(Boolean);
-    out.push({ ref: `task:${t.id}`, kind: 'task', title: t.title, detail: facts.join('; ') || 'open', url: null, id: t.id });
+    out.push({ ref: `task:${t.id}`, kind: 'task', title: t.title, detail: facts.join('; ') || 'open', url: null, id: t.id, score: score.task(t) });
   }
   const inbox = new Set(b.inbox);
   for (const k of b.tickets.slice(0, 60)) {
-    out.push({ ref: `jira:${k.key}`, kind: 'jira', title: `${k.key}: ${k.summary}`, detail: `${k.issueType}, ${k.status}${inbox.has(k.key) ? ', new to me (not on a task yet)' : ''}`, url: k.url, id: k.key });
+    out.push({ ref: `jira:${k.key}`, kind: 'jira', title: `${k.key}: ${k.summary}`, detail: `${k.issueType}, ${k.status}${k.priority ? `, ${k.priority} priority` : ''}${k.due ? `, due ${k.due}` : ''}${inbox.has(k.key) ? ', new to me (not on a task yet)' : ''}`, url: k.url, id: k.key, score: score.ticket(k) });
   }
   for (const s of b.sessions.filter((s) => s.status !== 'failed')) {
     const state = s.activity === 'needs-you' ? `needs me: ${s.activityNote ?? 'waiting on an answer'}` : s.activity === 'working' ? 'working' : s.terminal ? 'waiting for my next message' : 'closed';
     const pr = s.pr ? `, PR #${s.pr.number} ${s.pr.state.toLowerCase()}${s.pr.draft ? ' draft' : ''}` : '';
-    out.push({ ref: `session:${s.id}`, kind: 'session', title: s.title, detail: `${s.kind === 'chat' ? 'chat' : `agent on ${s.branch}`}: ${state}${pr}`, url: s.pr?.url ?? null, id: s.id });
+    out.push({ ref: `session:${s.id}`, kind: 'session', title: s.title, detail: `${s.kind === 'chat' ? 'chat' : `agent on ${s.branch}`}: ${state}${pr}`, url: s.pr?.url ?? null, id: s.id, score: score.session(s) });
   }
   for (const r of b.reviews) {
-    out.push({ ref: `review:${r.url}`, kind: 'review', title: `${r.repo}#${r.number} ${r.title}`, detail: `review requested by ${r.author}${r.draft ? ', draft' : ''}, updated ${r.updatedAt.slice(0, 10)}`, url: r.url, id: null });
+    out.push({ ref: `review:${r.url}`, kind: 'review', title: `${r.repo}#${r.number} ${r.title}`, detail: `review requested by ${r.author}${r.draft ? ', draft' : ''}, updated ${r.updatedAt.slice(0, 10)}`, url: r.url, id: null, score: score.review(r) });
   }
   for (const m of b.slack ?? []) {
-    out.push({ ref: `slack:${m.id}`, kind: 'slack', title: `${m.kind === 'dm' ? `DM from ${m.author}` : `${m.author} in ${m.channelName}`}: “${oneLine(m.text, 120)}”`, detail: `${m.at.slice(0, 16).replace('T', ' ')} UTC, not answered`, url: m.permalink, id: null });
+    out.push({ ref: `slack:${m.id}`, kind: 'slack', title: `${m.kind === 'dm' ? `DM from ${m.author}` : `${m.author} in ${m.channelName}`}: “${oneLine(m.text, 120)}”`, detail: `${m.at.slice(0, 16).replace('T', ' ')} UTC, not answered`, url: m.permalink, id: null, score: score.slack(m) });
   }
   return out;
 }
@@ -154,6 +160,8 @@ export const PLAN_SCHEMA = {
           why: { type: 'string', description: 'one line: why it needs me now' },
           action: { type: 'string', description: 'one line: the concrete next step' },
           when: { type: 'string', enum: ['now', 'today', 'this-week'] },
+          adjust: { type: 'integer', minimum: -ADJUST_MAX, maximum: ADJUST_MAX, description: 'change to its score; 0 unless something you read or see changes it' },
+          adjustReason: { type: 'string', description: 'one line: what you read that changes it; required when adjust is not 0' },
         },
         required: ['ref', 'why', 'action', 'when'],
       },
@@ -200,7 +208,7 @@ export function planPrompt(b: PlanInput, sources: readonly PlanSource[]): string
   const initiatives = b.items.filter((i) => i.kind === 'initiative' && i.status === 'open').slice(0, 40);
   const group = (kind: SourceKind, title: string, none: string) => {
     const s = sources.filter((x) => x.kind === kind);
-    return [`${title}:`, ...(s.length ? s.map((x) => `- [${x.ref}] ${x.title} (${x.detail})`) : [`- ${none}`]), ''];
+    return [`${title}:`, ...(s.length ? s.map((x) => `- [${x.ref}] ${x.title} (${x.detail}) · score ${x.score.total}${x.score.parts.length ? `: ${scoreLine(x.score)}` : ''}`) : [`- ${none}`]), ''];
   };
   return [
     `Plan my day. It’s ${b.now.toDateString()}, ${hhmm(b.now.toISOString())} local time. Below is everything my Workbench knows; each line starts with its ref.`,
@@ -218,9 +226,15 @@ export function planPrompt(b: PlanInput, sources: readonly PlanSource[]): string
     'thread’s ask), but only where it changes the order; at most 8 tool calls. Change nothing: no posting,',
     'commenting, transitioning or reacting.',
     '',
+    'Each line ends with a score, 0–100, that Workbench worked out from what it knows: initiative importance,',
+    'due dates, Jira priority and status, who is waiting on me, today’s meetings, flags and recent activity.',
+    `The plan is ordered by score. Don’t re-weigh what the score already counts. Use adjust (−${ADJUST_MAX} to +${ADJUST_MAX})`,
+    'only when something you read or can see changes how much it needs me (a thread says it’s urgent, a ticket',
+    'comment says it’s blocked or no longer needed), and say what in adjustReason.',
+    '',
     'Answer with:',
     '- summary: the shape of the day and what matters most.',
-    '- attention: only what needs me, most important first, each with a ref exactly as listed above. Skip',
+    '- attention: only what needs me, each with a ref exactly as listed above and a when. Skip',
     '  things that are fine on their own (an agent that is working, a meeting with nothing to prepare).',
     '- schedule: the rest of today from now, meetings as they are and focus blocks for the top items.',
     '- newTasks: only for something that needs a task I don’t have (say, a new ticket or a Slack ask); never',
@@ -243,8 +257,10 @@ export function planFrom(raw: unknown, sources: readonly PlanSource[], day: stri
     if (!source || seen.has(source.ref)) continue;
     seen.add(source.ref);
     const when: When = o.when === 'now' || o.when === 'this-week' ? o.when : 'today';
-    attention.push({ source, why: text(o.why, 300), action: text(o.action, 300), when });
+    attention.push({ source, why: text(o.why, 300), action: text(o.action, 300), when, score: adjusted(source.score, o.adjust, o.adjustReason) });
   }
+  // Highest score first; ties keep Claude's order.
+  attention.sort((a, b) => (b.score?.total ?? 0) - (a.score?.total ?? 0));
   const schedule: PlanBlock[] = [];
   for (const x of Array.isArray(r.schedule) ? r.schedule.slice(0, 20) : []) {
     const o = (x ?? {}) as Record<string, unknown>;
