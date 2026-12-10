@@ -738,7 +738,12 @@ button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 36% 25%); }
 .crumbs.in-head .crumb.current.tinted { --crumb-bg: hsl(var(--look-hue) 42% 30%); }
 
 /* A project: the explorer (laid out like its folder) beside the inspector, each full height, each scrolling. */
-.explorer-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+.explorer-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--explorer-w, 320px) 14px minmax(0, 1fr); margin-top: 12px; }
+/* The divider between them: a grip that lights up on hover, drag or focus. */
+.splitter { position: relative; cursor: col-resize; touch-action: none; outline: none; }
+.splitter::after { content: ''; position: absolute; top: 12px; bottom: 12px; left: 6px; width: 2px; border-radius: 2px; background: transparent; transition: background 0.1s; }
+.splitter:hover::after, .splitter:focus-visible::after, body.resizing .splitter::after { background: var(--brass-dim); }
+body.resizing { cursor: col-resize; user-select: none; }
 /* Each panel: its contents scroll; a footer with its name, faint, stays at the bottom. */
 .pane { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .pane-body { flex: 1; min-height: 0; overflow-y: auto; }

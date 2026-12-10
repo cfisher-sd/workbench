@@ -194,7 +194,9 @@ Tasks, and every item's history and flags, stay in the database.
   asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
   Initiatives outside any project (Jira makes them that way) get a **No project** panel.
 - **A project** (its panel, or its name in the sidebar) opens as two panels under a header in its
-  colour (with 📂 for its folder in Finder), each scrolling on its own above a faint footer naming it:
+  colour (with 📂 for its folder in Finder), each scrolling on its own above a faint footer naming it.
+  Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
+  double-click resets it); the width is kept.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives (open ones
     by most recent activity, then finished ones), their sub-initiatives and entries, and each entry's
     files (▸ unfolds them). Initiatives show their colour; entries a dot and the name of their stage.

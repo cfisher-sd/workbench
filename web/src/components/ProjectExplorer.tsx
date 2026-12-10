@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { canHold, childrenOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
 import { lookOf } from '../../../shared/look.ts';
 import { api } from '../api.ts';
@@ -69,9 +69,10 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
   };
 
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
+  const split = useSplit();
 
   return (
-    <div className="explorer-layout">
+    <div className="explorer-layout" ref={split.ref} style={{ '--explorer-w': `${split.width}px` } as CSSProperties}>
       <div className="pane">
         <nav className="explorer pane-body" aria-label="Project explorer">
           <ul className="tree" role="tree">
@@ -94,6 +95,20 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
         </nav>
         <div className="pane-foot" aria-hidden="true">Explorer</div>
       </div>
+      <div
+        className="splitter"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Explorer width"
+        aria-valuenow={split.width}
+        aria-valuemin={SPLIT_MIN}
+        aria-valuemax={split.max}
+        tabIndex={0}
+        title="Drag to resize; double-click to reset"
+        onPointerDown={split.onPointerDown}
+        onKeyDown={split.onKeyDown}
+        onDoubleClick={split.reset}
+      />
       <div className="pane">
         <section className="inspector pane-body" aria-label="Inspector">
           {error && <p className="error">{error}</p>}
@@ -122,6 +137,53 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
       )}
     </div>
   );
+}
+
+const SPLIT_KEY = 'workbench.explorerWidth';
+const SPLIT_MIN = 200;
+const SPLIT_DEFAULT = 320;
+
+/** The explorer's width: dragged (or arrowed) on the divider, kept between visits, never so wide the inspector vanishes. */
+function useSplit() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(() => {
+    const saved = Number(localStorage.getItem(SPLIT_KEY));
+    return Number.isFinite(saved) && saved >= SPLIT_MIN ? saved : SPLIT_DEFAULT;
+  });
+  const maxFor = () => Math.max(SPLIT_MIN, (ref.current?.clientWidth ?? 1200) - 320);
+  const set = (w: number) => {
+    const next = Math.round(Math.min(maxFor(), Math.max(SPLIT_MIN, w)));
+    setWidth(next);
+    localStorage.setItem(SPLIT_KEY, String(next));
+  };
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const left = ref.current?.getBoundingClientRect().left ?? 0;
+    document.body.classList.add('resizing');
+    const move = (ev: PointerEvent) => set(ev.clientX - left);
+    const up = () => {
+      document.body.classList.remove('resizing');
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 64 : 16;
+    if (e.key === 'ArrowLeft') set(width - step);
+    else if (e.key === 'ArrowRight') set(width + step);
+    else if (e.key === 'Home') set(SPLIT_MIN);
+    else if (e.key === 'End') set(maxFor());
+    else return;
+    e.preventDefault();
+  };
+  const reset = () => set(SPLIT_DEFAULT);
+  return { ref, width: Math.min(width, maxFor()), max: maxFor(), onPointerDown, onKeyDown, reset };
 }
 
 /** The + on an explorer row (shown on hover): adds a child, in a dialog. Nothing for what can't hold anything, or is finished. */
