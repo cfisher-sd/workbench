@@ -702,3 +702,12 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .kind-select { width: auto; font-size: 13px; padding: 3px 6px; }
 .board-head.plain { background: var(--panel); border: 1px solid var(--line); }
 .board-add-init { margin-left: auto; width: min(360px, 100%); }
+.crumbs { flex: none; margin: 0 0 10px; }
+.crumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 14px; }
+.crumbs li { display: flex; align-items: center; min-width: 0; }
+.crumbs li + li::before { content: '›'; color: var(--muted); margin: 0 6px; }
+.crumb { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; padding: 3px 8px; border-radius: 6px; background: none; border: 0; font: inherit; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.crumb { cursor: pointer; }
+button.crumb:hover { background: var(--panel-2); color: var(--brass); }
+.crumb.current { color: inherit; font-weight: 600; }
+.crumb-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: hsl(var(--look-hue) 50% 45%); }

@@ -110,7 +110,7 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
 /**
  * One project full screen (or the initiatives outside any): its header, and its initiatives as a board,
  * each a full-height column, pinned first, then the most recently active, scrolling sideways. Escape or
- * ← Projects goes back to the list.
+ * the Projects crumb goes back to the list.
  */
 function ProjectBoard({ project, target, items }: { project: Item | null; target: string | null; items: Item[] }) {
   const now = new Date(useNow(60_000));
@@ -118,17 +118,6 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
   // Sub-initiatives start open; this holds the ones you folded (or, done ones, opened).
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<string | null>(null);
-  const back = () => go({ kind: 'tab', tab: 'projects' });
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (e.key === 'Escape' && !t.closest('input, textarea, select, [contenteditable], .overlay')) back();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   // Arriving at an item in it (from a task's chip): everything above it unfolded, and it in view.
   useEffect(() => {
     if (!target) return;
@@ -158,11 +147,9 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
 
   return (
     <section className="page init-page board-page">
+      <Breadcrumbs items={items} at={project} />
       {project ? (
         <div {...look(project.id, 'board-head')}>
-          <button type="button" className="btn small" onClick={back} title="Back to Projects (Esc)">
-            ← Projects
-          </button>
           <div className="board-title">
             <h1 title={project.title}>{project.title}</h1>
           </div>
@@ -183,9 +170,6 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
         </div>
       ) : (
         <div className="board-head plain">
-          <button type="button" className="btn small" onClick={back} title="Back to Projects (Esc)">
-            ← Projects
-          </button>
           <div className="board-title">
             <h1>No project</h1>
             <p className="small muted board-path">Initiatives outside any project (from Jira, say). Move one into a project from its ✎.</p>
@@ -229,6 +213,55 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Where you are: Projects, then the project (or No project), then each initiative down to this one.
+ * Every crumb but the last opens that level; Escape goes up one.
+ */
+export function Breadcrumbs({ items, at }: { items: readonly Item[]; at: Item | null }) {
+  const trail = at ? [...pathOf(items, at.id), at] : [];
+  const project = trail[0]?.kind === 'project' ? trail[0] : null;
+  const inits = trail.filter((i) => i.kind === 'initiative');
+  const crumbs: { key: string; label: string; focus: string | undefined; hue?: number }[] = [
+    { key: 'list', label: 'Projects', focus: undefined },
+    project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue } : { key: LOOSE, label: 'No project', focus: LOOSE },
+    ...inits.map((i) => ({ key: i.id, label: i.title, focus: `board:${i.id}`, hue: lookOf(i.id).hue })),
+  ];
+  const up = crumbs[crumbs.length - 2];
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key === 'Escape' && up && !t.closest('input, textarea, select, [contenteditable], .overlay')) go({ kind: 'tab', tab: 'projects', focus: up.focus });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [up?.focus]);
+  return (
+    <nav className="crumbs" aria-label="Where you are">
+      <ol>
+        {crumbs.map((c, n) => {
+          const last = n === crumbs.length - 1;
+          const dot = c.hue !== undefined ? <span className="crumb-dot" style={{ '--look-hue': c.hue } as CSSProperties} aria-hidden="true" /> : null;
+          return (
+            <li key={c.key}>
+              {last ? (
+                <span className="crumb current" aria-current="page">
+                  {dot}
+                  {c.label}
+                </span>
+              ) : (
+                <button type="button" className="crumb" title={c === up ? `${c.label} (Esc)` : c.label} onClick={() => go({ kind: 'tab', tab: 'projects', focus: c.focus })}>
+                  {dot}
+                  {c.label}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 

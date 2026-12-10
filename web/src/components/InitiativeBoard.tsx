@@ -1,9 +1,9 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useState, type DragEvent } from 'react';
 import { descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item, type Lifecycle } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
-import { AddChild, EditButton, EntryCard, look, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
+import { AddChild, Breadcrumbs, EditButton, EntryCard, look, RevealButton, StageCounts } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { LinkChips } from './LinkChips.tsx';
@@ -14,7 +14,8 @@ const DRAG_TYPE = 'application/x-workbench-entry';
 /**
  * One initiative, full screen: its open entries at any depth in Concept, Exploration and Execution, and
  * its open tasks beside them. An entry's stage is worked out from what it has; dragging it to another
- * column sets it by hand (dragging it back to the worked-out one clears that). Escape or Back returns.
+ * column sets it by hand (dragging it back to the worked-out one clears that). The breadcrumbs (or
+ * Escape) go back up.
  */
 export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) {
   const now = new Date(useNow(60_000));
@@ -22,18 +23,6 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
   const [editing, setEditing] = useState<string | null>(null);
   const [over, setOver] = useState<Lifecycle | null>(null);
   // Back to its project, this initiative in view.
-  const back = () => go({ kind: 'tab', tab: 'projects', focus: item.id });
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (e.key === 'Escape' && !t.closest('input, textarea, select, [contenteditable]')) back();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.id]);
-
   const below = descendantsOf(items, item.id);
   const entries = below.filter((i) => i.kind === 'entry' && i.status === 'open');
   const tasks = below.filter((i) => i.kind === 'task' && i.status === 'open');
@@ -49,7 +38,6 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
     const e = entries.find((x) => x.id === ev.dataTransfer.getData(DRAG_TYPE));
     if (e) setStage(e, stage);
   };
-  const parents = pathOf(items, item.id);
   const ctx = { items, now, editing, setEditing, onError: setError };
   /** The sub-initiative a card sits in, when it isn't this one. */
   const underChip = (x: Item) => {
@@ -63,12 +51,9 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
 
   return (
     <section className="page init-page board-page">
+      <Breadcrumbs items={items} at={item} />
       <div {...look(item.id, 'board-head')}>
-        <button type="button" className="btn small" onClick={back} title="Back to its project (Esc)">
-          ← {pathOf(items, item.id).find((p) => p.kind === 'project')?.title ?? 'No project'}
-        </button>
         <div className="board-title">
-          {parents.length > 0 && <p className="small board-path">{parents.map((p) => p.title).join(' › ')}</p>}
           <h1 title={item.title}>{item.title}</h1>
         </div>
         <span className="row-actions">
