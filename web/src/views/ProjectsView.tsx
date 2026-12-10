@@ -73,9 +73,7 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
   const loose = childrenOf(items, null).filter((i) => i.kind === 'initiative');
   return (
     <section className="page projects-page">
-      <div className="board-head plain">
-        <Breadcrumbs items={items} />
-      </div>
+      <Breadcrumbs items={items} />
       <p className="muted small board-note">
         Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their threads folders inside those. Whatever you or an agent saves there shows up here.
       </p>
@@ -122,18 +120,7 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
   const at = selected ?? project;
   return (
     <section className="page init-page board-page">
-      {project ? (
-        <div {...look(project.id, 'board-head')}>
-          <Breadcrumbs items={items} at={at} />
-          <span className="row-actions">
-            <RevealButton item={project} onError={setError} />
-          </span>
-        </div>
-      ) : (
-        <div className="board-head plain">
-          <Breadcrumbs items={items} at={at} />
-        </div>
-      )}
+      <Breadcrumbs items={items} at={at} actions={project ? <RevealButton item={project} onError={setError} /> : undefined} />
       {error && <p className="error">{error}</p>}
       <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} />
     </section>
@@ -144,7 +131,7 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
  * Where you are: Projects, then the project (or No project), then each initiative (and thread) down to this one;
  * `at` left out is the list itself. Every crumb but the last opens that level; Escape goes up one.
  */
-export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item | null }) {
+export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at?: Item | null; actions?: ReactNode }) {
   const trail = at ? [...pathOf(items, at.id), at] : [];
   const project = trail[0]?.kind === 'project' ? trail[0] : null;
   const below = trail.filter((i) => i.kind === 'initiative' || i.kind === 'thread');
@@ -165,7 +152,7 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item |
     return () => window.removeEventListener('keydown', onKey);
   }, [up?.focus]);
   return (
-    <nav className="crumbs in-head" aria-label="Where you are">
+    <nav className="crumbs crumb-bar" aria-label="Where you are">
       <ol>
         {crumbs.map((c, n) => {
           const last = n === crumbs.length - 1;
@@ -174,9 +161,13 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item |
           return (
             <li key={c.key} style={style}>
               {last ? (
-                <span className={`${cls} current`} aria-current="page" title={c.label}>
-                  {c.item && <ItemIcon item={c.item} size={15} />}
-                  <span className="crumb-label">{c.label}</span>
+                <span className={`${cls} current last`} aria-current="page">
+                  {c.hue !== undefined && c.item && <span className={`crumb-pattern look look-${lookOf(c.item.id).pattern}`} aria-hidden="true" />}
+                  {c.item && <ItemIcon item={c.item} size={18} />}
+                  <span className="crumb-label" title={c.label}>
+                    {c.label}
+                  </span>
+                  {actions && <span className="crumb-actions">{actions}</span>}
                 </span>
               ) : (
                 <button type="button" className={cls} title={c === up ? `${c.label} (Esc)` : c.label} onClick={() => go({ kind: 'tab', tab: 'projects', focus: c.focus })}>

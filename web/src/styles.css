@@ -726,16 +726,28 @@ button.crumb:hover { --crumb-edge: var(--brass-dim); color: var(--brass); }
 button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 36% 25%); }
 .crumb.current { --crumb-edge: var(--brass); color: var(--text, inherit); font-weight: 600; }
 .crumb.current.tinted { --crumb-bg: hsl(var(--look-hue) 42% 24%); color: #fff; }
-/* In a project's or initiative's header the crumbs are its left side, the last one standing in for its title. */
-.crumbs.in-head { flex: 1; min-width: 0; margin: 0; }
-.crumbs.in-head .crumb { height: 34px; font-size: 15px; }
-.crumbs.in-head .crumb:not(.tinted) { --crumb-bg: color-mix(in srgb, var(--bg, #1a1613) 70%, transparent); }
-.crumbs.in-head .crumb.current { font-size: 18px; max-width: 480px; }
-.board-head:has(.crumbs.in-head) { padding: 10px 14px; }
+/* The bar at the top of Projects is made of crumbs: the last one, where you are, runs to the right edge
+   with the page's buttons inside it, in its item's colour and pattern. */
+.crumbs.crumb-bar { flex: none; margin: 0; }
+.crumb-bar ol { flex-wrap: nowrap; }
+.crumb-bar li { flex: 0 1 auto; min-width: 0; }
+.crumb-bar li:last-child { flex: 1 1 auto; min-width: 180px; }
+.crumb-bar .crumb { height: 46px; font-size: 15px; max-width: 260px; }
+.crumb-bar .crumb.tinted { --crumb-bg: hsl(var(--look-hue) 35% 15%); }
+.crumb-bar button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 38% 19%); }
+.crumb-bar .crumb.last {
+  width: 100%; max-width: none; gap: 10px; padding-right: 10px; font-size: 19px; font-weight: 600;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 14px 50%); border-radius: 0 10px 10px 0;
+}
+.crumb-bar .crumb.last.first { clip-path: none; border-radius: 10px; padding-left: 16px; }
+.crumb-bar .crumb.last::before { border-radius: 0 9px 9px 0; }
+.crumb-bar .crumb.last.first::before { border-radius: 9px; }
+.crumb-bar .crumb.last.tinted { --crumb-bg: hsl(var(--look-hue) 42% 22%); --crumb-edge: hsl(var(--look-hue) 45% 40%); color: #fff; }
+.crumb-bar .crumb.last .item-icon { margin-right: 0; }
+.crumb-pattern { position: absolute; inset: 1px; z-index: -1; clip-path: inherit; border-radius: inherit; background-color: transparent; }
+.crumb-bar .crumb.last .crumb-label { flex: 1; min-width: 0; }
+.crumb-actions { flex: none; display: flex; gap: 6px; font-size: 14px; font-weight: 400; }
 .board-note { margin: 8px 2px 0; flex: none; }
-.crumbs.in-head .crumb.tinted { --crumb-bg: hsl(var(--look-hue) 35% 13%); }
-.crumbs.in-head button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 38% 17%); }
-.crumbs.in-head .crumb.current.tinted { --crumb-bg: hsl(var(--look-hue) 42% 30%); }
 
 /* A project: the explorer (laid out like its folder) beside the inspector, each full height, each scrolling. */
 .explorer-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--explorer-w, 320px) 14px minmax(0, 1fr); margin-top: 12px; }

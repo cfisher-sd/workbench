@@ -3,7 +3,7 @@ import { descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item, ty
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
-import { AddChild, Breadcrumbs, EditButton, ThreadCard, look, RevealButton } from '../views/ProjectsView.tsx';
+import { AddChild, Breadcrumbs, EditButton, ThreadCard, RevealButton } from '../views/ProjectsView.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemDetail } from './ItemDetail.tsx';
 import { LinkChips } from './LinkChips.tsx';
@@ -51,13 +51,16 @@ export function InitiativeBoard({ item, items }: { item: Item; items: Item[] }) 
 
   return (
     <section className="page init-page board-page">
-      <div {...look(item.id, 'board-head')}>
-        <Breadcrumbs items={items} at={item} />
-        <span className="row-actions">
-          <RevealButton item={item} onError={setError} />
-          <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
-        </span>
-      </div>
+      <Breadcrumbs
+        items={items}
+        at={item}
+        actions={
+          <>
+            <RevealButton item={item} onError={setError} />
+            <EditButton item={item} editing={editing === item.id} onClick={() => setEditing(editing === item.id ? null : item.id)} />
+          </>
+        }
+      />
       <div className="board-meta">
         <LinkChips links={item.links} />
         {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
