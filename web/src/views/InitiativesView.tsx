@@ -151,14 +151,18 @@ function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
       </div>
       <div className="init-col-body">
         {editing === item.id && <ItemDetail key={item.id} item={item} items={items} onError={onError} />}
-        <InitContents item={item} ctx={ctx} depth={0} />
+        <InitContents item={item} ctx={ctx} depth={0} adding={false} />
+      </div>
+      <div className="init-col-foot">
+        <AddItem kind="task" parentId={item.id} placeholder="Add a task" onError={onError} compact />
+        <AddItem kind="initiative" parentId={item.id} placeholder="Add a sub-initiative" onError={onError} compact />
       </div>
     </section>
   );
 }
 
 /** What an initiative holds, stacked: notes, open tasks, sub-initiatives, adding, then what's finished. */
-function InitContents({ item, ctx, depth }: { item: Item; ctx: Ctx; depth: number }) {
+function InitContents({ item, ctx, depth, adding = true }: { item: Item; ctx: Ctx; depth: number; adding?: boolean }) {
   const { items, now, editing, setEditing, onError } = ctx;
   const kids = childrenOf(items, item.id);
   const openSubs = kids.filter((k) => k.kind === 'initiative' && k.status === 'open');
@@ -192,7 +196,7 @@ function InitContents({ item, ctx, depth }: { item: Item; ctx: Ctx; depth: numbe
           ))}
         </ul>
       )}
-      {item.status === 'open' && (
+      {adding && item.status === 'open' && (
         <div className="add-stack">
           <AddItem kind="task" parentId={item.id} placeholder="Add a task" onError={onError} compact />
           <AddItem kind="initiative" parentId={item.id} placeholder="Add a sub-initiative" onError={onError} compact />
