@@ -148,10 +148,12 @@ export function ItemDetail({ item, items, onError, onOpenFile }: { item: Item; i
           </button>
         </div>
       </div>
-      <label className="check small">
-        <input type="checkbox" checked={item.pinned} onChange={(e) => act(api.updateItem(item.id, { pinned: e.target.checked }))} />
-        Keep open even when all its Jira tickets are done
-      </label>
+      {item.kind !== 'project' && (
+        <label className="check small">
+          <input type="checkbox" checked={item.pinned} onChange={(e) => act(api.updateItem(item.id, { pinned: e.target.checked }))} />
+          Keep open even when all its Jira tickets are done
+        </label>
+      )}
       <div className="row-actions wrap detail-actions">
         {item.status === 'open' && (
           <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'agents', focus: `new:item:${item.id}` })}>
