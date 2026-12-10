@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Session } from '../agents.ts';
 import { normalizeItems } from '../items.ts';
-import { planFrom, planPrompt, planSources, type PlanInput } from '../plan.ts';
+import { planFrom, planPrompt, planSources, splitOldSlack, type PlanInput } from '../plan.ts';
 
 const at = '2026-12-10T10:00:00.000Z';
 const now = new Date(2026, 11, 10, 9, 0);
@@ -106,5 +106,17 @@ describe('Slack on the plan', () => {
     const s = planSources({ ...input, slack }).find((x) => x.kind === 'slack')!;
     expect([s.title, s.quote]).toEqual(['DM from Sam', 'Can you look at the deploy?']);
     expect(planPrompt({ ...input, slack }, [s])).toContain('- [slack:dm:D1:1] DM from Sam: “Can you look at the deploy?” (');
+  });
+});
+
+describe('splitOldSlack', () => {
+  it('splits a saved Slack title into who and words, and leaves the rest', () => {
+    const src = (kind: string, title: string) => ({ ref: `${kind}:1`, kind, title, detail: '', url: null, id: null, score: { total: 0, parts: [] } }) as never;
+    const plan = { day: '2026-12-10', summary: '', schedule: [], proposalId: null, attention: [
+      { source: src('slack', 'Sam in #deploys: “Is it out? “soon”, he said”'), why: '', action: '', when: 'now' },
+      { source: src('task', 'Fix: “quotes”'), why: '', action: '', when: 'now' },
+    ] } as never;
+    const out = splitOldSlack(plan);
+    expect(out.attention.map((e) => [e.source.title, e.source.quote])).toEqual([['Sam in #deploys', 'Is it out? “soon”, he said'], ['Fix: “quotes”', undefined]]);
   });
 });

@@ -276,6 +276,16 @@ export function planPrompt(b: PlanInput, sources: readonly PlanSource[]): string
   ].join('\n');
 }
 
+/** A plan saved before Slack titles and words were apart ("DM from Sam: “…”"): split now. */
+export function splitOldSlack(plan: DayPlan): DayPlan {
+  const split = (s: PlanSource): PlanSource => {
+    if (s.kind !== 'slack' || s.quote !== undefined) return s;
+    const m = /^(.*?): “([\s\S]*)”$/.exec(s.title);
+    return m ? { ...s, title: m[1]!, quote: m[2]! } : s;
+  };
+  return { ...plan, attention: plan.attention.map((e) => ({ ...e, source: split(e.source) })) };
+}
+
 /** An entry for something you tagged that Claude hasn't written up. */
 export function taggedEntry(source: PlanSource, tag: TodayTag): PlanEntry {
   return { source, why: 'You tagged it for today.', action: '', when: 'today', score: source.score, tagged: tag.day, added: true };

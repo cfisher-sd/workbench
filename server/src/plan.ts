@@ -1,7 +1,7 @@
 // Plan my day (see shared/plan.ts): a headless Claude run through the bridge, so there's no session or
 // terminal to see or close; it ends when it answers. One at a time; the last plan is kept.
 
-import { localDay, planFrom, planPrompt, planSources, PLAN_SCHEMA, ATLASSIAN_READ_TOOLS, ATLASSIAN_WRITE_TOOLS, emptyPlanState, taggedEntry, TAGGABLE, type PlanEntry, type PlanInput, type PlanMark, type PlanState, type TodayTag } from '../../shared/plan.ts';
+import { localDay, planFrom, planPrompt, planSources, PLAN_SCHEMA, ATLASSIAN_READ_TOOLS, ATLASSIAN_WRITE_TOOLS, emptyPlanState, splitOldSlack, taggedEntry, TAGGABLE, type PlanEntry, type PlanInput, type PlanMark, type PlanState, type TodayTag } from '../../shared/plan.ts';
 import { withoutPart } from '../../shared/planScore.ts';
 import { SLACK_READ_TOOLS, SLACK_WRITE_TOOLS } from '../../shared/slack.ts';
 import { bridgeDetail, type ClaudeBridge } from './claudeBridge.ts';
@@ -37,7 +37,7 @@ export class PlanService {
   constructor(deps: PlanService['deps']) {
     this.deps = deps;
     const doc = deps.db.getDoc(DOC) as Partial<PlanState> | null;
-    if (doc) this.state = { ...this.state, startedAt: doc.startedAt ?? null, finishedAt: doc.finishedAt ?? null, plan: doc.plan ?? null, error: doc.error ?? null, detail: doc.detail ?? null, tags: Array.isArray(doc.tags) ? doc.tags : [] };
+    if (doc) this.state = { ...this.state, startedAt: doc.startedAt ?? null, finishedAt: doc.finishedAt ?? null, plan: doc.plan ? splitOldSlack(doc.plan) : null, error: doc.error ?? null, detail: doc.detail ?? null, tags: Array.isArray(doc.tags) ? doc.tags : [] };
   }
 
   private now(): Date {
