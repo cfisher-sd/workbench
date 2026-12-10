@@ -73,9 +73,15 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
   const loose = childrenOf(items, null).filter((i) => i.kind === 'initiative');
   return (
     <section className="page projects-page">
-      <Breadcrumbs items={items} />
-      <h1>Projects</h1>
-      <p className="muted small">
+      <div className="board-head plain">
+        <Breadcrumbs items={items} />
+        <span className="row-actions">
+          <button type="button" className="btn small" title="New project" onClick={() => setNaming(true)}>
+            + New project
+          </button>
+        </span>
+      </div>
+      <p className="muted small board-note">
         Each project is a folder{projectsDir ? <> in <code>{projectsDir}</code></> : null}, its initiatives are folders inside it, and their entries folders inside those. Whatever you or an agent saves there shows up here.
       </p>
       <div className="project-panels" role="list" aria-label="Projects">
@@ -239,7 +245,7 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item |
     return () => window.removeEventListener('keydown', onKey);
   }, [up?.focus]);
   return (
-    <nav className={`crumbs${at === undefined ? '' : ' in-head'}`} aria-label="Where you are">
+    <nav className="crumbs in-head" aria-label="Where you are">
       <ol>
         {crumbs.map((c, n) => {
           const last = n === crumbs.length - 1;
