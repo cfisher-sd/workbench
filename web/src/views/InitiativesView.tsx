@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { lookOf } from '../../../shared/look.ts';
 import { childrenOf, dueLabel, initiativeOrder, pathOf, progress, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { FlagNote } from '../components/FlagNote.tsx';
@@ -6,6 +7,12 @@ import { ItemDetail } from '../components/ItemDetail.tsx';
 import { LinkChips } from '../components/LinkChips.tsx';
 import { TaskRow } from '../components/TaskRow.tsx';
 import { useNow } from '../useNow.ts';
+
+/** An initiative's own header colour and pattern (see shared/look.ts). */
+function look(id: string, className: string): { className: string; style: CSSProperties } {
+  const { hue, pattern } = lookOf(id);
+  return { className: `${className} look look-${pattern}`, style: { '--look-hue': hue } as CSSProperties };
+}
 
 const IMPORTANCE: Record<number, string> = { 3: 'high', 2: 'medium', 1: 'low' };
 
@@ -123,7 +130,7 @@ function InitiativeColumn({ item, ctx }: { item: Item; ctx: Ctx }) {
   const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
   return (
     <section id={`item-${item.id}`} className={`init-col${item.pinnedFirst ? ' pinned' : ''}`}>
-      <div className="init-col-head">
+      <div {...look(item.id, 'init-col-head')}>
         <div className="init-col-titlebar">
           <h2 className="init-col-title">
             <button type="button" className="init-title" onClick={() => setEditing(editing === item.id ? null : item.id)}>
@@ -225,7 +232,7 @@ function InitiativeNode({ item, ctx, depth, move }: { item: Item; ctx: Ctx; dept
 
   return (
     <li id={`item-${item.id}`} className={`card initiative depth-${Math.min(depth, 3)}${item.status !== 'open' ? ' is-done' : ''}`}>
-      <div className="init-head">
+      <div {...look(item.id, 'init-head')}>
         <button type="button" className="disclosure" aria-expanded={isOpen} aria-label={isOpen ? `Fold ${item.title}` : `Open ${item.title}`} onClick={() => toggle(item.id)}>
           {isOpen ? '▾' : '▸'}
         </button>

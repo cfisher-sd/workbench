@@ -170,6 +170,7 @@ One store of items (the `items` and `item_links` tables), shown two ways:
   counts as medium) and links; below it everything is open and stacked (notes, tasks, sub-initiatives,
   adding, then what's finished), and the column scrolls on its own. Sub-initiatives fold with ▾.
   Importance and pinning feed the day plan's score. Finished initiatives sit in a last column.
+  Every initiative's header has its own colour and pattern, picked from its id, so it stays the same.
 - **Tasks** are short-term: tasks not under any initiative, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
   A task under an initiative lives on Initiatives, and shows on Tasks too only when it's due today or
