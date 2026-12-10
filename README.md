@@ -189,7 +189,9 @@ Tasks, and every item's history and flags, stay in the database.
 
 ### Initiatives
 
-- **Projects** are tabs (📌 pins one first; the others go by most recent activity). Under the tabs,
+- **Projects** are panels across the top, each with its colour band, its open initiatives and its
+  entries by stage (📌 pins one first; the others go by most recent activity). Press one to show its
+  board. The dashed **+** panel at the end asks for a name and makes a new project. Under the panels,
   the project's 📂 opens its folder in Finder and ✎ edits it.
 - **A project's initiatives** are a board: each a full-height column, scrolling sideways, pinned ones
   first, then the most recently active (a change to it or anything under it). A column's header (the same
