@@ -249,6 +249,22 @@ describe('Create in Jira', () => {
   });
 });
 
+describe('Starting work on a ticket', () => {
+  it('moves a To Do ticket to In Progress, and leaves one that’s further along', async () => {
+    await connect();
+    const started = (await call('POST', '/api/jira/start', { key: 'SNAP-2' })).json();
+    expect(started.moved).toBe(true);
+    expect(started.ticket.category).toBe('indeterminate');
+    expect(jira.moves).toEqual([{ key: 'SNAP-2', id: '21' }]);
+    expect((await call('GET', '/api/jira')).json().tickets['SNAP-2'].status).toBe('In Progress');
+    // Already in progress (and anything done): nothing to move.
+    expect((await call('POST', '/api/jira/start', { key: 'SNAP-1' })).json().moved).toBe(false);
+    expect((await call('POST', '/api/jira/start', { key: 'SNAP-2' })).json().moved).toBe(false);
+    expect(jira.moves).toHaveLength(1);
+    expect((await call('POST', '/api/jira/start', { key: 'nope' })).statusCode).toBe(400);
+  });
+});
+
 describe('Wrap up', () => {
   it('drafts follow-ups when you mark a task done, and sends each only when you press it', async () => {
     await connect();

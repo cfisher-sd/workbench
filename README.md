@@ -288,7 +288,7 @@ files, so it doesn't move a thread along.
     agent's branch and PR. Its agent panel starts **its agent**: pick a repo and **Start** makes a Claude
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
     without touching each other), prompted with the ticket, the thread's description, where its folder
-    is, its artifacts, and its other tickets (to keep to this one). **More choices** opens the Agents
+    is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents
     tab's form for a branch or folders of your own. **Test in <checkout>** (one button per repo with a
     Unity project, under its agent's branch) tries the agent's work in Unity in one press: it checks the
     branch out in that checkout and opens Unity on it (the editor version the project asks for, from Unity

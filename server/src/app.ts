@@ -4,7 +4,7 @@ import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Health } from '../../shared/api.ts';
-import { cleanSite, PROJECT_KEY, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
+import { cleanSite, PROJECT_KEY, startTransition, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
 import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
 import { localDay, pathOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
@@ -884,6 +884,16 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const w = wrapups!.make('manual', item ?? (session?.itemId ? (items.list().find((i) => i.id === session.itemId) ?? null) : null), session);
     if (!w) return reply.code(400).send({ error: 'Nothing to follow up: no open Jira ticket, Slack thread or open task.' });
     return w;
+  });
+  // Work starting on a ticket: a To Do ticket moves to In Progress (anything further along is left alone).
+  app.post<{ Body: { key?: unknown } }>('/api/jira/start', async (req, reply) => {
+    const key = typeof req.body?.key === 'string' ? req.body.key : '';
+    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return reply.code(400).send({ error: 'That isn’t a Jira key.' });
+    const known = jiraSvc.get().tickets[key];
+    if (known && known.category !== 'new') return { moved: false, ticket: known };
+    const t = startTransition(await jiraSvc.transitions(key));
+    if (!t) return reply.code(409).send({ error: `Jira has no move to In Progress for ${key} from where it is.` });
+    return { moved: true, ticket: await jiraSvc.transition(key, t.id) };
   });
   app.get<{ Querystring: { key?: string } }>('/api/jira/transitions', async (req, reply) => {
     const key = req.query.key ?? '';

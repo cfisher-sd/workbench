@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
 import { go } from '../route.ts';
 import { ActivityChip } from '../views/AgentsView.tsx';
+import { keyOf } from './WorkList.tsx';
 
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
 
@@ -109,10 +110,18 @@ export function WorkAgentPane({ item, session, repos }: { item: Item; session: S
   const [repoId, setRepoId] = useState(() => localStorage.getItem('workbench.workRepo') ?? '');
   const repo = hosts.find((r) => r.id === repoId) ?? hosts[0];
   const { busy, error, run: act } = useAction();
+  // The session started but the ticket didn't move: said under the terminal, not blocking anything.
+  const [ticketError, setTicketError] = useState<string | null>(null);
   const start = () => {
     if (!repo) return;
     localStorage.setItem('workbench.workRepo', repo.id);
-    void act(() => api.startSession({ repoId: repo.id, itemId: item.id, dirs: repo.sparse ? repo.defaultDirs : undefined }));
+    void act(async () => {
+      const s = await api.startSession({ repoId: repo.id, itemId: item.id, dirs: repo.sparse ? repo.defaultDirs : undefined });
+      // Work has started: a To Do ticket moves to In Progress (Workbench does it, not the agent).
+      const key = keyOf(item);
+      if (/^[A-Z][A-Z0-9]+-\d+$/.test(key)) await api.startTicket(key).catch((err: unknown) => setTicketError(err instanceof Error ? err.message : String(err)));
+      return s;
+    });
   };
 
   if (!session) {
@@ -169,6 +178,7 @@ export function WorkAgentPane({ item, session, repos }: { item: Item; session: S
         </button>
       </div>
       {error && <p className="error small agent-error">{error}</p>}
+      {ticketError && <p className="error small agent-error">Its ticket didn’t move to In Progress: {ticketError}</p>}
       <div className="agent-body">
         {session.terminal ? (
           <Suspense fallback={<div className="terminal-idle muted">Loading the terminal…</div>}>

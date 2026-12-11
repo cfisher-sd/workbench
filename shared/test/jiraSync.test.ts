@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../items.ts';
-import type { JiraTicket, StatusCategory } from '../jira.ts';
+import { startTransition, type JiraTicket, type StatusCategory } from '../jira.ts';
 import { artifactKeys, inboxKeys, syncItems } from '../jiraSync.ts';
 
 const NOW = new Date('2026-12-09T20:00:00Z');
@@ -103,5 +103,14 @@ describe('inboxKeys', () => {
     const art = (url: string) => ({ file: 'artifacts/a.md', title: 'a', url, about: '', at: null });
     const t = item('t', [], { kind: 'thread', artifacts: [art('https://x.atlassian.net/browse/SNAP-9'), art('https://example.com/doc')] });
     expect([...artifactKeys([t])]).toEqual(['SNAP-9']);
+  });
+});
+
+describe('startTransition', () => {
+  const t = (id: string, name: string, to: string, category: 'new' | 'indeterminate' | 'done') => ({ id, name, to, category });
+  it('picks the move into In Progress', () => {
+    expect(startTransition([t('1', 'Block', 'Blocked', 'indeterminate'), t('2', 'Start', 'In Progress', 'indeterminate'), t('3', 'Done', 'Done', 'done')])?.id).toBe('2');
+    expect(startTransition([t('1', 'Review', 'In Review', 'indeterminate'), t('3', 'Done', 'Done', 'done')])?.id).toBe('1');
+    expect(startTransition([t('3', 'Done', 'Done', 'done')])).toBeNull();
   });
 });

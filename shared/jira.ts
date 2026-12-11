@@ -174,3 +174,12 @@ export function adfToText(node: unknown): string {
   out.push(walk(node, ''));
   return out.join('').replace(/\n{3,}/g, '\n\n').trim();
 }
+
+/**
+ * The move that starts work on a ticket: into an In Progress status. Prefers one named "In Progress",
+ * then any into an in-progress status; none if the workflow has no such move from where it is.
+ */
+export function startTransition(ts: readonly JiraTransition[]): JiraTransition | null {
+  const going = ts.filter((t) => t.category === 'indeterminate');
+  return going.find((t) => /^in progress$/i.test(t.to.trim())) ?? going.find((t) => /^in progress$/i.test(t.name.trim())) ?? going[0] ?? null;
+}

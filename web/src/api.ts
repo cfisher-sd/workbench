@@ -123,6 +123,7 @@ export const api = {
   markPlan: (ref: string, mark: PlanMark | null) => request<PlanState>('POST', '/api/assistant/plan/mark', { ref, mark }),
   wrapups: () => request<WrapUp[]>('GET', '/api/wrapups'),
   startWrapUp: (b: { itemId?: string; sessionId?: string }) => request<WrapUp>('POST', '/api/wrapups', b),
+  startTicket: (key: string) => request<{ moved: boolean; ticket: JiraTicket | null }>('POST', '/api/jira/start', { key }),
   jiraTransitions: (key: string) => request<JiraTransition[]>('GET', `/api/jira/transitions?key=${encodeURIComponent(key)}`),
   wrapUpJira: (id: string, b: { key: string; transitionId: string | null; transitionName: string | null; comment: string }) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/jira`, b),
   wrapUpSlack: (id: string, index: number, text: string) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/slack`, { index, text }),
