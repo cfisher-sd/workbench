@@ -221,7 +221,7 @@ export class JiraClient {
   }
 
   async setDescription(key: string, doc: object): Promise<void> {
-    const res = await this.call('PUT', `/rest/api/3/issue/${encodeURIComponent(key)}?notifyUsers=false`, { fields: { description: doc } });
+    const res = await this.call('PUT', `/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: { description: doc } });
     if (!res.ok) await this.fail(res);
   }
 
