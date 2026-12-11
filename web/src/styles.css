@@ -726,13 +726,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 .stage-section { --c: var(--concept); border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--c) 35%, transparent); }
 .stage-section.stage-exploration { --c: var(--exploration); }
 .stage-section.stage-execution { --c: var(--execution); }
-.stage-section.current { box-shadow: inset 3px 0 0 var(--c); }
-.stage-section > summary { display: flex; align-items: baseline; gap: 8px; padding: 10px 16px; cursor: pointer; list-style: none; }
+.stage-section.current { box-shadow: inset 4px 0 0 var(--c); }
+.stage-section > summary { display: flex; align-items: baseline; gap: 8px; padding: 11px 16px; cursor: pointer; list-style: none; background: color-mix(in srgb, var(--c) 6%, transparent); }
+.stage-section > summary:hover { background: color-mix(in srgb, var(--c) 11%, transparent); }
 .stage-section > summary::-webkit-details-marker { display: none; }
 .stage-section > summary::before { content: '▸'; color: var(--muted); font-size: 11px; width: 10px; }
 .stage-section[open] > summary::before { content: '▾'; }
-.stage-name { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.stage-section.current .stage-name { color: var(--c); font-weight: 600; }
+.stage-name { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: color-mix(in srgb, var(--c) 55%, var(--text)); }
+.stage-section.current .stage-name { color: var(--c); font-weight: 700; }
 .stage-section > summary .count { margin-left: auto; font-size: 12px; }
 .stage-body { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 16px 14px 34px; }
 .stage-body > .field, .stage-body > .file-list, .stage-body > .stage-add { align-self: stretch; }
