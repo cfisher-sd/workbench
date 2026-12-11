@@ -25,6 +25,8 @@ const { app } = await buildApp({
   notify: osascriptNotifier(run),
   play: afplayPlayer(run),
   background: true,
+  // Agents' terminals run in the terminal host, so they keep going while Workbench restarts.
+  ptyHost: { socket: path.join(DATA, 'pty.sock'), log: path.join(DATA, 'pty-host.log') },
 });
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {

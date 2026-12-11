@@ -11,7 +11,7 @@ import type { Db } from './db.ts';
 import { cleanEnv } from './exec.ts';
 import { GitError, realPath, type Git } from './git.ts';
 import { GitHubError, type GitHub } from './github.ts';
-import type { TerminalHost } from './pty.ts';
+import type { Listener, Terminals } from './term.ts';
 import { HOOK_EVENTS, writeLauncher, type HookEvent } from './terminal.ts';
 
 export class AgentError extends Error {
@@ -107,7 +107,7 @@ export class AgentService {
     dataDir: string;
     git: Git;
     github: GitHub;
-    terms: TerminalHost;
+    terms: Terminals;
     port: number;
     settings: () => AgentSettings;
     onChange: (sessions: Session[]) => void;
@@ -322,17 +322,7 @@ export class AgentService {
     this.tokens.set(id, token);
     const a = this.deps.settings();
     const script = writeLauncher({ dataDir: this.deps.dataDir, session: s, mode: s.kind === 'chat' ? a.chatPermissionMode : a.permissionMode, port: this.deps.port, token, claudeBin: this.deps.claudeBin, system: this.deps.standing?.(s) ?? null });
-    this.deps.terms.spawn(
-      id,
-      { file: '/bin/zsh', args: [script], cwd: s.worktree, env: { ...cleanEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor', WORKBENCH_SESSION: id }, cols: size?.cols, rows: size?.rows },
-      (code) => {
-        this.tokens.delete(id);
-        // While Workbench stops, the database may already be closed; a restart forgets live state anyway.
-        if (!this.stopping && this.sessions.some((x) => x.id === id)) {
-          this.patch(id, { terminal: false, activity: null, activityNote: code === 0 || code === 129 ? 'Claude exited. Resume to carry on.' : `Claude exited (code ${code}). Resume to carry on.`, activityAt: this.now() });
-        }
-      },
-    );
+    this.deps.terms.spawn(id, { file: '/bin/zsh', args: [script], cwd: s.worktree, env: { ...cleanEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor', WORKBENCH_SESSION: id }, cols: size?.cols, rows: size?.rows }, { token });
     // The first start sends the prompt, so Claude is working; a resume waits at the prompt for you.
     return this.patch(id, { terminal: true, activity: s.startedAt ? null : 'working', activityNote: null, activityAt: this.now(), startedAt: s.startedAt ?? this.now() });
   }
@@ -384,7 +374,7 @@ export class AgentService {
     }
   }
 
-  attach(id: string, listener: Parameters<TerminalHost['attach']>[1]) {
+  attach(id: string, listener: Listener) {
     this.get(id);
     return this.deps.terms.attach(id, listener);
   }
@@ -398,10 +388,36 @@ export class AgentService {
     this.deps.terms.resize(id, cols, rows);
   }
 
-  /** Ends every terminal: Workbench is stopping. */
+  /** A session's terminal ended (also one that ended while Workbench was stopped). */
+  private ended(id: string, code: number): void {
+    this.tokens.delete(id);
+    // While Workbench stops, the database may already be closed.
+    if (!this.stopping && this.sessions.some((x) => x.id === id)) {
+      this.patch(id, { terminal: false, activity: null, activityNote: code === 0 || code === 129 ? 'Claude exited. Resume to carry on.' : `Claude exited (code ${code}). Resume to carry on.`, activityAt: this.now() });
+    }
+  }
+
+  /**
+   * After a restart: takes back the terminals still running in the terminal host (their sessions are
+   * running again, with the token their hooks hold), and hears which ended while Workbench was away.
+   * One whose session is gone is hung up.
+   */
+  adopt(): void {
+    this.deps.terms.onExit((id, code) => this.ended(id, code));
+    for (const { id, meta } of this.deps.terms.live()) {
+      if (!this.sessions.some((x) => x.id === id)) {
+        this.deps.terms.hangup(id);
+        continue;
+      }
+      this.tokens.set(id, meta.token);
+      if (!this.get(id).terminal) this.patch(id, { terminal: true, activityNote: null, activityAt: this.now() });
+    }
+  }
+
+  /** Workbench is stopping: in-process terminals end; the terminal host's keep running. */
   async shutdown(): Promise<void> {
     this.stopping = true;
-    await this.deps.terms.closeAll();
+    await this.deps.terms.shutdown();
   }
 
   /**

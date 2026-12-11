@@ -272,14 +272,15 @@ async function until(ok: () => boolean, ms = 5000): Promise<void> {
 
 /** The session's screen, once it shows `text`. */
 async function screenText(id: string, text: string): Promise<string> {
-  let snap = '';
-  await until(() => {
-    const a = built.agents.attach(id, () => {});
-    snap = a?.snapshot ?? '';
+  const end = Date.now() + 5000;
+  for (;;) {
+    const a = await built.agents.attach(id, () => {});
+    const snap = a?.snapshot ?? '';
     a?.detach();
-    return snap.includes(text);
-  });
-  return snap;
+    if (snap.includes(text)) return snap;
+    if (Date.now() > end) throw new Error('Timed out waiting');
+    await new Promise((r) => setTimeout(r, 25));
+  }
 }
 
 describe('finishing', () => {

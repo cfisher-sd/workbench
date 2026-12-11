@@ -28,7 +28,9 @@ import { SlackService } from './slack.ts';
 import { waitingOnYou, type SlackState } from '../../shared/slack.ts';
 import { briefingPrompt, dailyDue, dayTitle } from '../../shared/assistant.ts';
 import { repoSlug, reviewPrompt } from '../../shared/reviews.ts';
-import { TerminalHost } from './pty.ts';
+import { LocalTerminals } from './pty.ts';
+import { HostTerminals } from './ptyClient.ts';
+import type { Terminals } from './term.ts';
 import fastifyWebsocket from '@fastify/websocket';
 import { CalendarService, calendarGreen } from './calendar.ts';
 import { Db } from './db.ts';
@@ -62,6 +64,11 @@ export interface AppOptions {
   logger?: boolean;
   /** Opens a folder in Finder. Tests pass a fake. */
   openFolder?: (dir: string) => Promise<void>;
+  /**
+   * Run sessions' terminals in the terminal host (its Unix socket, and a log for it), so they keep going
+   * when Workbench restarts. Left out (tests), they run in this process and end with it.
+   */
+  ptyHost?: { socket: string; log?: string };
   /** Opens a Unity project in its editor. Tests pass a fake. */
   openUnity?: UnityOpener;
   /** Sends a macOS notification. Tests pass a fake. */
@@ -222,12 +229,23 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       setAgentLights(agents.list());
     },
   });
+  let terms: Terminals = new LocalTerminals();
+  if (opts.ptyHost) {
+    const host = new HostTerminals(opts.ptyHost.socket, opts.ptyHost.log ?? null);
+    try {
+      await host.connect();
+      terms = host;
+    } catch (err) {
+      // Agents still run, but end when Workbench does.
+      app.log.error({ err }, 'Couldn’t reach the terminal host; terminals run in Workbench itself');
+    }
+  }
   const agents = new AgentService({
     db,
     dataDir: opts.dataDir,
     git,
     github,
-    terms: new TerminalHost(),
+    terms,
     port: opts.port,
     claudeBin: opts.claudeBin,
     claudeProjects: opts.claudeProjects,
@@ -305,6 +323,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   app.addHook('onClose', async () => hub.closeAll());
   // Claude's terminals end (each saves its conversation), then the database closes: nothing writes after.
+  // Terminals still running in the terminal host from before a restart are this Workbench's again.
+  agents.adopt();
   app.addHook('onClose', async () => agents.shutdown());
   app.addHook('onClose', async () => db.close());
 
@@ -827,19 +847,26 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const send = (m: object) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(m));
     };
-    let attached: ReturnType<AgentService['attach']> = null;
-    try {
-      attached = agents.attach(id, (e) => send(e.type === 'data' ? { t: 'data', d: e.data } : { t: 'exit', code: e.code }));
-    } catch {
-      socket.close(4404, 'No such session');
-      return;
-    }
-    if (!attached) {
-      send({ t: 'closed' });
-      socket.close(1000);
-      return;
-    }
-    send({ t: 'snapshot', d: attached.snapshot });
+    let attached: Awaited<ReturnType<AgentService['attach']>> = null;
+    let gone = false;
+    socket.on('close', () => {
+      gone = true;
+      attached?.detach();
+    });
+    const ready = agents
+      .attach(id, (e) => send(e.type === 'data' ? { t: 'data', d: e.data } : { t: 'exit', code: e.code }))
+      .then((a) => {
+        attached = a;
+        if (gone) return a?.detach();
+        if (!a) {
+          send({ t: 'closed' });
+          socket.close(1000);
+          return;
+        }
+        send({ t: 'snapshot', d: a.snapshot });
+      })
+      .catch(() => socket.close(4404, 'No such session'));
+    void ready;
     socket.on('message', (raw: Buffer) => {
       let m: { t?: unknown; d?: unknown; cols?: unknown; rows?: unknown };
       try {
@@ -850,7 +877,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       if (m.t === 'in' && typeof m.d === 'string' && m.d.length <= 65536) agents.type(id, m.d);
       if (m.t === 'resize' && typeof m.cols === 'number' && typeof m.rows === 'number') agents.resize(id, m.cols, m.rows);
     });
-    socket.on('close', () => attached?.detach());
   });
   app.post<{ Params: { id: string }; Body: { worktree?: unknown; branch?: unknown } }>('/api/agents/sessions/:id/remove', async (req) => {
     const { note } = await agents.remove(req.params.id, { worktree: req.body?.worktree === true, branch: req.body?.branch === true });
