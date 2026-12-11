@@ -71,6 +71,11 @@ function since(iso: string): string {
   return h < 24 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
+/** Whether the environment has a branch checked out: by name, or detached at its tip. */
+export function hasBranch(env: Pick<EnvironmentInfo, 'branch' | 'heads'>, branch: string): boolean {
+  return env.branch === branch || env.heads.includes(branch);
+}
+
 /**
  * One environment. `compact` (in a ticket's inspector): no path or run history, and a running server's
  * output starts folded. `branch`: a branch to point out when it's the one checked out. `close`: a × that
@@ -117,12 +122,12 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
           <>
             {env.detached ? 'At ' : 'On '}
             <code>{env.branch}</code>
-            {env.detached && <span className="muted"> (detached)</span>}
+            {env.detached && <span className="muted"> (detached{env.heads.length > 0 ? `, tip of ${env.heads.join(', ')}` : ''})</span>}
           </>
         ) : (
           <span className="muted">Git couldn’t say what it’s on.</span>
         )}
-        {branch && env.branch === branch && <span className="env-has-branch"> · its branch</span>}
+        {branch && hasBranch(env, branch) && <span className="env-has-branch"> · its branch</span>}
         {env.changes ? <span className="muted"> · {env.changes} changed file{env.changes === 1 ? '' : 's'}</span> : null}
       </p>
 

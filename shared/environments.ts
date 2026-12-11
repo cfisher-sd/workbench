@@ -114,6 +114,8 @@ export interface EnvironmentInfo {
   /** The branch it's on, or the commit if it's detached; null if git couldn't say. */
   branch: string | null;
   detached: boolean;
+  /** Detached: the branches whose tip it's at (a branch tested there by commit, since its checkout hosts the worktree). */
+  heads: string[];
   /** Files changed (tracked only). */
   changes: number | null;
   unity: { project: string; open: boolean } | null;

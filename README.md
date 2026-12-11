@@ -308,7 +308,7 @@ files, so it doesn't move a thread along.
     tab's form for a branch or folders of your own. **Test in <checkout>** (one button per repo with a
     Unity project, under its agent's branch) tries the agent's work in Unity in one press: it checks the
     branch out in that checkout and opens Unity on it (the editor version the project asks for, from Unity
-    Hub; if Unity already has it open, it's brought forward and picks the change up). That environment's card then shows under the button, compact as on the Environments tab (what it's on, marked when it's the agent's branch; its server and Unity, with their buttons), until you close it with × (which one is remembered per agent). Only what's committed
+    Hub; if Unity already has it open, it's brought forward and picks the change up). That environment's card then shows under the button, compact as on the Environments tab (what it's on, marked when it's the agent's branch; its server and Unity, with their buttons), until you close it with × (which one is remembered per agent). Until you've chosen one, an environment that already has the agent's branch checked out (by name, or detached at its tip, as cube2 is after testing there) shows by itself. Only what's committed
     comes along, so if the worktree has uncommitted changes it asks first. The checkout's own changes are
     stashed (`workbench: before testing <branch>`; put back if the switch fails) and it says what branch it
     was on. If the checkout has a server solution, that opens in Rider too. In a separate clone the branch is fetched from the worktree's repo and switched to (pressing

@@ -71,6 +71,19 @@ afterEach(async () => {
 });
 
 describe('environments', () => {
+  it('says which branches a detached checkout is at the tip of', async () => {
+    const g = (...a: string[]) => execFileSync('git', ['-C', repoDir, ...a], { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+    g('commit', '-q', '--allow-empty', '-m', 'one');
+    expect(await env()).toMatchObject({ branch: 'main', detached: false, heads: [] });
+    g('branch', 'cfish/snap-1-fix');
+    g('switch', '-q', '--detach', 'cfish/snap-1-fix');
+    // Git's state is kept for a few seconds.
+    await new Promise((r) => setTimeout(r, 5100));
+    const e = await env();
+    expect(e.detached).toBe(true);
+    expect([...e.heads].sort()).toEqual(['cfish/snap-1-fix', 'main']);
+  }, 15_000);
+
   it('lists a checkout with its run configurations, runs its server, and stops it', async () => {
     const e = await env();
     expect(e).toMatchObject({ id: 'cube', name: 'cube', branch: 'main', solution: 'Backend/App.sln', configs: ['App', 'App (Shop)'], server: null, runs: [], unity: null });

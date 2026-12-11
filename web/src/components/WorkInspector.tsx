@@ -9,7 +9,7 @@ import { useTicket } from '../jiraContext.ts';
 import { showItem } from '../route.ts';
 import { DescriptionField } from './ItemDetail.tsx';
 import { keyOf } from './WorkList.tsx';
-import { EnvCard, useEnvironments } from '../views/EnvironmentsView.tsx';
+import { EnvCard, hasBranch, useEnvironments } from '../views/EnvironmentsView.tsx';
 
 /**
  * A work item in the inspector: its Jira ticket (summary, status, assignee, opening Jira), its pull
@@ -180,16 +180,18 @@ type TestResult = Exclude<Awaited<ReturnType<typeof api.testSession>>, { uncommi
 function TestLocally({ session, repos, onError }: { session: Session; repos: readonly Repo[]; onError: (m: string | null) => void }) {
   const targets = repos.filter((r) => r.unityProject && r.path !== session.worktree);
   const remember = `workbench.testEnv.${session.id}`;
-  const [testing, setTesting] = useState<string | null>(() => localStorage.getItem(remember));
-  const { envs, error, act, refresh } = useEnvironments(testing !== null);
+  // The environment you tested in; '' once you've closed it; null: never chosen, so the one that has its
+  // branch checked out (you tested there before, say) shows by itself.
+  const [chosen, setChosen] = useState<string | null>(() => localStorage.getItem(remember));
+  const { envs, error, act, refresh } = useEnvironments();
+  const testing = chosen ?? envs?.find((e) => targets.some((t) => t.id === e.id) && hasBranch(e, session.branch))?.id ?? null;
   const [busy, setBusy] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ repo: Repo; uncommitted: number } | null>(null);
   const [done, setDone] = useState<TestResult | null>(null);
   if (targets.length === 0) return <p className="muted small">To test it in Unity, set a checkout’s Unity project in Settings → Agents.</p>;
-  const show = (id: string | null) => {
-    if (id) localStorage.setItem(remember, id);
-    else localStorage.removeItem(remember);
-    setTesting(id);
+  const show = (id: string) => {
+    localStorage.setItem(remember, id);
+    setChosen(id);
   };
   const go = async (repo: Repo, force: boolean) => {
     setBusy(repo.id);
@@ -238,7 +240,7 @@ function TestLocally({ session, repos, onError }: { session: Session; repos: rea
               compact
               branch={session.branch}
               close={() => {
-                show(null);
+                show('');
                 setDone(null);
               }}
             />

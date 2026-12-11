@@ -42,7 +42,7 @@ export class EnvironmentService {
   private readonly sh: Runner;
   private readonly now: () => string;
   /** Git's answers per checkout for a few seconds: the tab asks often, and a big repo's status is slow. */
-  private readonly gitCache = new Map<string, { at: number; branch: string | null; detached: boolean; changes: number | null }>();
+  private readonly gitCache = new Map<string, { at: number; branch: string | null; detached: boolean; heads: string[]; changes: number | null }>();
 
   constructor(deps: Deps) {
     this.deps = deps;
@@ -114,12 +114,14 @@ export class EnvironmentService {
     const hit = this.gitCache.get(env.id);
     if (hit && Date.now() - hit.at < 5000) return hit;
     const g = this.deps.git;
-    const [branch, sha, status] = await Promise.all([
+    const [branch, sha, status, heads] = await Promise.all([
       g.git(env.path, ['branch', '--show-current']).then((s) => s.trim(), () => null),
       g.git(env.path, ['rev-parse', '--short', 'HEAD']).then((s) => s.trim(), () => null),
       g.git(env.path, ['status', '--porcelain', '--untracked-files=no'], 60_000).then((s) => s.split('\n').filter(Boolean).length, () => null),
+      g.git(env.path, ['branch', '--points-at', 'HEAD', '--format=%(refname:short)']).then((s) => s.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('(')), () => []),
     ]);
-    const state = { at: Date.now(), branch: branch || sha, detached: !branch && !!sha, changes: status };
+    const detached = !branch && !!sha;
+    const state = { at: Date.now(), branch: branch || sha, detached, heads: detached ? heads : [], changes: status };
     this.gitCache.set(env.id, state);
     return state;
   }
@@ -146,6 +148,7 @@ export class EnvironmentService {
           path: e.path,
           branch: g.branch,
           detached: g.detached,
+          heads: g.heads,
           changes: g.changes,
           unity: unityDir ? { project: e.unityProject, open: (await runningEditor(unityDir)) !== null } : null,
           solution: e.serverProject || null,
