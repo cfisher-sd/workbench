@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { byFolder, canHold, canMoveInto, childrenOf, descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
 import { hasOwnChat, ownChat, type Session } from '../../../shared/agents.ts';
+import { chatLights, LIGHT_LABEL, type ChatLight } from '../../../shared/chatLights.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
@@ -164,6 +165,8 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
     setError,
   );
 
+  const lights = useMemo(() => chatLights(items, sessions), [items, sessions]);
+
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
   // A thread or initiative gets a third panel, its agent: the inspector then has a width of its own.
   const agentFor = shown && hasOwnChat(shown.kind) ? shown : null;
@@ -196,7 +199,7 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
               </li>
             )}
             {top.map((i) => (
-              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} drag={drag} />
+              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} drag={drag} lights={lights} />
             ))}
             {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
           </ul>
@@ -354,6 +357,16 @@ function useSplit(layout: RefObject<HTMLDivElement | null>, key: string, def: nu
   return { width, onPointerDown, onKeyDown, reset };
 }
 
+/**
+ * What a row's chat is doing: red (pulsing) when it needs you, green when it's finished its turn,
+ * brass (breathing) while it works, grey at the prompt, a hollow ring when it isn't running. `inside`:
+ * the most pressing chat under a folded row, drawn as a ring.
+ */
+function ChatDot({ light, inside }: { light: ChatLight; inside?: boolean }) {
+  const label = inside ? `Inside: ${LIGHT_LABEL[light].replace(/^Its chat/, 'a chat')}` : LIGHT_LABEL[light];
+  return <span className={`chat-dot light-${light}${inside ? ' inside' : ''}`} role="img" aria-label={label} title={label} />;
+}
+
 /** The + on an explorer row (shown on hover): adds a child, in a dialog. Nothing for what can't hold anything, or is finished. */
 function AddButton({ item, onAdd }: { item: Item; onAdd: (item: Item) => void }) {
   if (item.status !== 'open' || !(['initiative', 'thread', 'task'] as const).some((k) => canHold(item.kind, k))) return null;
@@ -375,6 +388,7 @@ function Node({
   openFile,
   onAdd,
   drag,
+  lights,
 }: {
   item: Item;
   items: readonly Item[];
@@ -386,6 +400,7 @@ function Node({
   openFile: (thread: Item, path: string) => void;
   onAdd: (item: Item) => void;
   drag: Drag;
+  lights: ReturnType<typeof chatLights>;
 }) {
   const kids = item.kind === 'thread' ? [] : folderChildren(items, item.id);
   const hasKids = item.kind === 'thread' ? item.files.length > 0 : kids.length > 0;
@@ -411,6 +426,8 @@ function Node({
           <ItemIcon item={item} />
           <span className="node-title">{item.title}</span>
           {stage && <span className="visually-hidden">, {LIFECYCLES.find((l) => l.stage === stage)!.title}</span>}
+          {!open && lights.within.has(item.id) && <ChatDot light={lights.within.get(item.id)!} inside />}
+          {lights.own.has(item.id) && <ChatDot light={lights.own.get(item.id)!} />}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}
         </button>
         <AddButton item={item} onAdd={onAdd} />
@@ -431,7 +448,7 @@ function Node({
                   </div>
                 </li>
               ))
-            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={onAdd} drag={drag} />)}
+            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={onAdd} drag={drag} lights={lights} />)}
         </ul>
       )}
     </li>

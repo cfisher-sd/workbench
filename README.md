@@ -236,6 +236,10 @@ Tasks, and every item's history and flags, stay in the database.
     threads or sub-initiatives with the connector's `add_item` (without asking). A thread's chat
     explores that one line of work in depth; an initiative's plans: where it stands, what's missing and
     how it splits into threads, reading its threads' folders but leaving the digging to their own chats.
+    In the explorer, a row with a chat has a light for it: **red, pulsing** when it needs you (a
+    permission or a question), **green** when it's finished its turn, **brass, breathing** while it
+    works, grey at the prompt, a hollow ring when it isn't running. A folded row shows a ring in the
+    colour of the most pressing running chat under it.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
 - **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
   **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**

@@ -866,3 +866,19 @@ body.resizing { cursor: col-resize; user-select: none; }
 .agent-body .terminal-wrap { min-height: 0; margin-top: 8px; }
 .agent-body .terminal { border-radius: 8px; }
 .agent-body .terminal-idle { min-height: 0; }
+
+/* What a row's chat is doing (see ChatDot). */
+.chat-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; background: var(--muted); }
+.chat-dot.light-needs-you { background: var(--red); box-shadow: 0 0 0 0 color-mix(in srgb, var(--red) 60%, transparent); animation: chat-needs 1.4s ease-out infinite; }
+.chat-dot.light-idle { background: var(--green); }
+.chat-dot.light-working { background: var(--brass); animation: chat-breathe 1.6s ease-in-out infinite; }
+.chat-dot.light-waiting { background: color-mix(in srgb, var(--muted) 70%, transparent); }
+.chat-dot.light-off { background: transparent; border: 1.5px solid color-mix(in srgb, var(--muted) 55%, transparent); }
+/* Something under a folded row: a ring in that light's colour. */
+.chat-dot.inside { width: 8px; height: 8px; background: transparent; border: 2px solid var(--muted); box-shadow: none; animation: none; }
+.chat-dot.inside.light-needs-you { border-color: var(--red); }
+.chat-dot.inside.light-idle { border-color: var(--green); }
+.chat-dot.inside.light-working { border-color: var(--brass); }
+@keyframes chat-needs { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--red) 60%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+@keyframes chat-breathe { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .chat-dot { animation: none !important; } }
