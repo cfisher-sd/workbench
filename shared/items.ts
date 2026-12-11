@@ -4,6 +4,7 @@
 // Projects, initiatives and threads are folders under the projects folder (see shared/projectFiles.ts);
 // tasks are rows in SQLite.
 
+import type { Artifact } from './artifacts.ts';
 import type { TaskLine } from './taskList.ts';
 
 export const TITLE_MAX = 300;
@@ -43,11 +44,11 @@ export const LIFECYCLES: readonly { stage: Lifecycle; title: string }[] = [
 
 /**
  * A thread's stage, worked out from what it has: execution once a Jira ticket is linked, exploration once
- * there's a chat or session, a description, or any other file in its folder, and concept before that.
+ * there's a chat or session, a description, an artifact, or any other file in its folder, and concept before that.
  */
-export function lifecycleOf(item: Pick<Item, 'links' | 'notes' | 'files'>): Lifecycle {
+export function lifecycleOf(item: Pick<Item, 'links' | 'notes' | 'files'> & { artifacts?: readonly unknown[] }): Lifecycle {
   if (item.links.some((l) => l.type === 'jira')) return 'execution';
-  if (item.links.some((l) => l.type === 'session') || item.notes.trim() !== '' || item.files.length > 0) return 'exploration';
+  if (item.links.some((l) => l.type === 'session') || item.notes.trim() !== '' || item.files.length > 0 || (item.artifacts?.length ?? 0) > 0) return 'exploration';
   return 'concept';
 }
 export type ItemStatus = 'open' | 'done' | 'dropped';
@@ -92,6 +93,8 @@ export interface Item {
   files: string[];
   /** A project's, initiative's or thread's simple tasks: the checkbox lines of its folder's tasks.md. */
   taskList: TaskLine[];
+  /** A thread's or initiative's artifacts: the records in its folder's artifacts/ (see shared/artifacts.ts). */
+  artifacts: Artifact[];
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
@@ -220,6 +223,7 @@ export function normalizeItem(raw: unknown): Item | null {
     path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
     files: r.kind === 'thread' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
     taskList: r.kind !== 'task' && Array.isArray(r.taskList) ? r.taskList.filter((t): t is TaskLine => !!t && typeof t === 'object' && typeof (t as TaskLine).text === 'string') : [],
+    artifacts: r.kind !== 'task' && Array.isArray(r.artifacts) ? r.artifacts.filter((a): a is Artifact => !!a && typeof a === 'object' && typeof (a as Artifact).file === 'string') : [],
     createdAt: r.createdAt,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
     doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,

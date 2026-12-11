@@ -14,7 +14,7 @@ function item(id: string, extra: Partial<Item> = {}): Item {
     due: null,
     links: [],
     closedBy: null,
-    importance: null, pinnedFirst: false, stage: 'todo', path: null, files: [], taskList: [],
+    importance: null, pinnedFirst: false, stage: 'todo', path: null, files: [], taskList: [], artifacts: [],
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     doneAt: null,

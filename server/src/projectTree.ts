@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import path from 'node:path';
 import { isFileKind, type Item, type ItemKind } from '../../shared/items.ts';
 import { parseTaskList, TASKS_FILE, type TaskLine } from '../../shared/taskList.ts';
+import { ARTIFACTS_DIR, parseArtifact, type Artifact } from '../../shared/artifacts.ts';
 import { folderName, kindForBareFolder, kindOfMarker, MARKER, nameFits, parseFile, uniqueName, writeFile, type FileKind } from '../../shared/projectFiles.ts';
 
 /** A thread lists at most this many of its files. */
@@ -67,7 +68,8 @@ export class ProjectTree {
   private subdirs(rel: string): string[] {
     try {
       return readdirSync(this.abs(rel), { withFileTypes: true })
-        .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !SKIP_DIRS.has(d.name))
+        // A folder item's artifacts/ holds its artifact records, not an item.
+        .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !SKIP_DIRS.has(d.name) && !(rel && d.name === ARTIFACTS_DIR))
         .map((d) => d.name)
         .sort();
     } catch {
@@ -123,6 +125,7 @@ export class ProjectTree {
       path: rel,
       files: files.list,
       taskList: this.taskListIn(rel),
+      artifacts: kind === 'thread' || kind === 'initiative' ? this.artifactsIn(rel) : [],
       createdAt: created,
       updatedAt: updated,
       doneAt: f.status === 'open' ? null : (f.doneAt ?? updated),
@@ -149,7 +152,23 @@ export class ProjectTree {
     }
   }
 
-  /** A thread's other files, relative to its folder, and when the newest of them changed (not its tasks.md, which is its task list). */
+  /** The records in a folder's artifacts/, by name. */
+  private artifactsIn(rel: string): Artifact[] {
+    const dir = path.join(this.abs(rel), ARTIFACTS_DIR);
+    try {
+      if (!existsSync(dir)) return [];
+      return readdirSync(dir, { withFileTypes: true })
+        .filter((d) => d.isFile() && /\.md$/i.test(d.name) && !d.name.startsWith('.'))
+        .map((d) => d.name)
+        .sort()
+        .slice(0, MAX_FILES)
+        .map((name) => parseArtifact(`${ARTIFACTS_DIR}/${name}`, readFileSync(path.join(dir, name), 'utf8')));
+    } catch {
+      return [];
+    }
+  }
+
+  /** A thread's other files, relative to its folder, and when the newest of them changed (not its tasks.md, which is its task list, nor its artifacts/, which are its artifacts). */
   private filesIn(rel: string): { list: string[]; latest: number } {
     const list: string[] = [];
     let latest = 0;
@@ -162,7 +181,7 @@ export class ProjectTree {
         return;
       }
       for (const d of dirents.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (d.name.startsWith('.') || SKIP_DIRS.has(d.name)) continue;
+        if (d.name.startsWith('.') || SKIP_DIRS.has(d.name) || (sub === '' && d.name === ARTIFACTS_DIR && d.isDirectory())) continue;
         const p = sub ? path.join(sub, d.name) : d.name;
         if (d.isDirectory()) walk(p, depth + 1);
         else if (d.isFile() && !(sub === '' && (kindOfMarker(d.name) || d.name === TASKS_FILE))) {
@@ -261,7 +280,7 @@ export class ProjectTree {
     }
 
     return next.map((i) => {
-      if (!isFileKind(i.kind)) return i.path === null && i.files.length === 0 && i.taskList.length === 0 ? i : { ...i, path: null, files: [], taskList: [] };
+      if (!isFileKind(i.kind)) return i.path === null && i.files.length === 0 && i.taskList.length === 0 && i.artifacts.length === 0 ? i : { ...i, path: null, files: [], taskList: [], artifacts: [] };
       const dir = wanted.get(i.id)!;
       return i.path === dir ? i : { ...i, path: dir };
     });

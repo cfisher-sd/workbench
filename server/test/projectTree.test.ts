@@ -120,6 +120,24 @@ describe('projects folder', () => {
     expect(store.reload()).toBe(false);
   });
 
+  it('lists a thread’s artifacts/ records as its artifacts, not its files', async () => {
+    const store = await load();
+    const proj = await store.add({ kind: 'project', title: 'P' });
+    const init = await store.add({ kind: 'initiative', title: 'I', parentId: proj.id });
+    const thread = await store.add({ kind: 'thread', title: 'E', parentId: init.id });
+    mkdirSync(path.join(root, 'P', 'I', 'E', 'artifacts'));
+    writeFileSync(path.join(root, 'P', 'I', 'E', 'artifacts', 'veg.md'), '---\ntitle: Veg\nurl: https://claude.ai/artifact/x\n---\nSix of them.');
+    writeFileSync(path.join(root, 'P', 'I', 'E', 'notes.md'), 'thinking');
+    mkdirSync(path.join(root, 'P', 'I', 'artifacts'));
+    writeFileSync(path.join(root, 'P', 'I', 'artifacts', 'plan.md'), '---\ntitle: Plan\nurl: https://docs.google.com/x\n---\n');
+    store.reload();
+    expect(store.get(thread.id).files).toEqual(['notes.md']);
+    expect(store.get(thread.id).artifacts).toEqual([{ file: 'artifacts/veg.md', title: 'Veg', url: 'https://claude.ai/artifact/x', about: 'Six of them.' }]);
+    expect(store.get(init.id).artifacts.map((a) => a.title)).toEqual(['Plan']);
+    // Not a thread: the initiative's artifacts/ isn't taken for a thread folder.
+    expect(store.list().some((i) => i.title === 'artifacts')).toBe(false);
+  });
+
   it('reads a folder’s old entry.md as its thread.md', async () => {
     mkdirSync(path.join(root, 'P', 'I', 'E'), { recursive: true });
     writeFileSync(path.join(root, 'P', 'I', 'E', 'entry.md'), '---\nid: old-1\ntitle: Old entry\nstatus: open\n---\nNotes');

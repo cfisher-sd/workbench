@@ -10,7 +10,7 @@ const DAY = '2026-12-10';
 const OLD = '2026-11-01T00:00:00Z';
 
 const item = (p: Partial<Item>): Item => ({
-  id: 'x', kind: 'task', title: 'T', notes: '', status: 'open', parentId: null, due: null, links: [], closedBy: null, importance: null, pinnedFirst: false, stage: 'todo', path: null, files: [], taskList: [],
+  id: 'x', kind: 'task', title: 'T', notes: '', status: 'open', parentId: null, due: null, links: [], closedBy: null, importance: null, pinnedFirst: false, stage: 'todo', path: null, files: [], taskList: [], artifacts: [],
   createdAt: OLD, updatedAt: OLD, doneAt: null, history: [], titleSource: null, flag: null, ...p,
 });
 const ticket = (p: Partial<JiraTicket>): JiraTicket => ({

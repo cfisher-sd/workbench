@@ -4,11 +4,12 @@ import { api } from '../api.ts';
 import { reportTo } from '../useAction.ts';
 import { CreateTicket } from './CreateTicket.tsx';
 import { DescriptionField, linkFromText } from './ItemDetail.tsx';
+import { ArtifactList } from './ArtifactList.tsx';
 import { LinkChips } from './LinkChips.tsx';
 
 /**
  * A thread in its three stages, each holding what that stage produces: concept its description;
- * exploration its files and web links; execution its Jira tickets. The stage it's in starts unfolded.
+ * exploration its artifacts, files and web links; execution its Jira tickets. The stage it's in starts unfolded.
  */
 export function ThreadStages({ item, onError, openFile }: { item: Item; onError: (m: string | null) => void; openFile: (path: string) => void }) {
   const stage = lifecycleOf(item);
@@ -25,7 +26,8 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
         <DescriptionField item={item} onError={onError} rows={6} />
       </Stage>
 
-      <Stage stage="exploration" current={stage} count={item.files.length + urls.length}>
+      <Stage stage="exploration" current={stage} count={item.artifacts.length + item.files.length + urls.length}>
+        <ArtifactList artifacts={item.artifacts} />
         {item.files.length > 0 && (
           <ul className="file-list small">
             {item.files.map((f) => (
@@ -38,7 +40,7 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
           </ul>
         )}
         <LinkChips links={urls} onRemove={remove} />
-        {item.files.length + urls.length === 0 && <p className="muted small">Notes, plans and artifacts: what its chat writes in its folder, or links you add.</p>}
+        {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add.</p>}
         <AddLink item={item} placeholder="A web link: a doc, an artifact, a thread" onError={onError} />
       </Stage>
 

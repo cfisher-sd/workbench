@@ -216,6 +216,7 @@ export class ItemStore {
       path: null,
       files: [],
       taskList: [],
+      artifacts: [],
       createdAt: at,
       updatedAt: at,
       doneAt: null,

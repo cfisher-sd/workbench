@@ -189,6 +189,14 @@ Renaming an item renames its folder; moving it moves the folder with everything 
 (and everything in it) to `~/Workbench/.trash`, and its tasks move up to the nearest initiative.
 Tracked tasks (below), and every item's history and flags, stay in the database.
 
+**Artifacts** are what a chat (or you) made somewhere else: a published claude.ai artifact, a Google
+Doc, a Confluence page. Each has a record in its thread's or initiative's `artifacts/` folder, one
+markdown file apiece: frontmatter with `title` and `url`, then a line or two on what it is. A thread's
+or initiative's chat is told to write one as soon as it publishes something (and not to keep a copy of
+the page). Workbench lists them in a thread's **Exploration** and an initiative's **Artifacts**, each
+its title (opening its link) and that line; `artifacts/` is never read as an item, nor are its records
+listed as files.
+
 **Simple tasks** (reminders, to-dos) are a folder's `tasks.md`: one per line, `- [ ] text`, ticked as
 `- [x] text`, nothing else on the line (no dates, links or Jira). A project, initiative or thread lists
 them in its inspector, in the file's order: tick one, double-click to reword it, × to remove it, or add
@@ -229,7 +237,7 @@ files, so it doesn't move a thread along.
     stay on the Tasks tab's details, not here.)
     A **thread** shows its tasks first (a reminder belongs to no one stage), then three sections, one per
     stage, each folded to its name and a count except the stage it's in now, which is open and in its
-    colour: **Concept** holds its description; **Exploration** its files and web links (Enter in its box
+    colour: **Concept** holds its description; **Exploration** its artifacts, files and web links (Enter in its box
     adds one); **Execution** its Jira tickets with their live status, a box for a key or Jira link, and
     Create in Jira. Its details then hold only the rest.
     Tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and still on
@@ -266,7 +274,7 @@ files, so it doesn't move a thread along.
 - **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
   **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
   (a Jira ticket linked). There's no setting it by hand: it follows what the thread has. **Chat** on a thread (or project or initiative) runs Claude in
-  its folder, told to save what's worth keeping there as markdown, which moves it into exploration.
+  its folder, told to save what's worth keeping there as markdown and to record any artifact it publishes, which moves it into exploration.
 - **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with ✎ to rename what's selected in it: **Projects › the project ›
   each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
 - **Tasks** (the tab; tracked tasks, in the database, with dates, Jira tickets and links) are short-term: tasks not under anything, grouped **Due now** (today or overdue),

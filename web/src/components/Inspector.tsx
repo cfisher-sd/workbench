@@ -4,6 +4,7 @@ import { folderChildren } from '../../../shared/projects.ts';
 import { api } from '../api.ts';
 import { showItem } from '../route.ts';
 import { AddChild } from './AddChild.tsx';
+import { ArtifactList } from './ArtifactList.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { DescriptionField, ItemDetail } from './ItemDetail.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
@@ -37,6 +38,14 @@ export function Inspector({ item, items, onError, openFile }: { item: Item; item
             <DescriptionField item={item} onError={onError} rows={6} />
           </section>
           <TaskList item={item} onError={onError} />
+          {item.artifacts.length > 0 && (
+            <section className="inspect-section">
+              <h3>
+                Artifacts <span className="count">{item.artifacts.length}</span>
+              </h3>
+              <ArtifactList artifacts={item.artifacts} />
+            </section>
+          )}
         </>
       )}
 

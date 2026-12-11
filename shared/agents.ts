@@ -2,6 +2,7 @@
 // Code in a folder, with no branch, for talking things through. Repos and their worktree rules live in
 // settings; sessions in the database. Pure helpers here; git and processes are the server's.
 
+import { ARTIFACTS_DIR } from './artifacts.ts';
 import { TASKS_FILE } from './taskList.ts';
 import type { TicketDetails } from './jira.ts';
 
@@ -506,8 +507,27 @@ export function chatRules(c: ChatContext, folder: string): string {
       );
     }
   }
+  if (c.kind === 'thread' || c.kind === 'initiative') out.push('', ...artifactRules(c));
   if (c.kind !== 'task') out.push('', ...taskRules(c, folder));
   return out.join('\n');
+}
+
+/** How a chat records what it makes outside its folder (a published artifact, a doc), so it shows on the item. */
+function artifactRules(c: ChatContext): string[] {
+  return [
+    `## Recording artifacts`,
+    `Anything you make that lives somewhere else (an artifact you publish, a Google Doc, a Confluence page) gets a record in this folder, or I lose it when the chat ends. Workbench lists these records as this ${c.kind}’s artifacts.`,
+    `- As soon as it’s published, write ${ARTIFACTS_DIR}/<plain-name>.md here (make the ${ARTIFACTS_DIR} folder if it isn’t there): frontmatter with title and url, then a line or two on what it is. For example:`,
+    '```',
+    '---',
+    'title: Short vegetable list',
+    'url: https://claude.ai/artifact/…',
+    '---',
+    'Six vegetables, each with a one-line cooking tip.',
+    '```',
+    `- When you publish a new version at the same link, keep the record and update its line if what it is changed. A new link gets its own record.`,
+    `- Keep the page itself where you publish it: don’t save a copy of its HTML here. Say in your reply that you recorded it.`,
+  ];
 }
 
 function clip(s: string, max: number): string {

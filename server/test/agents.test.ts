@@ -417,6 +417,7 @@ describe('chats', () => {
     expect(rules).toContain('It has no tasks yet.');
     expect(rules).toContain('never put them on “Shop”');
     expect(rules).toContain(`add_item to make a new thread`);
+    expect(rules).toContain('write artifacts/<plain-name>.md here');
     expect(rules).toContain(`(parentId ${init.id})`);
     expect(built.items.get(thread.id).links.some((l) => l.type === 'session' && l.sessionId === chat.id)).toBe(true);
     // Again: the same chat, running.
