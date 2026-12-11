@@ -209,6 +209,20 @@ describe('projects folder', () => {
     expect((await load()).get(t.id).kind).toBe('thread');
   });
 
+  it('opens a thread’s exploration, then its work, and keeps that in its file', async () => {
+    const store = await load();
+    const p = await store.add({ kind: 'project', title: 'P' });
+    const t = await store.add({ kind: 'thread', title: 'T', parentId: p.id });
+    await expect(store.update(t.id, { reached: 'execution' })).rejects.toThrow('Explore it before');
+    await expect(store.update(p.id, { reached: 'exploration' })).rejects.toThrow('Only a thread or initiative');
+    await store.update(t.id, { notes: 'Just the idea' });
+    expect(store.get(t.id)!.reached).toBeNull();
+    await store.update(t.id, { reached: 'exploration' });
+    expect(read('P', 'T', 'about.md')).toContain('stage: exploration');
+    await store.update(t.id, { reached: 'execution' });
+    expect((await load()).get(t.id)!.reached).toBe('execution');
+  });
+
   it('keeps threads in the order you put them, and moves a folder placed beside one elsewhere', async () => {
     const store = await load();
     const a = await store.add({ kind: 'project', title: 'A' });

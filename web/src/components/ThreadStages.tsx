@@ -13,10 +13,11 @@ import { FileRows } from './FileRows.tsx';
 import { LinkChips } from './LinkChips.tsx';
 
 /**
- * A thread or initiative in its three stages, each holding what that stage produces: concept its
- * description; exploration its artifacts (web links included) and files, newest first; execution its
- * Jira tickets. The stage it's in starts unfolded. An initiative (a thread holding others) has its
- * children above them, unfolded, and until it has work of its own its stage is Parent, shown there.
+ * A thread or initiative in its stages, each holding what that stage produces: concept its description,
+ * then an initiative's children (unfolded); exploration its artifacts (web links included) and files,
+ * newest first; execution its Jira tickets. Exploration and execution are hidden until opened: Explore
+ * opens exploration, and then Work opens execution. The stage it's in starts unfolded; an initiative with
+ * nothing of its own yet is a Parent, shown on its children.
  */
 export function ThreadStages({ item, items, onError, openFile }: { item: Item; items: readonly Item[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
   const stage = stageOf(item);
@@ -28,9 +29,15 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
   const tickets = item.links.filter((l) => l.type === 'jira');
   const [creating, setCreating] = useState(false);
   const open = item.status === 'open';
+  // How far it's opened: Exploration shows from 1, Execution from 2 (Explore, then Work).
+  const reached = stage === 'execution' ? 2 : stage === 'exploration' ? 1 : 0;
 
   return (
     <div className="stages" key={stage}>
+      <Stage stage="concept" current={stage} count={item.notes.trim() ? null : 0} open={stage === 'parent'}>
+        <DescriptionField item={item} onError={onError} rows={6} bare />
+      </Stage>
+
       {kids.length > 0 && (
         <Stage stage="parent" title="Children" current={stage} count={kids.length} open>
           <ul className="inspect-list">
@@ -54,40 +61,60 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
           )}
         </Stage>
       )}
-      <Stage stage="concept" current={stage} count={item.notes.trim() ? null : 0}>
-        <DescriptionField item={item} onError={onError} rows={6} bare />
-      </Stage>
+      {reached >= 1 && (
+        <Stage
+          stage="exploration"
+          current={stage}
+          count={item.artifacts.length + item.files.length + urls.length}
+          action={
+            item.path && (
+              <button type="button" className="node-add stage-action" aria-label={`Open ${item.title}’s folder`} title={`Open its folder in Finder: ${item.path}`} onClick={() => void act(api.revealItem(item.id))}>
+                <span className="node-add-icon">📂</span>
+              </button>
+            )
+          }
+        >
+          <ArtifactList artifacts={item.artifacts} onRemove={(file) => void act(api.removeArtifact(item.id, file))} />
+          <FileRows item={item} openFile={openFile} />
+          <LinkChips links={urls} onRemove={remove} />
+          {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add.</p>}
+          <AddLink item={item} placeholder="Add a link: paste it, a name before it if you like" onError={onError} />
+        </Stage>
+      )}
 
-      <Stage
-        stage="exploration"
-        current={stage}
-        count={item.artifacts.length + item.files.length + urls.length}
-        action={
-          item.path && (
-            <button type="button" className="node-add stage-action" aria-label={`Open ${item.title}’s folder`} title={`Open its folder in Finder: ${item.path}`} onClick={() => void act(api.revealItem(item.id))}>
-              <span className="node-add-icon">📂</span>
+      {reached >= 2 && (
+        <Stage stage="execution" current={stage} count={tickets.length}>
+          <LinkChips links={tickets} onRemove={remove} />
+          {tickets.length === 0 && <p className="muted small">The Jira tickets that carry the work out.</p>}
+          <AddLink item={item} placeholder="Jira key (SNAP-123) or Jira link" onError={onError} jira />
+          {open && !creating && (
+            <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
+              Create in Jira
             </button>
-          )
-        }
-      >
-        <ArtifactList artifacts={item.artifacts} onRemove={(file) => void act(api.removeArtifact(item.id, file))} />
-        <FileRows item={item} openFile={openFile} />
-        <LinkChips links={urls} onRemove={remove} />
-        {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add.</p>}
-        <AddLink item={item} placeholder="Add a link: paste it, a name before it if you like" onError={onError} />
-      </Stage>
+          )}
+          {creating && <CreateTicket item={item} onCancel={() => setCreating(false)} onDone={() => setCreating(false)} />}
+        </Stage>
+      )}
 
-      <Stage stage="execution" current={stage} count={tickets.length}>
-        <LinkChips links={tickets} onRemove={remove} />
-        {tickets.length === 0 && <p className="muted small">The Jira tickets that carry the work out.</p>}
-        <AddLink item={item} placeholder="Jira key (SNAP-123) or Jira link" onError={onError} jira />
-        {open && !creating && (
-          <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
-            Create in Jira
+      {open && reached < 2 && (
+        <div className="stage-next">
+          {reached === 0 && (
+            <button type="button" className="btn small" title="Open its exploration: artifacts, notes and files" onClick={() => void act(api.updateItem(item.id, { reached: 'exploration' }))}>
+              Explore
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn small"
+            disabled={reached === 0}
+            title={reached === 0 ? 'Explore it first' : 'Open its work: the Jira tickets that carry it out'}
+            onClick={() => void act(api.updateItem(item.id, { reached: 'execution' }))}
+          >
+            Work
           </button>
-        )}
-        {creating && <CreateTicket item={item} onCancel={() => setCreating(false)} onDone={() => setCreating(false)} />}
-      </Stage>
+          {reached === 0 && <span className="muted small">Explore it before you work on it.</span>}
+        </div>
+      )}
     </div>
   );
 }

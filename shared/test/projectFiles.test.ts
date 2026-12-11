@@ -11,6 +11,7 @@ const base: FileFields = {
   closedBy: null,
   importance: 3,
   pinnedFirst: true,
+  reached: 'exploration',
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-02T10:00:00.000Z',
   doneAt: null,
@@ -27,7 +28,7 @@ describe('project files', () => {
     const back = parseFile(text);
     expect(back.id).toBe('abc-1');
     expect(back.title).toBe(base.title);
-    expect(back.fields).toMatchObject({ notes: base.notes, importance: 3, pinnedFirst: true, order: 2, createdAt: base.createdAt });
+    expect(back.fields).toMatchObject({ notes: base.notes, importance: 3, pinnedFirst: true, reached: 'exploration', order: 2, createdAt: base.createdAt });
     expect(back.fields.links).toEqual(links);
     expect(writeFile({ ...base, links: back.fields.links })).toBe(text);
   });
@@ -41,10 +42,14 @@ describe('project files', () => {
     expect(parseFile('---\ntitle: [oops\n---\nStill here').fields.notes).toBe('Still here');
   });
 
-  it('ignores the fields it no longer keeps: a stage, a target date, keep-open', () => {
+  it('keeps how far it’s opened as stage, and ignores a target date and keep-open', () => {
     const f = parseFile('---\ntitle: Old\nstage: execution\ndue: 2026-12-20\nkeep-open: true\n---\n');
     expect(Object.keys(f.fields)).not.toContain('due');
-    expect(writeFile({ ...base, ...f.fields, id: 'x', title: 'Old', createdAt: base.createdAt, updatedAt: base.updatedAt, order: 0 })).not.toMatch(/stage|due|keep-open/);
+    expect(f.fields.reached).toBe('execution');
+    const text = writeFile({ ...base, ...f.fields, id: 'x', title: 'Old', createdAt: base.createdAt, updatedAt: base.updatedAt, order: 0 });
+    expect(text).toContain('stage: execution');
+    expect(text).not.toMatch(/due|keep-open/);
+    expect(parseFile('---\ntitle: Old\nstage: concept\n---\n').fields.reached).toBeNull();
   });
 
   it('names folders after titles', () => {
@@ -61,16 +66,18 @@ describe('project files', () => {
     expect(nameFits('Shopping', 'Shop')).toBe(false);
   });
 
-  it('works out a thread’s stage from what it has', () => {
-    const e = { links: [], notes: '', files: [] as string[] };
+  it('works out a thread’s stage from how far you opened it and what it has', () => {
+    const e = { links: [], files: [] as string[] };
     expect(lifecycleOf(e)).toBe('concept');
     expect(lifecycleOf({ ...e, files: ['plan.md'] })).toBe('exploration');
-    expect(lifecycleOf({ ...e, notes: 'hm' })).toBe('exploration');
+    expect(lifecycleOf({ ...e, reached: 'exploration' })).toBe('exploration');
+    expect(lifecycleOf({ ...e, reached: 'execution' })).toBe('execution');
+    expect(lifecycleOf({ ...e, reached: 'exploration', links: [parseLink('SNAP-1')!] })).toBe('execution');
     expect(lifecycleOf({ ...e, links: [parseLink('SNAP-1')!] })).toBe('execution');
   });
 
   it('calls an initiative a parent until it has work of its own', () => {
-    const e = { links: [], notes: '', files: [] as string[] };
+    const e = { links: [], files: [] as string[] };
     expect(stageOf({ ...e, kind: 'thread' })).toBe('concept');
     expect(stageOf({ ...e, kind: 'initiative' })).toBe('parent');
     expect(stageOf({ ...e, kind: 'initiative', files: ['plan.md'] })).toBe('exploration');

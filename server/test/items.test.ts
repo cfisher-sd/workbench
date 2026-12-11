@@ -71,6 +71,15 @@ describe('items API', () => {
     expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === init.id).pinnedFirst).toBe(true);
   });
 
+  it('opens a thread’s exploration, then its work', async () => {
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
+    const t = (await call('POST', '/api/items', { kind: 'thread', title: 'T', parentId: proj.id })).json();
+    expect(t.reached).toBeNull();
+    expect((await call('PUT', `/api/items/${t.id}`, { reached: 'execution' })).statusCode).toBe(400);
+    expect((await call('PUT', `/api/items/${t.id}`, { reached: 'exploration' })).json().reached).toBe('exploration');
+    expect((await call('PUT', `/api/items/${t.id}`, { reached: 'execution' })).json().reached).toBe('execution');
+  });
+
   it('moves a task through the stages, and keeps its stage when it’s done and reopened', async () => {
     const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Board' })).json();
     const task = (await call('POST', '/api/items', { kind: 'task', title: 'Card', parentId: init.id })).json();
@@ -158,7 +167,7 @@ describe('items API', () => {
 
 describe('Tasks light', () => {
   it('lights for open tasks due today or overdue', () => {
-    const base = { notes: '', parentId: null, links: [], closedBy: null, importance: null, pinnedFirst: false, stage: 'todo' as const, path: null, files: [], taskList: [], artifacts: [], fileInfo: {}, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
+    const base = { notes: '', parentId: null, links: [], closedBy: null, importance: null, pinnedFirst: false, reached: null, stage: 'todo' as const, path: null, files: [], taskList: [], artifacts: [], fileInfo: {}, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
     const green = tasksGreen(
       [
         { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },

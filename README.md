@@ -186,7 +186,7 @@ Projects, initiatives and threads are folders in the projects folder, `~/Workben
 
 Each folder item's own file, `about.md` (an older `project.md`, `initiative.md`, `thread.md` or
 `entry.md` is renamed to it when it's read), holds its fields as YAML frontmatter
-(`id`, `title`, `status`, `stage`, `due`, `importance`, `pin`, `links` of `jira:`, `session:` or
+(`id`, `title`, `status`, `stage` (how far it's opened: `exploration` or `execution`), `importance`, `pin`, `links` of `jira:`, `session:` or
 `url:` + `label:`, and so on) and its notes as the body. The id lives in the file, so renaming or moving
 a folder in Finder keeps the item. Workbench watches the folder: edit a file, add a file, or make a
 folder with an `about.md` and it shows up straight away. A folder without one isn't an item: it's
@@ -249,14 +249,17 @@ files, so it doesn't move a thread along.
     name, then Enter, makes a folder item inside it). Every item then has the rest of its details: importance (an initiative), links,
     Create in Jira, and Reopen once Jira has closed it. (Start session, Chat, Wrap up, Mark done and Drop
     stay on the Tasks tab's details, not here.)
-    A **thread or initiative** shows its tasks first (a reminder belongs to no one stage), then, for an
-    initiative, its **Children** (always unfolded, in violet and marked when it's a parent, with the add
-    box), then three sections, one per
-    stage, each folded to its name and a count except the stage it's in now, which is open and in its
-    colour: **Concept** holds its description; **Exploration** its artifacts (web links included; Enter in its box
-    adds one) and its files, newest first, a markdown file by its first heading with its name and when
-    it changed under it; **Execution** its Jira tickets with their live status, a box for a key or Jira link, and
-    Create in Jira. Its details then hold only the rest.
+    A **thread or initiative** shows its tasks first (a reminder belongs to no one stage), then its
+    stages, each folded to its name and a count except the stage it's in now, which is open and in its
+    colour. **Concept** holds its description. An initiative's **Children** come next (always unfolded,
+    in violet and marked when it's a parent, with the add box). **Exploration** (its artifacts, web links
+    included, Enter in its box adding one, and its files, newest first, a markdown file by its first
+    heading with its name and when it changed under it) and **Execution** (its Jira tickets with their
+    live status, a box for a key or Jira link, and Create in Jira) stay hidden until you open them:
+    **Explore** opens exploration, and then **Work** opens execution (Work can't be pressed until it's
+    explored). How far it's opened is kept as `stage:` in its `about.md`. A stage also shows by itself
+    once it has what it holds: a chat, an artifact or a file opens exploration, a linked Jira ticket
+    execution. A description alone doesn't: that's the concept. Its details then hold only the rest.
     Tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and still on
     the Tasks tab.
     **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder

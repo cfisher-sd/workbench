@@ -500,6 +500,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       due: b.due as never,
       importance: b.importance as never,
       pinnedFirst: b.pinnedFirst as never,
+      reached: b.reached as never,
       stage: b.stage as never,
     });
     // You marked it done: draft the follow-ups for its tickets and Slack threads.

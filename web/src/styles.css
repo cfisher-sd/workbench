@@ -890,3 +890,5 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* A description box grows to fit everything in it (rows sets only its least height). */
 textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: hidden; }
+/* Explore, then Work: each opens the next stage of a thread or initiative. */
+.stage-next { display: flex; align-items: center; gap: 8px; padding: 14px 16px; }

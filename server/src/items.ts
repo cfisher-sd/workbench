@@ -20,6 +20,8 @@ import {
   type ItemPatch,
   cleanImportance,
   cleanStage,
+  cleanReached,
+  lifecycleOf,
   canHold,
   descendantsOf,
   deriveKinds,
@@ -215,6 +217,7 @@ export class ItemStore {
       closedBy: null,
       importance: null,
       pinnedFirst: false,
+      reached: null,
       stage: 'todo',
       path: null,
       files: [],
@@ -264,6 +267,16 @@ export class ItemStore {
     if (patch.pinnedFirst !== undefined) {
       if (patch.pinnedFirst && !isFileKind(next.kind)) throw new ItemError(400, 'Only a project, initiative or thread can be pinned.');
       next.pinnedFirst = patch.pinnedFirst === true;
+    }
+    if (patch.reached !== undefined && patch.reached !== item.reached) {
+      const reached = cleanReached(patch.reached);
+      if (!reached) throw new ItemError(400, 'Open exploration or execution.');
+      if (next.kind !== 'thread' && next.kind !== 'initiative') throw new ItemError(400, 'Only a thread or initiative has stages to open.');
+      const now = lifecycleOf(item);
+      if (reached === 'execution' && now === 'concept') throw new ItemError(400, 'Explore it before you work on it.');
+      if (now === 'execution' || (now === 'exploration' && reached === 'exploration')) throw new ItemError(400, 'It’s already there.');
+      next.reached = reached;
+      log.push(reached === 'exploration' ? 'Opened exploration' : 'Opened work');
     }
     if (patch.importance !== undefined) {
       next.importance = cleanImportance(patch.importance);

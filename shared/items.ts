@@ -61,13 +61,20 @@ export const LIFECYCLES: readonly { stage: Lifecycle; title: string }[] = [
   { stage: 'execution', title: 'Execution' },
 ];
 
+/** How far you've opened a thread or initiative: Explore opens exploration, then Work opens execution. */
+export type Reached = 'exploration' | 'execution';
+export function cleanReached(v: unknown): Reached | null {
+  return v === 'exploration' || v === 'execution' ? v : null;
+}
+
 /**
- * A thread's stage, worked out from what it has: execution once a Jira ticket is linked, exploration once
- * there's a chat or session, a description, an artifact, or any other file in its folder, and concept before that.
+ * A thread's stage: as far as you've opened it (Explore, then Work), or further if it already has what a
+ * later stage holds: execution once a Jira ticket is linked, exploration once there's a chat or session,
+ * an artifact, or any other file in its folder. Its description is its concept, so it doesn't count.
  */
-export function lifecycleOf(item: Pick<Item, 'links' | 'notes' | 'files'> & { artifacts?: readonly unknown[] }): Lifecycle {
-  if (item.links.some((l) => l.type === 'jira')) return 'execution';
-  if (item.links.some((l) => l.type === 'session') || item.notes.trim() !== '' || item.files.length > 0 || (item.artifacts?.length ?? 0) > 0) return 'exploration';
+export function lifecycleOf(item: Pick<Item, 'links' | 'files'> & { reached?: Reached | null; artifacts?: readonly unknown[] }): Lifecycle {
+  if (item.reached === 'execution' || item.links.some((l) => l.type === 'jira')) return 'execution';
+  if (item.reached === 'exploration' || item.links.some((l) => l.type === 'session') || item.files.length > 0 || (item.artifacts?.length ?? 0) > 0) return 'exploration';
   return 'concept';
 }
 
@@ -79,7 +86,7 @@ export const STAGE_TITLES: Readonly<Record<ItemStage, string>> = { parent: 'Pare
  * A thread's or initiative's stage. An initiative is a thread that holds others: it has its own stage
  * once it has work of its own (the same rules as a thread's), and until then it's a parent, not a concept.
  */
-export function stageOf(item: Pick<Item, 'kind' | 'links' | 'notes' | 'files'> & { artifacts?: readonly unknown[] }): ItemStage {
+export function stageOf(item: Pick<Item, 'kind' | 'links' | 'files'> & { reached?: Reached | null; artifacts?: readonly unknown[] }): ItemStage {
   const own = lifecycleOf(item);
   return item.kind === 'initiative' && own === 'concept' ? 'parent' : own;
 }
@@ -125,6 +132,8 @@ export interface Item {
   importance: Importance | null;
   /** An initiative pinned to the front of Initiatives, ahead of the most recent. */
   pinnedFirst: boolean;
+  /** A thread's or initiative's stage as far as you've opened it (see lifecycleOf); null for concept. */
+  reached: Reached | null;
   /** An open task's stage; kept while it's done, so reopening puts it back. */
   stage: TaskStage;
   /** A project's, initiative's or thread's folder, relative to the projects folder; null for a task. */
@@ -159,7 +168,7 @@ export interface ItemDraft {
   links?: LinkDraft[];
 }
 
-export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'importance' | 'pinnedFirst' | 'stage'>>;
+export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'importance' | 'pinnedFirst' | 'reached' | 'stage'>>;
 
 export type Importance = 1 | 2 | 3;
 
@@ -261,6 +270,7 @@ export function normalizeItem(raw: unknown): Item | null {
     closedBy: status === 'open' ? null : r.closedBy === 'jira' ? 'jira' : 'you',
     importance: cleanImportance(r.importance),
     pinnedFirst: r.pinnedFirst === true,
+    reached: r.kind !== 'task' && r.kind !== 'project' ? cleanReached(r.reached) : null,
     stage: cleanStage(r.stage) ?? 'todo',
     path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
     files: r.kind === 'thread' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
