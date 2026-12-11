@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardColumn, byFolder, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
+import { boardColumn, byFolder, placeBeside, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
 
 const NOW = new Date(2026, 11, 9, 12, 0);
 
@@ -32,6 +32,25 @@ describe('byFolder', () => {
     const b = item('b', { kind: 'thread', path: 'P/Alpha/banana' });
     const none = item('n', { kind: 'thread', path: null });
     expect([none, z, b, a].sort(byFolder).map((i) => i.id)).toEqual(['a', 'b', 'z', 'n']);
+  });
+});
+
+describe('placeBeside', () => {
+  const kids = (list: Item[], pid: string) => list.filter((i) => i.parentId === pid).map((i) => i.id);
+  const all = [item('a', { kind: 'thread', parentId: 'x' }), item('b', { kind: 'thread', parentId: 'x' }), item('c', { kind: 'thread', parentId: 'x' }), item('d', { kind: 'thread', parentId: 'y' })];
+  it('reorders among siblings', () => {
+    expect(kids(placeBeside(all, 'c', 'a', false), 'x')).toEqual(['c', 'a', 'b']);
+    expect(kids(placeBeside(all, 'a', 'c', true), 'x')).toEqual(['b', 'c', 'a']);
+    expect(kids(placeBeside(all, 'a', 'b', true), 'x')).toEqual(['b', 'a', 'c']);
+  });
+  it('moves under the other’s parent', () => {
+    const next = placeBeside(all, 'd', 'b', false);
+    expect(kids(next, 'x')).toEqual(['a', 'd', 'b', 'c']);
+    expect(kids(next, 'y')).toEqual([]);
+  });
+  it('leaves the list alone for itself or what isn’t there', () => {
+    expect(placeBeside(all, 'a', 'a', true)).toEqual(all);
+    expect(placeBeside(all, 'a', 'nope', true)).toEqual(all);
   });
 });
 

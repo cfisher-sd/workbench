@@ -486,6 +486,12 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (was === 'open' && updated.status === 'done') wrapups?.make('done', updated, sessionFor(updated));
     return updated;
   });
+  app.post<{ Params: { id: string }; Body: { beside?: unknown; after?: unknown } }>('/api/items/:id/place', async (req, reply) => {
+    const { beside, after } = req.body ?? {};
+    if (typeof beside !== 'string' || typeof after !== 'boolean') return reply.code(400).send({ error: 'Need beside (an item id) and after (true or false).' });
+    await items.place(req.params.id, beside, after);
+    return items.list();
+  });
   app.post<{ Params: { id: string }; Body: { delta?: unknown } }>('/api/items/:id/move', async (req, reply) => {
     const delta = req.body?.delta;
     if (typeof delta !== 'number' || !Number.isInteger(delta)) return reply.code(400).send({ error: 'Need a whole-number delta.' });

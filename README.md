@@ -199,8 +199,8 @@ Tasks, and every item's history and flags, stay in the database.
   Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
   double-click resets it); the width is kept.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives, their
-    sub-initiatives and threads (at each level initiatives first, then threads, each in its folders'
-    order on disk, by name, so nothing moves as you work), and each thread's
+    sub-initiatives and threads (at each level initiatives first, by folder name, then threads in
+    the order you put them, kept as `order:` in each `thread.md`; nothing moves as you work), and each thread's
     files (▸ unfolds them). Each kind has its icon: a box for a project and a flag for an initiative,
     in their colour; a needle and thread for a thread, in its stage's colour (grey concept, blue
     exploration, green execution), the stage named only when you point at it. The icons show in the inspector and
@@ -209,7 +209,9 @@ Tasks, and every item's history and flags, stay in the database.
     picking what when there's a choice (an initiative in a project; a thread, sub-initiative or task in
     an initiative; a task in a thread). What you add is selected.
     **Drag** an initiative or thread onto the project or an initiative to move it there (its folder
-    moves too); only rows that can take it light up, and the one that took it unfolds.
+    moves too); only rows that can take it light up, and the one that took it unfolds. Drag a thread
+    onto the top or bottom half of another thread to put it just before or after it (a line shows
+    where), under that thread's initiative if it's another one.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
     holds ✎ to rename it in a dialog, its 📂, and ⤢ for an initiative): a thread's stage as a pill in
     its colour, its description (saved when you leave the box), what's inside

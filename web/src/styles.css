@@ -833,7 +833,15 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Dragging in the explorer: what's moving dims, what would take it lights up. */
 .node-row[draggable='true'] { cursor: grab; }
 .node-row.drag-source { opacity: 0.45; }
-.tree.dragging .node-row:hover:not(.drop-target) { background: none; box-shadow: none; }
-.tree.dragging .node-row:hover:not(.drop-target) .node-title { color: inherit; }
+.tree.dragging .node-row:hover:not(.drop-into) { background: none; box-shadow: none; }
+.tree.dragging .node-row:hover:not(.drop-into) .node-title { color: inherit; }
 .tree.dragging .node-add { opacity: 0; }
-.node-row.drop-target { background: color-mix(in srgb, var(--brass) 22%, var(--panel-2)); box-shadow: inset 0 0 0 1px var(--brass); }
+.node-row.drop-into { background: color-mix(in srgb, var(--brass) 22%, var(--panel-2)); box-shadow: inset 0 0 0 1px var(--brass); }
+.tree.dragging .node-row.drop-before:hover, .tree.dragging .node-row.drop-after:hover { background: none; box-shadow: none; }
+/* A thread going just before or after another: a line where it would land, from the row's indent. */
+.node-row.drop-before::before, .node-row.drop-after::after {
+  content: ''; position: absolute; left: calc(var(--depth, 0) * 16px + 4px); right: 4px; height: 2px; border-radius: 1px;
+  background: var(--brass); pointer-events: none;
+}
+.node-row.drop-before::before { top: -1px; }
+.node-row.drop-after::after { bottom: -1px; }

@@ -118,6 +118,21 @@ describe('projects folder', () => {
     expect(existsSync(path.join(root, 'P', 'I', 'E', 'entry.md'))).toBe(false);
   });
 
+  it('keeps threads in the order you put them, and moves a folder placed beside one elsewhere', async () => {
+    const store = await load();
+    const a = await store.add({ kind: 'initiative', title: 'A' });
+    const b = await store.add({ kind: 'initiative', title: 'B' });
+    const [x, y, z] = [await store.add({ kind: 'thread', title: 'x', parentId: a.id }), await store.add({ kind: 'thread', title: 'y', parentId: a.id }), await store.add({ kind: 'thread', title: 'z', parentId: a.id })];
+    const w = await store.add({ kind: 'thread', title: 'w', parentId: b.id });
+    await store.place(z.id, x.id, false);
+    await store.place(w.id, y.id, true);
+    const titles = (s: ItemStore, pid: string) => s.list().filter((i) => i.parentId === pid).map((i) => i.title);
+    expect(titles(store, a.id)).toEqual(['z', 'x', 'y', 'w']);
+    expect(existsSync(path.join(root, 'A', 'w', 'thread.md'))).toBe(true);
+    expect(titles(await load(), a.id)).toEqual(['z', 'x', 'y', 'w']);
+    await expect(store.place(x.id, a.id, true)).rejects.toThrow('beside another');
+  });
+
   it('keeps a thread’s stage when you set it', async () => {
     const store = await load();
     const init = await store.add({ kind: 'initiative', title: 'I' });

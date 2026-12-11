@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { byFolder, canHold, canMoveInto, childrenOf, descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
@@ -14,25 +14,47 @@ function select(id: string) {
   go({ kind: 'tab', tab: 'projects', focus: id });
 }
 
-/** What a folder item holds, as the explorer lists it: sub-initiatives, then threads, each in their folders' order on disk, so nothing jumps. */
+/**
+ * What a folder item holds, as the explorer lists it: sub-initiatives by folder name, then threads in
+ * the order you put them (their `order:` on disk), so nothing jumps.
+ */
 function folderChildren(items: readonly Item[], parentId: string | null): Item[] {
-  const kids = childrenOf(items, parentId).sort(byFolder);
-  return [...kids.filter((k) => k.kind === 'initiative'), ...kids.filter((k) => k.kind === 'thread')];
+  const kids = childrenOf(items, parentId);
+  return [...kids.filter((k) => k.kind === 'initiative').sort(byFolder), ...kids.filter((k) => k.kind === 'thread')];
 }
 
-/** Dragging an initiative or thread onto what should hold it moves it there. */
+/** Where a drop lands: into a row (the project or an initiative), or just before or after a thread. */
+type DropAt = 'into' | 'before' | 'after';
+
+/**
+ * Dragging in the explorer: an initiative or thread dropped onto what can hold it moves it there; a
+ * thread dropped on the top or bottom half of another thread goes just before or after it (moving under
+ * that one's parent if need be).
+ */
 interface Drag {
-  /** What's being dragged, and the row it's over (only one that can take it). */
+  /** What's being dragged, and where it would land (only somewhere that can take it). */
   item: Item | null;
-  over: string | null;
+  over: { id: string; at: DropAt } | null;
   rowProps: (target: Item) => HTMLAttributes<HTMLDivElement>;
   handleProps: (item: Item) => HTMLAttributes<HTMLDivElement>;
 }
 
-function useDrag(items: readonly Item[], onMoved: (item: Item, into: Item) => void, onError: (m: string | null) => void): Drag {
+function useDrag(items: readonly Item[], onInto: (into: Item) => void, onError: (m: string | null) => void): Drag {
   const [item, setItem] = useState<Item | null>(null);
-  const [over, setOver] = useState<string | null>(null);
-  const takes = (target: Item) => item !== null && canMoveInto(items, item, target);
+  const [over, setOver] = useState<{ id: string; at: DropAt } | null>(null);
+  const landing = (target: Item, e: DragEvent<HTMLDivElement>): DropAt | null => {
+    if (!item) return null;
+    if (item.kind === 'thread' && target.kind === 'thread') {
+      if (target.id === item.id) return null;
+      const box = e.currentTarget.getBoundingClientRect();
+      return e.clientY < box.top + box.height / 2 ? 'before' : 'after';
+    }
+    return canMoveInto(items, item, target) ? 'into' : null;
+  };
+  const stop = () => {
+    setItem(null);
+    setOver(null);
+  };
   return {
     item,
     over,
@@ -41,43 +63,45 @@ function useDrag(items: readonly Item[], onMoved: (item: Item, into: Item) => vo
         ? {
             draggable: true,
             onDragStart: (e) => {
+              e.stopPropagation();
               e.dataTransfer.effectAllowed = 'move';
               e.dataTransfer.setData('text/plain', it.title);
               setItem(it);
             },
-            onDragEnd: () => {
-              setItem(null);
-              setOver(null);
-            },
+            onDragEnd: stop,
           }
         : {},
     rowProps: (target) => ({
       onDragOver: (e) => {
-        if (!takes(target)) return;
+        const at = landing(target, e);
+        if (!at) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
-        if (over !== target.id) setOver(target.id);
+        if (over?.id !== target.id || over.at !== at) setOver({ id: target.id, at });
       },
       onDragLeave: (e) => {
         const to = e.relatedTarget;
-        if (over === target.id && !(to instanceof Element && e.currentTarget.contains(to))) setOver(null);
+        if (over?.id === target.id && !(to instanceof Element && e.currentTarget.contains(to))) setOver(null);
       },
       onDrop: (e) => {
         e.preventDefault();
         const moving = item;
-        setItem(null);
-        setOver(null);
-        if (!moving || !canMoveInto(items, moving, target)) return;
-        api.updateItem(moving.id, { parentId: target.id }).then(
-          () => {
-            onError(null);
-            onMoved(moving, target);
-          },
+        const at = landing(target, e);
+        stop();
+        if (!moving || !at) return;
+        const done = at === 'into' ? api.updateItem(moving.id, { parentId: target.id }).then(() => onInto(target)) : api.placeItem(moving.id, target.id, at === 'after');
+        done.then(
+          () => onError(null),
           (err: Error) => onError(err.message),
         );
       },
     }),
   };
+}
+
+/** The class a row gets while something would land on it. */
+function dropClass(drag: Drag, id: string): string {
+  return drag.over?.id === id ? ` drop-${drag.over.at}` : '';
 }
 
 /**
@@ -129,7 +153,7 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
   const drag = useDrag(
     items,
     // What took it unfolds, so you see where it went.
-    (_, into) =>
+    (into) =>
       setFlipped((cur) => {
         const next = new Set(cur);
         next.delete(into.id);
@@ -148,7 +172,7 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
           <ul className={`tree${drag.item ? ' dragging' : ''}`} role="tree">
             {project && (
               <li role="treeitem" aria-selected={shown?.id === project.id}>
-                <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}${drag.over === project.id ? ' drop-target' : ''}`} {...drag.rowProps(project)}>
+                <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}${dropClass(drag, project.id)}`} {...drag.rowProps(project)}>
                   <button type="button" id={`node-${project.id}`} className="node node-project" onClick={() => select(project.id)}>
                     <ItemIcon item={project} />
                     <span className="node-title">{project.title}</span>
@@ -319,7 +343,7 @@ function Node({
   return (
     <li role="treeitem" aria-expanded={hasKids ? open : undefined} aria-selected={isSelected}>
       <div
-        className={`node-row${isSelected && !file ? ' selected' : ''}${drag.over === item.id ? ' drop-target' : ''}${drag.item?.id === item.id ? ' drag-source' : ''}`}
+        className={`node-row${isSelected && !file ? ' selected' : ''}${dropClass(drag, item.id)}${drag.item?.id === item.id ? ' drag-source' : ''}`}
         style={pad}
         {...drag.rowProps(item)}
         {...drag.handleProps(item)}

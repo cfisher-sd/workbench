@@ -367,6 +367,19 @@ export function pathOf(items: readonly Item[], id: string): Item[] {
 }
 
 /** Moves `id` up (negative) or down (positive) among its siblings, keeping everything else in place. */
+/**
+ * Puts an item just before or after another, under the other's parent: the list's order among siblings
+ * is the order they're kept in (a folder item's `order:`).
+ */
+export function placeBeside(items: readonly Item[], id: string, besideId: string, after: boolean): Item[] {
+  const item = items.find((i) => i.id === id);
+  const beside = items.find((i) => i.id === besideId);
+  if (!item || !beside || item === beside) return [...items];
+  const out = items.filter((i) => i.id !== id);
+  out.splice(out.indexOf(beside) + (after ? 1 : 0), 0, item.parentId === beside.parentId ? item : { ...item, parentId: beside.parentId });
+  return out;
+}
+
 export function moveAmongSiblings(items: readonly Item[], id: string, delta: number): Item[] {
   const item = items.find((i) => i.id === id);
   if (!item) return [...items];

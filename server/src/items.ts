@@ -8,6 +8,7 @@ import {
   makeLink,
   MAX_LINKS,
   moveAmongSiblings,
+  placeBeside,
   normalizeItems,
   sameTarget,
   type HistoryEntry,
@@ -312,6 +313,21 @@ export class ItemStore {
     const r = fn(this.items);
     if (r.changed) await this.save(r.items);
     return r.changed;
+  }
+
+  /** Puts a thread (or other item) just before or after another of its kind, moving it under that one's parent if need be. */
+  async place(id: string, besideId: string, after: boolean): Promise<void> {
+    const item = this.get(id);
+    const beside = this.get(besideId);
+    if (item.id === beside.id) return;
+    if (beside.kind !== item.kind) throw new ItemError(400, `Place ${KIND_NAME[item.kind]} beside another, not beside ${KIND_NAME[beside.kind]}.`);
+    let next = placeBeside(this.items, id, besideId, after);
+    if (beside.parentId !== item.parentId) {
+      this.checkParent(id, item.kind, beside.parentId);
+      const at = this.now().toISOString();
+      next = next.map((i) => (i.id === id ? { ...i, updatedAt: at } : i));
+    }
+    await this.save(next);
   }
 
   async move(id: string, delta: number): Promise<void> {

@@ -102,6 +102,16 @@ describe('items API', () => {
     expect(items.find((i: { id: string }) => i.id === t.id).parentId).toBe(a.id);
   });
 
+  it('places a thread beside another, and refuses a bad place', async () => {
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'I' })).json();
+    const one = (await call('POST', '/api/items', { kind: 'thread', title: 'one', parentId: init.id })).json();
+    const two = (await call('POST', '/api/items', { kind: 'thread', title: 'two', parentId: init.id })).json();
+    const list = (await call('POST', `/api/items/${two.id}/place`, { beside: one.id, after: false })).json();
+    expect(list.filter((i: { parentId: string }) => i.parentId === init.id).map((i: { title: string }) => i.title)).toEqual(['two', 'one']);
+    expect((await call('POST', `/api/items/${two.id}/place`, { beside: one.id })).statusCode).toBe(400);
+    expect((await call('POST', `/api/items/${two.id}/place`, { beside: init.id, after: true })).statusCode).toBe(400);
+  });
+
   it('refuses bad input', async () => {
     expect((await call('POST', '/api/items', { kind: 'task', title: ' ' })).statusCode).toBe(400);
     expect((await call('POST', '/api/items', { kind: 'epic', title: 'X' })).statusCode).toBe(400);
