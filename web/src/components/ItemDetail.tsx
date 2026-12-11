@@ -213,7 +213,7 @@ export function ItemDetail({
             Reopen
           </button>
         )}
-        {kinds.length > 1 && (
+        {kinds.length > 1 && !inspector && (
           <select className="kind-select" aria-label="Kind" title="What it is" value={item.kind} onChange={(e) => act(api.updateItem(item.id, { kind: e.target.value as ItemKind }))}>
             {kinds.map((k) => (
               <option key={k} value={k}>
