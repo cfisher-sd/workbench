@@ -681,7 +681,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .explorer { padding: 8px 6px; }
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree-empty { padding: 10px 12px; }
-.node-row { display: flex; align-items: center; padding-left: calc(var(--depth, 0) * 16px); border-radius: 6px; }
+.node-row { display: flex; align-items: center; border-radius: 6px; }
+.node-row > .node-twist { margin-left: calc(var(--depth, 0) * 16px); }
 .node-row { position: relative; transition: background 0.08s; }
 .node-row:hover { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
 .node-row:hover .node-title { color: var(--brass); }
@@ -801,7 +802,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tree.dragging .node-row.drop-before:hover, .tree.dragging .node-row.drop-after:hover { background: none; box-shadow: none; }
 /* A thread going just before or after another: a line where it would land, from the row's indent. */
 .node-row.drop-before::before, .node-row.drop-after::after {
-  content: ''; position: absolute; left: calc(var(--depth, 0) * 16px + 4px); right: 4px; height: 2px; border-radius: 1px;
+  content: ''; position: absolute; left: calc(var(--gutter-w) + var(--depth, 0) * 16px + 4px); right: 4px; height: 2px; border-radius: 1px;
   background: var(--brass); pointer-events: none;
 }
 .node-row.drop-before::before { top: -1px; }
@@ -934,12 +935,16 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-start { display: inline-flex; gap: 8px; align-items: center; margin-top: 6px; }
 .work-summary { margin: 4px 0; font-weight: 600; font-size: 15px; }
 .work-inspect .inspect-section:first-child { border-top: 0; margin-top: 0; }
-/* What's left on a row: open tasks, and tickets not done. */
-.row-status { flex: none; display: inline-flex; gap: 8px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
-.row-stat { display: inline-flex; align-items: center; gap: 3px; }
-.row-stat svg { display: block; }
 .stat-work { color: var(--execution); }
 
 .tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: color-mix(in srgb, var(--text) 55%, var(--panel)); }
 .item-icon { flex: none; color: color-mix(in srgb, var(--text) 82%, var(--panel)); }
 .project-panel { padding-top: 28px; }
+
+/* The explorer's left-hand columns: open tasks, open work, the agent's light; then the tree. */
+.tree { --gutter-w: 74px; }
+.row-gutter { flex: none; align-self: stretch; width: var(--gutter-w); display: grid; grid-template-columns: 28px 28px 18px; align-items: center; border-right: 1px solid color-mix(in srgb, var(--line) 70%, transparent); margin-right: 4px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.gutter-cell { display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.gutter-cell svg { display: block; flex: none; }
+.gutter-agent { gap: 3px; }
+.gutter-agent .chat-dot { width: 7px; height: 7px; }

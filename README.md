@@ -232,9 +232,9 @@ files, so it doesn't move a thread along.
   - **The explorer**, on the left, is laid out like its folder, starting at the project's initiatives (the project itself is the breadcrumb above, which opens it in the inspector): its initiatives, their
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
-    files (▸ unfolds them). Rows carry no icons, only, just before the
-    name, what's left: a square with the count of unticked tasks, and a wrench with the count of
-    work items not done. A row's stage (violet parent, grey concept, blue exploration, green work) is
+    files (▸ unfolds them). Rows carry no icons. Down the pane's left side run three
+    narrow columns, lined up on every row, before the tree: unticked tasks (a square and a count),
+    work items not done (a wrench and a count), and the row's agent light. A row's stage (violet parent, grey concept, blue exploration, green work) is
     named when you point at it. An initiative looks like a thread: it is one, holding others.
     Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
     than a concept. Its needle-and-thread icon, in its stage's colour, shows in the inspector and
@@ -316,7 +316,7 @@ files, so it doesn't move a thread along.
     A chat follows its item's folder: if the folder was renamed or moved since it last ran, Resume moves
     it there first, with its conversation (Claude Code files conversations by folder, in
     `~/.claude/projects`).
-    In the explorer, a row with a chat has a light for it: **red, pulsing** when it needs you (a
+    In the explorer's agent column, a row with a chat has a light for it: **red, pulsing** when it needs you (a
     permission or a question), **green** when it's finished its turn, **brass, breathing** while it
     works, grey at the prompt, a hollow ring when it isn't running. A folded row shows a ring in the
     colour of the most pressing running chat under it.

@@ -227,29 +227,42 @@ const AGENT_MIN = 360;
  * brass (breathing) while it works, grey at the prompt, a hollow ring when it isn't running. `inside`:
  * the most pressing chat under a folded row, drawn as a ring.
  */
-/** What's left on a row: its open tasks (in tasks.md) and its open work items (tickets not done). */
-function RowStatus({ item, items }: { item: Item; items: readonly Item[] }) {
+/**
+ * The explorer's left-hand columns, the same width on every row so they line up down the pane:
+ * open tasks (in tasks.md), work items not done (tickets), then its agent: its own chat's light, or
+ * the most pressing chat under it while it's folded.
+ */
+function RowGutter({ item, items, own, within }: { item: Item; items: readonly Item[]; own?: ChatLight; within?: ChatLight }) {
   const tasks = item.taskList.filter((t) => !t.done).length;
   const work = workItemsOf(items, item.id).filter((w) => w.status === 'open').length;
-  if (tasks === 0 && work === 0) return null;
+  const taskLabel = `${tasks} open task${tasks === 1 ? '' : 's'}`;
+  const workLabel = `${work} ticket${work === 1 ? '' : 's'} not done`;
   return (
-    <span className="row-status">
-      {tasks > 0 && (
-        <span className="row-stat stat-tasks" title={`${tasks} open task${tasks === 1 ? '' : 's'}`} aria-label={`${tasks} open task${tasks === 1 ? '' : 's'}`}>
-          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-            <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
-          </svg>
-          {tasks}
-        </span>
-      )}
-      {work > 0 && (
-        <span className="row-stat stat-work" title={`${work} ticket${work === 1 ? '' : 's'} not done`} aria-label={`${work} ticket${work === 1 ? '' : 's'} not done`}>
-          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a1.8 1.8 0 0 0 2.5 2.5l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.5 2.5-2.4-.6-.6-2.4Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-          </svg>
-          {work}
-        </span>
-      )}
+    <span className="row-gutter">
+      <span className="gutter-cell stat-tasks" title={tasks ? taskLabel : undefined}>
+        {tasks > 0 && (
+          <>
+            <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            </svg>
+            <span aria-label={taskLabel}>{tasks}</span>
+          </>
+        )}
+      </span>
+      <span className="gutter-cell stat-work" title={work ? workLabel : undefined}>
+        {work > 0 && (
+          <>
+            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a1.8 1.8 0 0 0 2.5 2.5l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.5 2.5-2.4-.6-.6-2.4Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+            </svg>
+            <span aria-label={workLabel}>{work}</span>
+          </>
+        )}
+      </span>
+      <span className="gutter-cell gutter-agent">
+        {own && <ChatDot light={own} />}
+        {within && <ChatDot light={within} inside />}
+      </span>
     </span>
   );
 }
@@ -331,17 +344,15 @@ function Node({
         {...drag.rowProps(item)}
         {...drag.handleProps(item)}
       >
+        <RowGutter item={item} items={items} own={lights.own.get(item.id)} within={open ? undefined : lights.within.get(item.id)} />
         <button type="button" className="node-twist" aria-label={open ? `Fold ${item.title}` : `Unfold ${item.title}`} disabled={!hasKids} onClick={() => flip(item.id)}>
           {hasKids && <span className={`chevron${open ? ' open' : ''}`} aria-hidden="true" />}
         </button>
         <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => showItem(item.id)} onDoubleClick={() => hasKids && flip(item.id)}
           title={stage ? `${item.title} · ${STAGE_TITLES[stage]}` : undefined}
         >
-          <RowStatus item={item} items={items} />
           <span className="node-title">{item.title}</span>
           {stage && <span className="visually-hidden">, {STAGE_TITLES[stage]}</span>}
-          {!open && lights.within.has(item.id) && <ChatDot light={lights.within.get(item.id)!} inside />}
-          {lights.own.has(item.id) && <ChatDot light={lights.own.get(item.id)!} />}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}
         </button>
         <RowActions item={item} onAdd={onAdd} onError={onError} />
@@ -352,6 +363,7 @@ function Node({
             ? item.files.map((f) => (
                 <li key={f} role="treeitem" aria-selected={isSelected && file === f}>
                   <div className={`node-row${isSelected && file === f ? ' selected' : ''}`} style={{ '--depth': depth + 1 } as CSSProperties}>
+                    <span className="row-gutter" aria-hidden="true" />
                     <span className="node-twist" aria-hidden="true" />
                     <button type="button" className="node node-file" title={f} onClick={() => openFile(item, f)}>
                       <span className="node-icon file" aria-hidden="true">
