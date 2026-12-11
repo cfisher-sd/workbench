@@ -284,7 +284,7 @@ function Node({
         {...drag.handleProps(item)}
       >
         <button type="button" className="node-twist" aria-label={open ? `Fold ${item.title}` : `Unfold ${item.title}`} disabled={!hasKids} onClick={() => flip(item.id)}>
-          {hasKids ? (open ? '▾' : '▸') : ''}
+          {hasKids && <span className={`chevron${open ? ' open' : ''}`} aria-hidden="true" />}
         </button>
         <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => showItem(item.id)} onDoubleClick={() => hasKids && flip(item.id)}
           title={stage ? `${item.title} · ${STAGE_TITLES[stage]}` : undefined}

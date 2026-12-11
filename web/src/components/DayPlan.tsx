@@ -151,7 +151,7 @@ function PlanRow({ e, slackTeam, mark, sessions, onError }: { e: PlanEntry; slac
           {e.score && <ScoreBadge score={e.score} />}
           <button type="button" className="plan-row-title plan-toggle" aria-expanded={!collapsed} onClick={() => setFolded(!collapsed)}>
             <span className="plan-caret" aria-hidden="true">
-              {collapsed ? '▸' : '▾'}
+              <span className={`chevron${collapsed ? '' : ' open'}`} />
             </span>{' '}
             <strong>{s.title}</strong>
             {e.tagged && (

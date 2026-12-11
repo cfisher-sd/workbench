@@ -67,7 +67,7 @@ export function JiraInbox({
             onClick={toggle}
           >
             <span className="fold-arrow" aria-hidden="true">
-              {folded ? "▸" : "▾"}
+              <span className={`chevron${folded ? '' : ' open'}`} />
             </span>
             New from Jira <span className="count">{jira.inbox.length}</span>
           </button>
