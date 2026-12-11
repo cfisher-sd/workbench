@@ -19,7 +19,8 @@ import { WrapUpError, WrapUpService } from './wrapups.ts';
 import { PrReviewError, PrReviewService } from './prReview.ts';
 import { BackupService } from './backup.ts';
 import { run } from './exec.ts';
-import { Git } from './git.ts';
+import { Git, realPath } from './git.ts';
+import { openUnity, type UnityOpener } from './unity.ts';
 import { GitHub } from './github.ts';
 import { ReviewService } from './reviews.ts';
 import { ClaudeBridge } from './claudeBridge.ts';
@@ -61,6 +62,8 @@ export interface AppOptions {
   logger?: boolean;
   /** Opens a folder in Finder. Tests pass a fake. */
   openFolder?: (dir: string) => Promise<void>;
+  /** Opens a Unity project in its editor. Tests pass a fake. */
+  openUnity?: UnityOpener;
   /** Sends a macOS notification. Tests pass a fake. */
   notify?: Notifier;
   /** Plays an alert sound. Tests pass a fake. */
@@ -1192,6 +1195,27 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const file = req.query.file;
     if (typeof file !== 'string' || !file || file.length > 1000) return reply.code(400).send({ error: 'Which file?' });
     return agents.diff(req.params.id, file);
+  });
+  // Test locally: a work session's branch checked out in a checkout with a Unity project, then Unity opened on it.
+  // Answers { uncommitted } without doing anything when the worktree has changes that wouldn't come along.
+  app.post<{ Params: { id: string }; Body: { repoId?: unknown; force?: unknown } }>('/api/agents/sessions/:id/test', async (req, reply) => {
+    const s = agents.get(req.params.id);
+    const repos = settings.get().agents.repos;
+    const host = repos.find((r) => r.id === s.repoId);
+    if (s.kind !== 'agent' || !s.branch || !s.worktree || !host) return reply.code(400).send({ error: 'Only an agent session’s branch can be tested.' });
+    const target = repos.find((r) => r.id === req.body?.repoId && r.unityProject);
+    if (!target) return reply.code(400).send({ error: 'Pick a checkout with a Unity project (Settings → Agents).' });
+    if (realPath(target.path) === realPath(s.worktree)) return reply.code(400).send({ error: 'That’s the session’s own worktree.' });
+    const left = await git.uncommitted(s.worktree);
+    if (left > 0 && req.body?.force !== true) return { uncommitted: left };
+    const done = await git.checkoutForTest(host.path, s.branch, target.path, () => undefined);
+    try {
+      const unity = await (opts.openUnity ?? openUnity)(path.join(target.path, target.unityProject));
+      return { ...done, branch: s.branch, target: target.name, unity, unityError: null };
+    } catch (err) {
+      // The checkout happened; say why Unity didn't open rather than failing the whole thing.
+      return { ...done, branch: s.branch, target: target.name, unity: null, unityError: err instanceof Error ? err.message : String(err) };
+    }
   });
   app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/push', async (req) => {
     await agents.push(req.params.id);

@@ -72,6 +72,8 @@ function RepoCard({ repo, onSave, onRemove }: { repo: Repo; onSave: (r: Repo) =>
         <code className="path">{repo.path}</code>
         <label htmlFor={`r-${repo.id}-name`}>Name</label>
         <input id={`r-${repo.id}-name`} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+        <label htmlFor={`r-${repo.id}-unity`}>Unity project</label>
+        <input id={`r-${repo.id}-unity`} value={draft.unityProject} placeholder="CubeUnity (leave empty if none)" onChange={(e) => set({ unityProject: e.target.value })} />
         <span>Worktrees</span>
         <label className="check">
           <input type="checkbox" checked={draft.hostsWorktrees} onChange={(e) => set({ hostsWorktrees: e.target.checked })} /> New sessions make worktrees from this checkout
@@ -140,7 +142,7 @@ function AddRepo({ existing, onAdd }: { existing: Repo[]; onAdd: (r: Repo) => Pr
     const name = p.split('/').pop() ?? 'repo';
     let id = slugify(name);
     for (let n = 2; existing.some((x) => x.id === id); n++) id = `${slugify(name)}-${n}`;
-    await onAdd({ id, name, path: p, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: '', sparse: false, defaultDirs: [], presets: [] });
+    await onAdd({ id, name, path: p, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: '', sparse: false, defaultDirs: [], presets: [], unityProject: '' });
     setPath('');
     setMsg({ ok: true, text: `${r.message} Added; set it up above.` });
   };

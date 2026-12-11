@@ -100,6 +100,11 @@ export const api = {
   startClaude: (id: string, size?: { cols: number; rows: number }) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/start`, size ?? {}),
   interruptClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/interrupt`, {}),
   closeClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/close`, {}),
+  testSession: (id: string, repoId: string, force = false) =>
+    request<
+      | { uncommitted: number }
+      | { branch: string; target: string; previous: string; stashed: string | null; detached: boolean; unity: { version: string; already: boolean } | null; unityError: string | null }
+    >('POST', `/api/agents/sessions/${encodeURIComponent(id)}/test`, { repoId, force }),
   removeSession: (id: string, o: { worktree: boolean; branch: boolean }) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/remove`, o),
   slack: () => request<SlackState>('GET', '/api/slack'),
   refreshSlack: () => request<SlackState>('POST', '/api/slack/refresh', {}),

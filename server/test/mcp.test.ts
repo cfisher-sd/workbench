@@ -30,7 +30,7 @@ beforeEach(async () => {
   writeFileSync(fakeClaude, '#!/bin/sh\necho "FAKE $*"\nwhile read line; do echo "got:$line"; done\n', { mode: 0o755 });
   built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude });
   const settings = (await call('GET', '/api/settings')).json();
-  const repo = { id: 'app', name: 'app', path: path.join(dir, 'app'), hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [] };
+  const repo = { id: 'app', name: 'app', path: path.join(dir, 'app'), hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [], unityProject: '' };
   await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo] } });
 });
 

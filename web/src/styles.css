@@ -948,3 +948,8 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .row-menu button.danger:hover, .row-menu button.danger:focus-visible { color: var(--red); }
 .row-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .node-row.menu-on { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--brass-dim); }
+/* Test locally: a button per checkout with a Unity project, then what it did. */
+.test-locally { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.test-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.test-done { margin: 0; line-height: 1.5; }
+.error-text { color: var(--red); }

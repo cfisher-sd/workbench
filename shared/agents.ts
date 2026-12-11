@@ -31,6 +31,11 @@ export interface Repo {
   sparse: boolean;
   defaultDirs: string[];
   presets: SparsePreset[];
+  /**
+   * The Unity project inside the checkout, like `CubeUnity`; empty when it has none. A checkout with one
+   * is a place to test a work item's branch: "Test in <name>" checks the branch out there and opens Unity.
+   */
+  unityProject: string;
 }
 
 export interface AgentSettings {
@@ -254,6 +259,7 @@ function normalizeRepo(raw: unknown): Repo | null {
     sparse: r.sparse === true,
     defaultDirs: cleanDirs(r.defaultDirs),
     presets,
+    unityProject: cleanDirs([r.unityProject])[0] ?? '',
   };
 }
 
@@ -545,4 +551,15 @@ function clip(s: string, max: number): string {
 
 function indent(s: string, pad: string): string {
   return s.split('\n').map((l) => `${pad}${l}`).join('\n');
+}
+
+/** The editor version in a Unity project's `ProjectSettings/ProjectVersion.txt`, like `6000.0.84f1`. */
+export function unityVersionOf(text: string): string | null {
+  const m = /^m_EditorVersion:\s*([0-9][0-9A-Za-z.]*)\s*$/m.exec(text);
+  return m ? m[1]! : null;
+}
+
+/** Where Unity Hub installs an editor version. */
+export function unityAppPath(version: string): string {
+  return `/Applications/Unity/Hub/Editor/${version}/Unity.app`;
 }

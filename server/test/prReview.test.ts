@@ -83,7 +83,7 @@ beforeEach(async () => {
   );
   built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, ghBin: gh, pythonBin: py });
   const settings = (await call('GET', '/api/settings')).json();
-  const repo = { id: 'cube', name: 'cube', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: false, defaultDirs: [], presets: [] };
+  const repo = { id: 'cube', name: 'cube', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: false, defaultDirs: [], presets: [], unityProject: '' };
   await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo], permissionMode: 'auto' } });
 });
 

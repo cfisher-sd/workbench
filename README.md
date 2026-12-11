@@ -274,8 +274,8 @@ files, so it doesn't move a thread along.
     artifact or a file opens exploration, a ticket opens work. A description alone doesn't: that's the
     concept.
     **Work items** are the Jira tickets that carry a thread or initiative out, as many as it needs, each
-    with its own agent. **+** on Work's header asks for a ticket's key or link (or press **Create in
-    Jira**); any ticket linked to a thread or initiative, by you, a chat or Jira's auto-sort, becomes one.
+    with its own agent. **+** on Work's header asks for a ticket's key or link (or press **Create
+    ticket**); any ticket linked to a thread or initiative, by you, a chat or Jira's auto-sort, becomes one.
     Each is a tracked task under it holding the ticket, named after the ticket's summary; there's no
     folder for it (its agent works in a worktree of your repo, not the projects folder), and no work
     item without a ticket (a to-do without one belongs in Tasks). Work shows them as cards in
@@ -289,7 +289,16 @@ files, so it doesn't move a thread along.
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
     without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). **More choices** opens the Agents
-    tab's form for a branch or folders of your own. A thread or initiative closes once all its work
+    tab's form for a branch or folders of your own. **Test in <checkout>** (one button per repo with a
+    Unity project, under its agent's branch) tries the agent's work in Unity in one press: it checks the
+    branch out in that checkout and opens Unity on it (the editor version the project asks for, from Unity
+    Hub; if Unity already has it open, it's brought forward and picks the change up). Only what's committed
+    comes along, so if the worktree has uncommitted changes it asks first. The checkout's own changes are
+    stashed (`workbench: before testing <branch>`; put back if the switch fails) and it says what branch it
+    was on. In a separate clone the branch is fetched from the worktree's repo and switched to (pressing
+    again after the agent commits more fast-forwards it; commits of your own there on that branch are never
+    overwritten). The checkout hosting the worktree can't have the branch out twice, so it gets the
+    branch's commit with a detached HEAD instead. A thread or initiative closes once all its work
     items' tickets are done in Jira. Tickets linked straight on a thread by an older Workbench moved to
     work items when it started.
     Other tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and
@@ -394,7 +403,8 @@ session** on the Agents tab.
 - **Repos** (Settings → Agents): each is a full checkout. One that **makes worktrees** hosts new
   sessions; one that doesn't is only listed on the Worktrees page. Per repo: the worktree folder
   (default `<checkout>-worktrees/`), base branch (`main`, so branches start from `origin/main`), branch
-  prefix (`cfish/`), and **sparse**: check out only some folders, with default folders and presets.
+  prefix (`cfish/`), **sparse**: check out only some folders, with default folders and presets, and its
+  **Unity project** (like `CubeUnity`; empty if none), which makes it a place to test work items' branches.
 - **Making a session:** Workbench fetches `origin/<base>`, makes branch
   `<prefix><ticket>-<slug>` (lowercase; the ticket is the item's first Jira link) with no upstream, and a
   worktree at `<worktree folder>/<ticket>-<slug>`. A sparse one is made with

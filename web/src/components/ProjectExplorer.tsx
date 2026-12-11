@@ -160,7 +160,7 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
               <FileView item={shown} path={file} close={() => setOpened(null)} />
             ) : (
               shown.kind === 'task' ? (
-                <WorkInspector key={shown.id} item={shown} thread={items.find((i) => i.id === shown.parentId) ?? null} session={workSession(sessions, shown.id)} onError={setError} />
+                <WorkInspector key={shown.id} item={shown} thread={items.find((i) => i.id === shown.parentId) ?? null} session={workSession(sessions, shown.id)} repos={repos} onError={setError} />
               ) : (
                 <Inspector key={shown.id} item={shown} items={items} sessions={sessions} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
               )
