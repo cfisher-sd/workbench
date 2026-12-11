@@ -998,6 +998,13 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .env-terminal { height: 320px; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .env-terminal .terminal-wrap { flex: 1; min-width: 0; }
 .env-runs ul { margin: 6px 0 0; padding-left: 18px; }
+/* The tab: environments side by side, each the full height, a running server's output taking what's left. */
+.page.environments-page { max-width: none; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding-bottom: 16px; }
+.environments-page .env-cards { flex: 1; min-height: 0; display: flex; gap: 20px; margin-top: 4px; overflow-x: auto; }
+.environments-page .env-card { flex: 1 1 0; min-width: 400px; min-height: 0; overflow-y: auto; }
+.environments-page .env-server { flex: 1; min-height: 0; }
+.environments-page .env-log { flex: 1; min-height: 0; }
+.environments-page .env-terminal { flex: 1; height: auto; min-height: 220px; }
 .ticket-env { margin-top: 10px; }
 .env-head { position: relative; }
 .env-close { position: absolute; top: -4px; right: -6px; opacity: 1; }

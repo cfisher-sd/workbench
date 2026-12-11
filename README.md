@@ -599,7 +599,8 @@ Sessions started before this existed get it the next time you Resume them.
 ## Environments
 
 The **Environments** tab shows your checkouts that have a server solution or a Unity project (Settings
-→ Agents), like cube and cube2, as places to run things. Each card says what it's on (branch, or the
+→ Agents), like cube and cube2, as places to run things, side by side, each the full height of the
+window (a running server's output takes the room that's left). Each card says what it's on (branch, or the
 commit when detached, and how many files are changed), and (after **Test in** on a work item, that
 environment's card shows in its inspector too, compact, until you close it with ×):
 

@@ -127,7 +127,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
       </p>
 
       {env.solution && (
-        <section className="env-section">
+        <section className="env-section env-server">
           <h3>Server</h3>
           <p className="env-status">
             <span className={`env-dot${env.server ? ' on' : live ? ' starting' : ''}`} aria-hidden="true" />
