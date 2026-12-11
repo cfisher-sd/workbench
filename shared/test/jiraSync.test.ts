@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../items.ts';
-import { startTransition, type JiraTicket, type StatusCategory } from '../jira.ts';
+import { reviewTransition, startTransition, type JiraTicket, type StatusCategory } from '../jira.ts';
 import { artifactKeys, inboxKeys, syncItems } from '../jiraSync.ts';
 
 const NOW = new Date('2026-12-09T20:00:00Z');
@@ -112,5 +112,14 @@ describe('startTransition', () => {
     expect(startTransition([t('1', 'Block', 'Blocked', 'indeterminate'), t('2', 'Start', 'In Progress', 'indeterminate'), t('3', 'Done', 'Done', 'done')])?.id).toBe('2');
     expect(startTransition([t('1', 'Review', 'In Review', 'indeterminate'), t('3', 'Done', 'Done', 'done')])?.id).toBe('1');
     expect(startTransition([t('3', 'Done', 'Done', 'done')])).toBeNull();
+  });
+});
+
+describe('reviewTransition', () => {
+  const t = (id: string, name: string, to: string, category: 'new' | 'indeterminate' | 'done') => ({ id, name, to, category });
+  it('picks the move into review once the pull request is up, Ready For Review first', () => {
+    expect(reviewTransition([t('1', 'Block', 'Blocked', 'indeterminate'), t('2', 'Code Review', 'In Review', 'indeterminate'), t('3', 'Send', 'Ready For Review', 'indeterminate')])?.id).toBe('3');
+    expect(reviewTransition([t('1', 'Block', 'Blocked', 'indeterminate'), t('2', 'Code Review', 'In Review', 'indeterminate')])?.id).toBe('2');
+    expect(reviewTransition([t('1', 'Start', 'In Progress', 'indeterminate'), t('3', 'Reviewed', 'Done', 'done')])).toBeNull();
   });
 });

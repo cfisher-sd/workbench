@@ -154,6 +154,13 @@ export const api = {
   diff: (id: string, file: string) => request<{ text: string; cut: boolean }>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/diff?file=${encodeURIComponent(file)}`),
   pushBranch: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/push`, {}),
   refreshPr: (id: string) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/pr/refresh`, {}),
+  ship: (id: string, draft: boolean) =>
+    request<{
+      session: Session;
+      opened: boolean;
+      description: 'added' | 'there' | 'off' | { error: string } | null;
+      moved: { to: string } | { stayed: string } | { error: string } | null;
+    }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/ship`, { draft }),
   openPr: (id: string, b: { title: string; body: string; draft: boolean }) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/pr`, b),
   askForPr: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/pr/ask`, {}),
   finishSession: (id: string) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/finish`, {}),

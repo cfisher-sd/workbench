@@ -414,8 +414,13 @@ export class JiraService {
 
   /** Moves a ticket, then reads it back so its status here is Jira's. */
   async transition(key: string, id: string): Promise<JiraTicket | null> {
+    await (await this.client()).transition(key, id);
+    return this.fresh(key);
+  }
+
+  /** A ticket as Jira has it now (kept here too); null if Jira can't find it. */
+  async fresh(key: string): Promise<JiraTicket | null> {
     const client = await this.client();
-    await client.transition(key, id);
     const me = await client.myself();
     const t = await client.issue(key, me.accountId);
     if (t) {

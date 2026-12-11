@@ -632,3 +632,67 @@ describe('assistant', () => {
     await until(() => built.agents.get(t.id).terminal === false);
   });
 });
+
+describe('push and open a pull request from the ticket', () => {
+  it('opens the PR, puts it in the ticket’s description and moves the ticket to review; again, it only pushes', async () => {
+    // A Jira with SNAP-8 in progress: its description, and moves to review or done.
+    const jira = { description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'AC' }] }] } as unknown, moves: [] as string[], status: 'In Progress' };
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const u = new URL(String(input));
+      if (u.pathname === '/rest/api/3/myself') return json({ accountId: 'me-1', displayName: 'Me' });
+      if (u.pathname === '/rest/api/3/issue/SNAP-8/transitions') {
+        if (init?.method === 'POST') {
+          const id = JSON.parse(String(init.body)).transition.id as string;
+          jira.moves.push(id);
+          if (id === '41') jira.status = 'Ready For Review';
+          return new Response(null, { status: 204 });
+        }
+        return json({
+          transitions: [
+            { id: '21', name: 'Block', to: { name: 'Blocked', statusCategory: { key: 'indeterminate' } } },
+            { id: '41', name: 'Send to review', to: { name: 'Ready For Review', statusCategory: { key: 'indeterminate' } } },
+            { id: '31', name: 'Done', to: { name: 'Done', statusCategory: { key: 'done' } } },
+          ],
+        });
+      }
+      if (u.pathname === '/rest/api/3/issue/SNAP-8' && init?.method === 'PUT') {
+        jira.description = JSON.parse(String(init.body)).fields.description;
+        return new Response(null, { status: 204 });
+      }
+      if (u.pathname === '/rest/api/3/issue/SNAP-8') {
+        return json({ key: 'SNAP-8', fields: { summary: 'Caret', description: jira.description, status: { name: jira.status, statusCategory: { key: 'indeterminate' } }, issuetype: { name: 'Bug', hierarchyLevel: 0 }, updated: '2026-12-11T00:00:00.000+0000' } });
+      }
+      return json({ errorMessages: ['not faked'] }, 404);
+    }) as typeof fetch;
+    await built.app.close();
+    built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data2'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: fakeGh, claudeProjects: path.join(dir, 'claude-projects'), fetchImpl });
+    const settings = (await call('GET', '/api/settings')).json();
+    await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo()], permissionMode: 'auto' } });
+    expect((await call('PUT', '/api/jira/credentials', { site: 'https://example.atlassian.net', email: 'me@example.com', token: 'a-token-long-enough' })).statusCode).toBe(200);
+
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-8' })).json();
+    await built.agents.settled();
+    writeFileSync(path.join(s.worktree, 'Backend', 'a.cs'), 'a2\n');
+    git(s.worktree, 'commit', '-q', '-am', 'Show the caret');
+
+    const r = await call('POST', `/api/agents/sessions/${s.id}/ship`, {});
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ opened: true, session: { pr: { number: 7 } }, moved: { to: 'Ready For Review' } });
+    // In the description, whether this put it there or the automatic add (on the PR appearing) did first.
+    expect(['added', 'there']).toContain(r.json().description);
+    expect(readFileSync(path.join(dir, 'gh-log'), 'utf8')).toContain(`pr create --base main --head ${s.branch} --title SNAP-8: Caret --body Jira: [SNAP-8](https://example.atlassian.net/browse/SNAP-8)`);
+    expect(git(path.join(dir, 'origin'), 'branch', '--list', s.branch)).toContain(s.branch);
+    expect(JSON.stringify(jira.description)).toContain('https://github.com/o/r/pull/7');
+    expect(jira.moves).toEqual(['41']);
+
+    // Pressed again with the PR open: it pushes new commits, and the ticket is left where it is.
+    writeFileSync(path.join(s.worktree, 'Backend', 'a.cs'), 'a3\n');
+    git(s.worktree, 'commit', '-q', '-am', 'More');
+    const again = (await call('POST', `/api/agents/sessions/${s.id}/ship`, {})).json();
+    expect(again).toMatchObject({ opened: false, description: 'there', moved: { stayed: 'Ready For Review' } });
+    expect(jira.moves).toEqual(['41']);
+    expect(git(path.join(dir, 'origin'), 'log', '-1', '--format=%s', s.branch).trim()).toBe('More');
+    expect(readFileSync(path.join(dir, 'gh-log'), 'utf8').match(/pr create/g)).toHaveLength(1);
+  });
+});

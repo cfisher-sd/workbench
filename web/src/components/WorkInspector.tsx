@@ -64,6 +64,7 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
             Branch <code>{session.branch}</code>
             {session.inPlace && <> · works directly in <strong>{repos.find((x) => x.id === session.repoId)?.name ?? session.worktree}</strong></>}
           </p>
+          <Ship session={session} onError={onError} />
           {session.pr ? (
             <p className="small">
               <a href={session.pr.url} target="_blank" rel="noreferrer noopener">
@@ -166,6 +167,104 @@ function Clarifications({ ticketKey }: { ticketKey: string }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+type Shipped = Awaited<ReturnType<typeof api.ship>>;
+
+/**
+ * **Push & open PR**: pushes the agent's branch and opens its pull request (titled and described from the
+ * ticket and its commits, as the Changes panel drafts it), then does Jira's part: the PR goes into the
+ * ticket's description, and the ticket moves to review unless it's there or further along. With a PR
+ * already open, **Push** sends new commits. Asks first: it reaches GitHub and Jira.
+ */
+function Ship({ session, onError }: { session: Session; onError: (m: string | null) => void }) {
+  const open = session.pr?.state === 'OPEN';
+  const [asking, setAsking] = useState(false);
+  const [draft, setDraft] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<Shipped | null>(null);
+  if (session.pr?.state === 'MERGED') return null;
+  const t = session.ticket;
+  return (
+    <div className="ship">
+      <button type="button" className="btn small primary" disabled={busy} onClick={() => setAsking(true)}>
+        {busy ? (open ? 'Pushing…' : 'Opening…') : open ? 'Push' : 'Push & open PR'}
+      </button>
+      {done && (
+        <p className="small test-done">
+          {done.opened ? <>Pull request #{done.session.pr?.number} is open.</> : 'Pushed.'}
+          {t && done.description && (
+            <>
+              {' '}
+              {done.description === 'off' ? (
+                'Jira isn’t set up, so the ticket wasn’t touched.'
+              ) : typeof done.description === 'object' ? (
+                <span className="error-text">It isn’t in {t}’s description: {done.description.error}</span>
+              ) : (
+                <>It’s in {t}’s description.</>
+              )}
+            </>
+          )}
+          {t && done.moved && (
+            <>
+              {' '}
+              {'to' in done.moved ? (
+                <>
+                  {t} moved to <strong>{done.moved.to}</strong>.
+                </>
+              ) : 'stayed' in done.moved ? (
+                <>
+                  {t} stays in {done.moved.stayed}.
+                </>
+              ) : (
+                <span className="error-text">{t} didn’t move: {done.moved.error}</span>
+              )}
+            </>
+          )}
+        </p>
+      )}
+      {asking && (
+        <ConfirmDialog
+          title={open ? `Push ${session.branch}?` : 'Push and open a pull request?'}
+          yes={open ? 'Push' : 'Push & open PR'}
+          close={() => setAsking(false)}
+          confirm={async () => {
+            setBusy(true);
+            setDone(null);
+            onError(null);
+            try {
+              setDone(await api.ship(session.id, draft));
+            } catch (err) {
+              onError(err instanceof Error ? err.message : String(err));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {open ? (
+            <p>
+              Pushes what’s committed on <code>{session.branch}</code> to pull request #{session.pr?.number}.
+            </p>
+          ) : (
+            <>
+              <p>
+                Pushes <code>{session.branch}</code> and opens its pull request, titled from {t ?? 'the work item'} and described with its commits. Only what’s committed goes.
+              </p>
+              {t && (
+                <ul className="small">
+                  <li>The PR goes at the top of {t}’s description.</li>
+                  <li>{t} moves to Ready For Review in Jira, unless it’s already in review or further along.</li>
+                </ul>
+              )}
+              <label className="small">
+                <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Open it as a draft
+              </label>
+            </>
+          )}
+        </ConfirmDialog>
+      )}
+    </div>
   );
 }
 

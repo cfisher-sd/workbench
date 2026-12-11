@@ -4,7 +4,7 @@ import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Health } from '../../shared/api.ts';
-import { cleanSite, PROJECT_KEY, startTransition, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
+import { cleanSite, PROJECT_KEY, reviewTransition, startTransition, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
 import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
 import { localDay, pathOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
@@ -14,6 +14,7 @@ import { jiraKeyOf, publishedArtifact } from '../../shared/artifacts.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { TicketNotes } from './ticketNotes.ts';
+import { ticketStage } from '../../shared/work.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
 import { PlanError, PlanService } from './plan.ts';
 import { WrapUpError, WrapUpService } from './wrapups.ts';
@@ -1379,6 +1380,43 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const s = await agents.openPr(req.params.id, { title, body, draft: draft !== false });
     await linkPrs([s]);
     return s;
+  });
+  // Push and open the pull request, in one press from the ticket's inspector, and do Jira's part: the PR
+  // goes into the ticket's description now, and the ticket moves to review (unless it's there or further
+  // along already). With a PR already open it just pushes. A Jira step that fails is said, not thrown:
+  // the PR is up either way.
+  app.post<{ Params: { id: string }; Body: { draft?: unknown } }>('/api/agents/sessions/:id/ship', async (req) => {
+    let s = agents.get(req.params.id);
+    const opened = s.pr?.state !== 'OPEN';
+    if (opened) {
+      const site = settings.get().jira.site;
+      const changes = await agents.changes(s.id);
+      const draft = prDraft({ title: s.title, ticket: s.ticket, ticketUrl: s.ticket && site ? ticketUrl(site, s.ticket) : null, commits: changes.commits });
+      s = await agents.openPr(s.id, { title: draft.title, body: draft.body, draft: req.body?.draft === true });
+    } else await agents.push(s.id);
+    await linkPrs([s]);
+    const pr = s.pr!;
+    const why = (err: unknown) => (err instanceof Error ? err.message : String(err));
+    let description: Awaited<ReturnType<TicketNotes['addPr']>> | null = null;
+    let moved: { to: string } | { stayed: string } | { error: string } | null = null;
+    if (s.ticket) {
+      description = await ticketNotes.addPr(s.ticket, pr, { now: true });
+      try {
+        // Where it is now, not as last synced: pressed twice, it isn't moved twice.
+        const now = await jiraSvc.fresh(s.ticket);
+        if (now && (now.category === 'done' || ticketStage(now))) moved = { stayed: now.status };
+        else {
+          const t = reviewTransition(await jiraSvc.transitions(s.ticket));
+          if (t) {
+            await jiraSvc.transition(s.ticket, t.id);
+            moved = { to: t.to };
+          } else moved = { error: `Jira has no move to review for ${s.ticket} from ${now?.status ?? 'where it is'}.` };
+        }
+      } catch (err) {
+        moved = { error: why(err) };
+      }
+    }
+    return { session: s, opened, description, moved };
   });
   app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/pr/ask', async (req) => {
     agents.askForPr(req.params.id);

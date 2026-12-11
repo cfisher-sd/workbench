@@ -179,6 +179,15 @@ export function adfToText(node: unknown): string {
  * The move that starts work on a ticket: into an In Progress status. Prefers one named "In Progress",
  * then any into an in-progress status; none if the workflow has no such move from where it is.
  */
+/**
+ * The move that sends a ticket to code review once its pull request is up: an in-progress-category move
+ * to a status named for review ("Ready For Review", "In Review", "Code Review"), the readiest first.
+ */
+export function reviewTransition(ts: readonly JiraTransition[]): JiraTransition | null {
+  const review = ts.filter((t) => t.category === 'indeterminate' && (/\breview\b/i.test(t.to) || /\breview\b/i.test(t.name)));
+  return review.find((t) => /^ready for review$/i.test(t.to.trim())) ?? review.find((t) => /\breview\b/i.test(t.to)) ?? review[0] ?? null;
+}
+
 export function startTransition(ts: readonly JiraTransition[]): JiraTransition | null {
   const going = ts.filter((t) => t.category === 'indeterminate');
   return going.find((t) => /^in progress$/i.test(t.to.trim())) ?? going.find((t) => /^in progress$/i.test(t.name.trim())) ?? going[0] ?? null;

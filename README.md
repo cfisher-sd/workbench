@@ -301,7 +301,12 @@ files, so it doesn't move a thread along.
     as its agent runs `gh pr create`, when the PR check finds one, or when the ticket's PR panel does.
     Only that line is written; the rest of the description is left as it is, a PR the description already
     links isn't added, and each is added once, so one you take out by hand stays out. Closed PRs aren't
-    added. The agent panel has **Start agent**: pick a repo and **Start** makes a Claude
+    added. Under its agent's branch, **Push & open PR** (asks first) pushes the branch and opens its pull
+    request, titled and described from the ticket and its commits as the Changes panel drafts it (a
+    draft if you tick it), then does Jira's part at once: the PR goes into the description as above, and
+    the ticket moves to **Ready For Review** (or the nearest review status Jira offers) unless Jira says
+    it's already in review, QA or done. It says what happened to each; a Jira step that fails doesn't
+    undo the PR. With a PR already open the button is **Push**, sending new commits. The agent panel has **Start agent**: pick a repo and **Start** makes a Claude
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
     without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents

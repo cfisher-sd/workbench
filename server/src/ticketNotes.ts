@@ -87,22 +87,28 @@ export class TicketNotes {
 
   /**
    * Puts a pull request in its ticket's description, once: after that (or if the description already
-   * linked it) it's remembered, so one taken out by hand isn't put back.
+   * linked it) it's remembered, so one taken out by hand isn't put back. Says what happened: 'added',
+   * 'there' (done before, or the description already links it), 'off' (Jira isn't set up), or the error.
+   * A failure waits half an hour before it's tried again, unless `now`.
    */
-  async addPr(ticket: string, pr: { number: number; title: string; url: string }): Promise<void> {
+  async addPr(ticket: string, pr: { number: number; title: string; url: string }, o: { now?: boolean } = {}): Promise<'added' | 'there' | 'off' | { error: string }> {
     const id = `${ticket} ${pr.url}`;
-    if (this.added.has(id) || Date.now() - (this.failed.get(id) ?? 0) < 30 * 60_000) return;
-    await this.queued(ticket, async () => {
-      if (this.added.has(id) || !(await this.deps.jira.configured())) return;
+    if (this.added.has(id)) return 'there';
+    if (!o.now && Date.now() - (this.failed.get(id) ?? 0) < 30 * 60_000) return { error: 'It failed a moment ago; it’s tried again later.' };
+    return this.queued(ticket, async () => {
+      if (this.added.has(id)) return 'there' as const;
+      if (!(await this.deps.jira.configured())) return 'off' as const;
       try {
         const next = withPr(await this.deps.jira.description(ticket), pr);
         if (next) await this.deps.jira.setDescription(ticket, next);
         this.added.add(id);
         this.failed.delete(id);
         this.deps.db.run('INSERT OR IGNORE INTO ticket_prs (ticket, url, added_at) VALUES (?, ?, ?)', ticket, pr.url, this.now());
+        return next ? ('added' as const) : ('there' as const);
       } catch (err) {
         this.failed.set(id, Date.now());
         this.deps.log?.(`Couldn’t add ${pr.url} to ${ticket}`, err);
+        return { error: err instanceof Error ? err.message : String(err) };
       }
     });
   }
