@@ -695,8 +695,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .node-twist:hover { color: var(--text); }
 .node-twist:disabled { cursor: default; }
 .node { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 2px; background: none; border: 0; font: inherit; font-size: 14px; color: inherit; text-align: left; cursor: pointer; }
-.node-project-row { margin-bottom: 2px; }
-.node.node-project { padding: 7px 10px; font-weight: 600; font-size: 15px; }
 .node-file { color: var(--muted); font-size: 13px; }
 .node.is-done .node-title { color: var(--muted); text-decoration: line-through; }
 .node-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -936,7 +934,6 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-start { display: inline-flex; gap: 8px; align-items: center; margin-top: 6px; }
 .work-summary { margin: 4px 0; font-weight: 600; font-size: 15px; }
 .work-inspect .inspect-section:first-child { border-top: 0; margin-top: 0; }
-/* The explorer's project row: a banner in the project's colour and pattern. */
 /* What's left on a row: open tasks, and tickets not done. */
 .row-status { flex: none; display: inline-flex; gap: 8px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .row-stat { display: inline-flex; align-items: center; gap: 3px; }
@@ -946,8 +943,3 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--brass-dim); }
 .item-icon { flex: none; color: var(--brass); }
 .project-panel { padding-top: 28px; }
-/* The explorer's project row: a plain header right across the top of the pane, staying put as the tree scrolls. */
-.node-row.node-project-row { position: sticky; top: -8px; z-index: 2; margin: -8px -6px 8px; min-height: 48px; border-radius: 0; background: var(--panel-2); box-shadow: inset 0 -1px 0 var(--line); }
-.node-row.node-project-row:hover { box-shadow: inset 0 -1px 0 var(--brass-dim); }
-.node-row.node-project-row.selected { box-shadow: inset 0 -2px 0 var(--brass); }
-.node.node-project { padding: 12px 14px; font-size: 17px; font-weight: 650; }

@@ -229,10 +229,10 @@ files, so it doesn't move a thread along.
   each scrolling on its own above a faint footer naming it.
   Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
   double-click resets it); the width is kept.
-  - **The explorer**, on the left, is laid out like its folder: the project, its initiatives, their
+  - **The explorer**, on the left, is laid out like its folder, starting at the project's initiatives (the project itself is the breadcrumb above, which opens it in the inspector): its initiatives, their
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
-    files (▸ unfolds them). The project's name is a plain header right across the top of the pane, staying put as the tree scrolls; rows carry no icons, only, at the
+    files (▸ unfolds them). Rows carry no icons, only, at the
     right, what's left: a square with the count of unticked tasks, and a wrench with the count of
     work items not done. A row's stage (violet parent, grey concept, blue exploration, green work) is
     named when you point at it. An initiative looks like a thread: it is one, holding others.
@@ -244,7 +244,7 @@ files, so it doesn't move a thread along.
     what you add is selected. **📂** opens its folder in Finder.
     **Drag** an initiative or thread onto another row: onto its top quarter to put it just before, its
     bottom quarter just after (a line shows where), or its middle to put it inside (the row lights up),
-    which turns a thread into an initiative. A project row takes it inside only. Its folder moves too,
+    which turns a thread into an initiative. To move one up to the project's top level, drop it before or after a top-level row. Its folder moves too,
     nothing moves into itself, and the row that took it unfolds.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
     holds ✎ to rename it in a dialog). A **project** shows its description (saved when you leave the

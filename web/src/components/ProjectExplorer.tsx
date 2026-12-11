@@ -100,22 +100,8 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
       <div className="pane">
         <nav className="explorer pane-body" aria-label="Project explorer">
           <ul className={`tree${drag.item ? ' dragging' : ''}`} role="tree">
-            {project && (
-              <li role="treeitem" aria-selected={shown?.id === project.id}>
-                <div
-                  className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}${dropClass(drag, project.id)}`}
-                  {...drag.rowProps(project)}
-                >
-                  <button type="button" id={`node-${project.id}`} className="node node-project" onClick={() => showItem(project.id)}>
-                    <span className="node-title">{project.title}</span>
-                    <RowStatus item={project} items={items} />
-                  </button>
-                  <RowActions item={project} onAdd={setAdding} onError={setError} />
-                </div>
-              </li>
-            )}
             {top.map((i) => (
-              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.kind === 'task' ? shown.parentId : (shown?.id ?? null)} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} onError={setError} drag={drag} lights={lights} />
+              <Node key={i.id} item={i} items={items} depth={0} selected={shown?.kind === 'task' ? shown.parentId : (shown?.id ?? null)} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} onError={setError} drag={drag} lights={lights} />
             ))}
             {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
           </ul>
