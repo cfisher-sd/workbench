@@ -89,7 +89,9 @@ button:disabled { cursor: default; opacity: 0.5; }
 .sidebar > .notice { width: 190px; }
 .sidebar.collapsed { width: 0; border-right: 0; }
 .sidebar-toggle { margin-left: auto; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; background: none; border: 1px solid transparent; border-radius: 6px; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
-.sidebar-toggle:hover { border-color: var(--line); color: var(--brass); }
+button.brand { width: 210px; background: none; border: 0; border-radius: 0; text-align: left; font: inherit; font-weight: 700; letter-spacing: 0.04em; color: var(--brass); cursor: pointer; }
+button.brand:hover .sidebar-toggle { border-color: var(--line); color: var(--brass); }
+button.brand:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
 .sidebar-pull { position: fixed; z-index: 30; top: 20px; left: 0; width: 18px; height: 34px; padding: 0 0 2px; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--line); border-left: 0; border-radius: 0 8px 8px 0; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; box-shadow: 2px 0 8px rgb(0 0 0 / 30%); }
 .sidebar-pull:hover { width: 24px; color: var(--brass); border-color: var(--brass-dim); }
 .sidebar-pull.notice-first { border-color: var(--brass); color: var(--brass); }

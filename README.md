@@ -59,7 +59,7 @@ you ran it with, starts Workbench, and waits for it to answer. Logs go to `~/Lib
 Run it again after moving the repo or changing Node versions. `scripts/uninstall-launch-agent.sh`
 removes it and keeps your data.
 
-**‹** beside the logo (or **⌘\**) closes the sidebar: it slides away to nothing, leaving a small **›**
+Pressing the logo row (the icon, **Workbench** or its **‹**), or **⌘\**, closes the sidebar: it slides away to nothing, leaving a small **›**
 tab at the window's left edge that opens it again (in a meeting warning's colour, flashing red at the
 last one, while a warning is due). Workbench remembers which.
 

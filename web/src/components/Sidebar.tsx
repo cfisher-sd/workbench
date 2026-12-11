@@ -47,13 +47,14 @@ export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, war
       </button>
     )}
     <nav className={`sidebar${collapsed ? ' collapsed' : ''}`} aria-label="Tabs" aria-hidden={collapsed || undefined} inert={collapsed || undefined}>
-      <div className="brand">
+      {/* The whole logo row closes the sidebar. */}
+      <button type="button" className="brand" aria-expanded={true} aria-label="Close the sidebar" title="Close the sidebar (⌘\\)" onClick={toggle}>
         <img src="/icon.svg" alt="" width={28} height={28} />
         <span className="brand-name">Workbench</span>
-        <button type="button" className="sidebar-toggle" aria-expanded={true} aria-label="Close the sidebar" title="Close the sidebar (⌘\\)" onClick={toggle}>
+        <span className="sidebar-toggle" aria-hidden="true">
           ‹
-        </button>
-      </div>
+        </span>
+      </button>
       <MeetingNotice warning={warning} live={live} now={now} hide={hideWarning} />
       <ul className="tabs">
         {tabs.map((tab, i) => {
