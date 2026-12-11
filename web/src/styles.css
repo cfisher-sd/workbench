@@ -177,7 +177,7 @@ h2 { margin: 0 0 6px; font-size: 17px; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- shortcuts dialog ---------- */
-.overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 55%); display: grid; place-items: center; padding: 16px; }
+.overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 55%); display: grid; place-items: center; padding: 16px; z-index: 100; }
 .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; max-width: 440px; width: 100%; }
 .shortcuts { border-collapse: collapse; margin: 10px 0; }
 .shortcuts td { padding: 4px 16px 4px 0; }

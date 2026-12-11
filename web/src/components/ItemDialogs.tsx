@@ -1,9 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { canHold, descendantsOf, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
 
-/** A modal over the page: closes on Escape or a click outside. Given `onSubmit`, it's a form. */
+/**
+ * A modal over the page: closes on Escape or a click outside. Given `onSubmit`, it's a form. Drawn at the
+ * end of the page's body, so nothing in the panel that opened it can show through it.
+ */
 function Dialog({ title, role = 'dialog', close, onSubmit, children }: { title: ReactNode; role?: 'dialog' | 'alertdialog'; close: () => void; onSubmit?: () => void; children: ReactNode }) {
   const props = {
     className: 'dialog',
@@ -24,7 +28,7 @@ function Dialog({ title, role = 'dialog', close, onSubmit, children }: { title: 
       {children}
     </>
   );
-  return (
+  return createPortal(
     <div className="overlay" onClick={close}>
       {onSubmit ? (
         <form
@@ -39,7 +43,8 @@ function Dialog({ title, role = 'dialog', close, onSubmit, children }: { title: 
       ) : (
         <div {...props}>{body}</div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
