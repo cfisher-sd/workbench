@@ -238,7 +238,7 @@ files, so it doesn't move a thread along.
     named when you point at it. An initiative looks like a thread: it is one, holding others.
     Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
     than a concept. Its needle-and-thread icon, in its stage's colour, shows in the inspector and
-    breadcrumbs. Nothing gets a generated colour or pattern: everything uses the standard palette.
+    breadcrumbs. Nothing gets a generated colour or pattern: everything uses the standard palette, and a project's box icon is a soft off-white.
     Pointing at a row highlights it and shows, over its right end, **+** and **📂**. **+** asks only
     for a name and makes a folder item inside it (on a thread, saying the thread becomes an initiative);
     what you add is selected. **📂** opens its folder in Finder.

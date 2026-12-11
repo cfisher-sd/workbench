@@ -940,6 +940,6 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .row-stat svg { display: block; }
 .stat-work { color: var(--execution); }
 
-.tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--brass-dim); }
-.item-icon { flex: none; color: var(--brass); }
+.tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: color-mix(in srgb, var(--text) 55%, var(--panel)); }
+.item-icon { flex: none; color: color-mix(in srgb, var(--text) 82%, var(--panel)); }
 .project-panel { padding-top: 28px; }
