@@ -233,8 +233,8 @@ files, so it doesn't move a thread along.
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
     files (▸ unfolds them). Rows carry no icons. Down the pane's left side run three
-    narrow columns, lined up on every row, before the tree: unticked tasks (a square and a count),
-    work items not done (a wrench and a count), and the row's agent light. A row's stage (violet parent, grey concept, blue exploration, green work) is
+    narrow columns, lined up on every row, before the tree: the count of unticked tasks (muted),
+    the count of work items not done (green), and the row's agent light. Point at a count for what it is. A row's stage (violet parent, grey concept, blue exploration, green work) is
     named when you point at it. An initiative looks like a thread: it is one, holding others.
     Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
     than a concept. Its needle-and-thread icon, in its stage's colour, shows in the inspector and

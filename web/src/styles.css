@@ -942,9 +942,8 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .project-panel { padding-top: 28px; }
 
 /* The explorer's left-hand columns: open tasks, open work, the agent's light; then the tree. */
-.tree { --gutter-w: 74px; }
-.row-gutter { flex: none; align-self: stretch; width: var(--gutter-w); display: grid; grid-template-columns: 28px 28px 18px; align-items: center; border-right: 1px solid color-mix(in srgb, var(--line) 70%, transparent); margin-right: 4px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.tree { --gutter-w: 46px; }
+.row-gutter { flex: none; align-self: stretch; width: var(--gutter-w); display: grid; grid-template-columns: 14px 14px 14px; padding-left: 2px; align-items: center; border-right: 1px solid color-mix(in srgb, var(--line) 70%, transparent); margin-right: 4px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .gutter-cell { display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
-.gutter-cell svg { display: block; flex: none; }
 .gutter-agent { gap: 3px; }
 .gutter-agent .chat-dot { width: 7px; height: 7px; }

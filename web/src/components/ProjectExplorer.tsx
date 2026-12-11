@@ -240,24 +240,10 @@ function RowGutter({ item, items, own, within }: { item: Item; items: readonly I
   return (
     <span className="row-gutter">
       <span className="gutter-cell stat-tasks" title={tasks ? taskLabel : undefined}>
-        {tasks > 0 && (
-          <>
-            <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            </svg>
-            <span aria-label={taskLabel}>{tasks}</span>
-          </>
-        )}
+        {tasks > 0 && <span aria-label={taskLabel}>{tasks}</span>}
       </span>
       <span className="gutter-cell stat-work" title={work ? workLabel : undefined}>
-        {work > 0 && (
-          <>
-            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a1.8 1.8 0 0 0 2.5 2.5l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.5 2.5-2.4-.6-.6-2.4Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-            </svg>
-            <span aria-label={workLabel}>{work}</span>
-          </>
-        )}
+        {work > 0 && <span aria-label={workLabel}>{work}</span>}
       </span>
       <span className="gutter-cell gutter-agent">
         {own && <ChatDot light={own} />}
