@@ -27,7 +27,7 @@ export interface McpDeps {
 
 const INSTRUCTIONS = `Workbench is the user's local work console. These tools see their tasks and initiatives (initiatives are long-term and hold tasks; tasks are short-term).
 - Before proposing tasks, call find_items to see what already exists, so new work goes under the right initiative (parentId) or adds to an existing task (addToId) instead of duplicating it.
-- propose_tasks doesn't add anything: the user reviews the list on the Assistant tab and adds what they want. Propose in one batch, not one call per task.
+- propose_tasks doesn't add anything: the user reviews the list on the Assistant tab and adds what they want. Propose in one batch, not one call per task. It's for tracked tasks (dates, Jira, links); simple to-dos for a project, initiative or thread go in the tasks.md in its folder instead, one \`- [ ] text\` line each.
 - add_item makes a new thread (one line of work to explore) or sub-initiative (a bigger area holding threads) under an initiative, as a folder in the projects folder. Tell the user what you made.
 - start_agent starts a Claude Code session in its own git worktree; the user confirms it first.`;
 

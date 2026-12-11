@@ -520,6 +520,18 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (!file) return reply.code(404).send({ error: 'No such file in its folder, or it’s too big to show.' });
     return file;
   });
+  // A project's, initiative's or thread's simple tasks, in its folder's tasks.md.
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/items/:id/task-list', async (req, reply) => {
+    const b = req.body ?? {};
+    const line = b.line;
+    const expect = b.expect;
+    const placed = typeof line === 'number' && Number.isInteger(line) && line >= 0 && typeof expect === 'string';
+    if (b.op === 'add' && typeof b.text === 'string') return items.editTaskList(req.params.id, { op: 'add', text: b.text });
+    if (b.op === 'tick' && placed && typeof b.done === 'boolean') return items.editTaskList(req.params.id, { op: 'tick', line, expect, done: b.done });
+    if (b.op === 'rename' && placed && typeof b.text === 'string') return items.editTaskList(req.params.id, { op: 'rename', line, expect, text: b.text });
+    if (b.op === 'remove' && placed) return items.editTaskList(req.params.id, { op: 'remove', line, expect });
+    return reply.code(400).send({ error: 'Say what to do: add (text), tick (line, expect, done), rename (line, expect, text) or remove (line, expect).' });
+  });
   // A project's, initiative's or thread's folder, opened in Finder.
   app.post<{ Params: { id: string } }>('/api/items/:id/reveal', async (req, reply) => {
     const item = items.get(req.params.id);

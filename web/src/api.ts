@@ -4,6 +4,7 @@ import type { AlertState } from '../../shared/meetings.ts';
 import type { Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
+import type { TaskEdit } from '../../shared/taskList.ts';
 import type { BranchChanges, Session, WorktreeInfo } from '../../shared/agents.ts';
 import type { ReviewState } from '../../shared/reviews.ts';
 import type { SlackState } from '../../shared/slack.ts';
@@ -71,6 +72,7 @@ export const api = {
   revealItem: (id: string) => request<{ path: string }>('POST', `/api/items/${encodeURIComponent(id)}/reveal`),
   updateItem: (id: string, p: ItemPatch) => request<Item>('PUT', `/api/items/${encodeURIComponent(id)}`, p),
   exploreItem: (id: string) => request<Session>('POST', `/api/items/${encodeURIComponent(id)}/explore`, {}),
+  editTaskList: (id: string, edit: TaskEdit) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/task-list`, edit),
   placeItem: (id: string, beside: string, after: boolean) => request<Item[]>('POST', `/api/items/${encodeURIComponent(id)}/place`, { beside, after }),
   moveItem: (id: string, delta: number) => request<Item[]>('POST', `/api/items/${encodeURIComponent(id)}/move`, { delta }),
   deleteItem: (id: string) => request<{ ok: true }>('DELETE', `/api/items/${encodeURIComponent(id)}`),

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import { isFileKind, type Item, type ItemKind } from '../../shared/items.ts';
+import { parseTaskList, TASKS_FILE, type TaskLine } from '../../shared/taskList.ts';
 import { folderName, kindForBareFolder, kindOfMarker, MARKER, nameFits, parseFile, uniqueName, writeFile, type FileKind } from '../../shared/projectFiles.ts';
 
 /** A thread lists at most this many of its files. */
@@ -123,6 +124,7 @@ export class ProjectTree {
       lifecycle: kind === 'thread' ? f.lifecycle : null,
       path: rel,
       files: files.list,
+      taskList: this.taskListIn(rel),
       createdAt: created,
       updatedAt: updated,
       doneAt: f.status === 'open' ? null : (f.doneAt ?? updated),
@@ -139,7 +141,17 @@ export class ProjectTree {
     return { item, order: f.order };
   }
 
-  /** A thread's other files, relative to its folder, and when the newest of them changed. */
+  /** The tasks in a folder's tasks.md, if it has one. */
+  private taskListIn(rel: string): TaskLine[] {
+    const file = path.join(this.abs(rel), TASKS_FILE);
+    try {
+      return existsSync(file) ? parseTaskList(readFileSync(file, 'utf8')) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** A thread's other files, relative to its folder, and when the newest of them changed (not its tasks.md, which is its task list). */
   private filesIn(rel: string): { list: string[]; latest: number } {
     const list: string[] = [];
     let latest = 0;
@@ -155,7 +167,7 @@ export class ProjectTree {
         if (d.name.startsWith('.') || SKIP_DIRS.has(d.name)) continue;
         const p = sub ? path.join(sub, d.name) : d.name;
         if (d.isDirectory()) walk(p, depth + 1);
-        else if (d.isFile() && !(sub === '' && kindOfMarker(d.name))) {
+        else if (d.isFile() && !(sub === '' && (kindOfMarker(d.name) || d.name === TASKS_FILE))) {
           if (list.length >= MAX_FILES) return;
           list.push(p);
           try {
@@ -251,7 +263,7 @@ export class ProjectTree {
     }
 
     return next.map((i) => {
-      if (!isFileKind(i.kind)) return i.path === null && i.files.length === 0 ? i : { ...i, path: null, files: [] };
+      if (!isFileKind(i.kind)) return i.path === null && i.files.length === 0 && i.taskList.length === 0 ? i : { ...i, path: null, files: [], taskList: [] };
       const dir = wanted.get(i.id)!;
       return i.path === dir ? i : { ...i, path: dir };
     });

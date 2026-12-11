@@ -10,6 +10,7 @@ import { AgentPane } from './AgentPane.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
 import { DescriptionField, ItemDetail } from './ItemDetail.tsx';
+import { TaskList } from './TaskList.tsx';
 import { TaskRow } from './TaskRow.tsx';
 
 /** Selecting an item shows it in the inspector, and puts it in the address (so the breadcrumbs follow). */
@@ -369,7 +370,7 @@ function ChatDot({ light, inside }: { light: ChatLight; inside?: boolean }) {
 
 /** The + on an explorer row (shown on hover): adds a child, in a dialog. Nothing for what can't hold anything, or is finished. */
 function AddButton({ item, onAdd }: { item: Item; onAdd: (item: Item) => void }) {
-  if (item.status !== 'open' || !(['initiative', 'thread', 'task'] as const).some((k) => canHold(item.kind, k))) return null;
+  if (item.status !== 'open' || !(['initiative', 'thread'] as const).some((k) => canHold(item.kind, k))) return null;
   return (
     <button type="button" className="node-add" aria-label={`Add to ${item.title}`} title={`Add to ${item.title}`} onClick={() => onAdd(item)}>
       +
@@ -482,6 +483,8 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
         <DescriptionField item={item} onError={onError} rows={item.kind === 'task' ? 3 : 6} />
       </section>
 
+      <TaskList item={item} onError={onError} />
+
       {under.length > 0 && (
         <section className="inspect-section">
           <h3>Inside</h3>
@@ -507,10 +510,11 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
         </div>
       )}
 
-      {item.kind !== 'project' && (
+      {/* Tasks from the database (dated, Jira-linked): made on the Tasks tab now, shown where they are. */}
+      {item.kind !== 'project' && tasks.length > 0 && (
         <section className="inspect-section">
-          <h3>
-            Tasks <span className="count">{openTasks.length}</span>
+          <h3 title="Tasks with dates, Jira tickets and links, from the Tasks tab">
+            Tracked tasks <span className="count">{openTasks.length}</span>
           </h3>
           {openTasks.length > 0 && (
             <ul className="tasks">
@@ -519,7 +523,6 @@ function Inspect({ item, items, now, onError, openFile }: { item: Item; items: I
               ))}
             </ul>
           )}
-          {item.status === 'open' && <AddChild parent={item} onError={onError} only={['task']} />}
           {closedTasks.length > 0 && (
             <details className="done-list nested">
               <summary>

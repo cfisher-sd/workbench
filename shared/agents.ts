@@ -2,6 +2,7 @@
 // Code in a folder, with no branch, for talking things through. Repos and their worktree rules live in
 // settings; sessions in the database. Pure helpers here; git and processes are the server's.
 
+import { TASKS_FILE } from './taskList.ts';
 import type { TicketDetails } from './jira.ts';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'auto' | 'manual' | 'plan';
@@ -458,6 +459,12 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
           `When we turn up separate work, don’t make folders yourself: use the workbench connector’s add_item to make a new thread (one line of work to explore) or sub-initiative (a bigger area that will hold threads) under “${home.title}” (parentId ${home.id}), with a short title and a description, and tell me what you made.`,
         );
       }
+    }
+    if (c.kind !== 'task') {
+      lines.push(
+        '',
+        `Its tasks are ${TASKS_FILE} in this folder: simple reminders and to-dos, one per line, \`- [ ] text\`, ticked as \`- [x] text\` when done, and nothing else on the line (no dates, links or notes; put detail in another file). When I ask for tasks, a to-do list, a checklist or a shopping list here, add them to ${TASKS_FILE} (make it if it isn’t there), and tick or remove them there. Not propose_tasks: that’s for tracked, dated tasks reviewed on the Assistant tab.`,
+      );
     }
   } else {
     lines.push(

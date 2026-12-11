@@ -4,6 +4,8 @@
 // Projects, initiatives and threads are folders under the projects folder (see shared/projectFiles.ts);
 // tasks are rows in SQLite.
 
+import type { TaskLine } from './taskList.ts';
+
 export const TITLE_MAX = 300;
 export const NOTES_MAX = 50_000;
 export const MAX_LINKS = 50;
@@ -97,6 +99,8 @@ export interface Item {
   path: string | null;
   /** The other files in a thread's folder, relative to it: notes, plans, whatever exploring produced. */
   files: string[];
+  /** A project's, initiative's or thread's simple tasks: the checkbox lines of its folder's tasks.md. */
+  taskList: TaskLine[];
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
@@ -226,6 +230,7 @@ export function normalizeItem(raw: unknown): Item | null {
     lifecycle: r.kind === 'thread' ? cleanLifecycle(r.lifecycle) : null,
     path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
     files: r.kind === 'thread' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
+    taskList: r.kind !== 'task' && Array.isArray(r.taskList) ? r.taskList.filter((t): t is TaskLine => !!t && typeof t === 'object' && typeof (t as TaskLine).text === 'string') : [],
     createdAt: r.createdAt,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt,
     doneAt: status !== 'open' && typeof r.doneAt === 'string' ? r.doneAt : null,

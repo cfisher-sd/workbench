@@ -407,6 +407,7 @@ describe('chats', () => {
     const chat = (await call('POST', `/api/items/${thread.id}/explore`)).json();
     expect(chat).toMatchObject({ kind: 'chat', itemId: thread.id, terminal: true, worktree: path.join(dir, 'data', 'projects', 'Shop', 'Bundles') });
     expect(chat.prompt).toContain('body of thread.md');
+    expect(chat.prompt).toContain('Its tasks are tasks.md in this folder');
     expect(chat.prompt).toContain(`add_item to make a new thread`);
     expect(chat.prompt).toContain(`(parentId ${init.id})`);
     expect(built.items.get(thread.id).links.some((l) => l.type === 'session' && l.sessionId === chat.id)).toBe(true);

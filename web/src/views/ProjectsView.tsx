@@ -241,7 +241,8 @@ const NEW_KINDS: { kind: ItemKind; label: string; hint: string; example: string 
 
 /** Names a new project (`parent` null) or a new item under `parent`, picking its kind when there's a choice, then makes it. */
 export function NewItemDialog({ parent, close, made }: { parent: Item | null; close: () => void; made: (item: Item) => void }) {
-  const kinds = NEW_KINDS.filter((k) => (parent ? canHold(parent.kind, k.kind) : k.kind === 'project'));
+  // Tasks are added in an item's inspector (its tasks.md), not made here.
+  const kinds = NEW_KINDS.filter((k) => k.kind !== 'task' && (parent ? canHold(parent.kind, k.kind) : k.kind === 'project'));
   const [kind, setKind] = useState<ItemKind>(kinds[0]!.kind);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);

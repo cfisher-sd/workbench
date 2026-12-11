@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import {
   cleanDay,
   cleanNotes,
@@ -26,6 +28,7 @@ import {
   type ItemKind,
 } from '../../shared/items.ts';
 import { withStableId } from '../../shared/projectFiles.ts';
+import { editTaskList, TaskListError, TASKS_FILE, type TaskEdit } from '../../shared/taskList.ts';
 import { ProjectTree } from './projectTree.ts';
 import type { GreenItem } from '../../shared/lights.ts';
 import { syncRows, type Db } from './db.ts';
@@ -217,6 +220,7 @@ export class ItemStore {
       lifecycle: null,
       path: null,
       files: [],
+      taskList: [],
       createdAt: at,
       updatedAt: at,
       doneAt: null,
@@ -328,6 +332,24 @@ export class ItemStore {
       next = next.map((i) => (i.id === id ? { ...i, updatedAt: at } : i));
     }
     await this.save(next);
+  }
+
+  /** One change to a folder item's tasks.md (made if it isn't there): the item as it then reads. */
+  editTaskList(id: string, edit: TaskEdit): Item {
+    const item = this.get(id);
+    if (!isFileKind(item.kind) || !item.path) throw new ItemError(400, 'Only a project, initiative or thread has a task list.');
+    const file = path.join(this.tree.abs(item.path), TASKS_FILE);
+    const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    let after: string;
+    try {
+      after = editTaskList(before, edit);
+    } catch (err) {
+      if (err instanceof TaskListError) throw new ItemError(409, err.message);
+      throw err;
+    }
+    writeFileSync(file, after);
+    this.reload();
+    return this.get(id);
   }
 
   async move(id: string, delta: number): Promise<void> {

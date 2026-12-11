@@ -174,7 +174,7 @@ Projects, initiatives and threads are folders in the projects folder, `~/Workben
 ~/Workbench/
   Snap/                     project.md
     Draft swap/             initiative.md
-      Pick the UI/          thread.md, plus anything else: notes.md, plan.md, mockups/…
+      Pick the UI/          thread.md, tasks.md, plus anything else: notes.md, plan.md, mockups/…
 ```
 
 Each folder's own file (`project.md`, `initiative.md`, `thread.md`; threads were once entries, and an
@@ -186,7 +186,15 @@ folder and it shows up straight away. A folder you make with no file of its own 
 top, an initiative inside a project, a thread inside an initiative, and gets its file. Renaming an item
 renames its folder; moving it moves the folder with everything inside. Deleting one moves its folder
 (and everything in it) to `~/Workbench/.trash`, and its tasks move up to the nearest initiative.
-Tasks, and every item's history and flags, stay in the database.
+Tracked tasks (below), and every item's history and flags, stay in the database.
+
+**Simple tasks** (reminders, to-dos) are a folder's `tasks.md`: one per line, `- [ ] text`, ticked as
+`- [x] text`, nothing else on the line (no dates, links or Jira). A project, initiative or thread lists
+them in its inspector, in the file's order: tick one, double-click to reword it, × to remove it, or add
+one at the bottom. Anything else in the file (headings, prose) is left alone; Workbench changes only the
+line it means, and refuses (asking you to look again) if that line changed underneath it. Edit the file
+yourself or let a chat do it: it's told that's where its tasks go. `tasks.md` isn't one of a thread's
+files, so it doesn't move a thread along.
 
 ### Projects
 
@@ -206,17 +214,18 @@ Tasks, and every item's history and flags, stay in the database.
     exploration, green execution), the stage named only when you point at it. The icons show in the inspector and
     breadcrumbs too.
     Pointing at a row highlights it and shows a **+**: it opens a dialog to add something under it,
-    picking what when there's a choice (an initiative in a project; a thread, sub-initiative or task in
-    an initiative; a task in a thread). What you add is selected.
+    picking what when there's a choice (an initiative in a project; a thread or sub-initiative in an
+    initiative). What you add is selected.
     **Drag** an initiative or thread onto the project or an initiative to move it there (its folder
     moves too); only rows that can take it light up, and the one that took it unfolds. Drag a thread
     onto the top or bottom half of another thread to put it just before or after it (a line shows
     where), under that thread's initiative if it's another one.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
     holds ✎ to rename it in a dialog, its 📂, and ⤢ for an initiative): a thread's stage as a pill in
-    its colour, its description (saved when you leave the box), what's inside
+    its colour, its description (saved when you leave the box), its **Tasks** (its `tasks.md`), what's inside
     it (press one to go there), an add box (an initiative in a project; a thread or sub-initiative in an
-    initiative), its tasks (with their own add box), and the rest of its details: dates, stage,
+    initiative), its **Tracked tasks** from the database (only if it has any; make them on the Tasks
+    tab), and the rest of its details: dates, stage,
     a thread's files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
     **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder
     goes to `.trash` in the projects folder with everything in it, and its tasks move up to the nearest
@@ -251,7 +260,7 @@ Tasks, and every item's history and flags, stay in the database.
   sub-initiative names it.
 - **Breadcrumbs** are the bar at the top of Projects, a project and an initiative: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with the buttons for what's shown in it (✎ rename, on a project, initiative or thread; 📂 its folder; ⤢ an initiative's threads by stage; ✎ opens its details on that board): **Projects › the project ›
   each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
-- **Tasks** are short-term: tasks not under anything, grouped **Due now** (today or overdue),
+- **Tasks** (the tab; tracked tasks, in the database, with dates, Jira tickets and links) are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
   A task under an initiative or thread lives on Projects, and shows on Tasks too only when it's due
   today or overdue, or Jira reopened it; then it names what it's under (click to open it there).

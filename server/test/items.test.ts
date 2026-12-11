@@ -1,4 +1,4 @@
-import { existsSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -112,6 +112,38 @@ describe('items API', () => {
     expect((await call('POST', `/api/items/${two.id}/place`, { beside: init.id, after: true })).statusCode).toBe(400);
   });
 
+  it('keeps a thread’s simple tasks in its tasks.md, editing only their lines', async () => {
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Home' })).json();
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Kitchen', parentId: init.id })).json();
+    const file = path.join(dir, 'projects', 'Home', 'Kitchen', 'tasks.md');
+    let item = (await call('POST', `/api/items/${thread.id}/task-list`, { op: 'add', text: 'Buy a knife' })).json();
+    item = (await call('POST', `/api/items/${thread.id}/task-list`, { op: 'add', text: 'Buy a pan' })).json();
+    expect(readFileSync(file, 'utf8')).toBe('- [ ] Buy a knife\n- [ ] Buy a pan\n');
+    expect(item.taskList).toEqual([
+      { line: 0, done: false, text: 'Buy a knife' },
+      { line: 1, done: false, text: 'Buy a pan' },
+    ]);
+    // Its tasks.md is its list, not one of its files, and doesn't move it along.
+    expect(item.files).toEqual([]);
+    expect(item.lifecycle).toBeNull();
+
+    // Edited outside (by Claude, say): a heading goes in above; Workbench reads it again.
+    writeFileSync(file, '# Shopping\n\n' + readFileSync(file, 'utf8'));
+    built.items.reload();
+    item = (await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === thread.id);
+    expect(item.taskList.map((t: { line: number }) => t.line)).toEqual([2, 3]);
+    // An edit made against the old lines is refused, not misapplied.
+    expect((await call('POST', `/api/items/${thread.id}/task-list`, { op: 'tick', line: 0, expect: 'Buy a knife', done: true })).statusCode).toBe(409);
+    item = (await call('POST', `/api/items/${thread.id}/task-list`, { op: 'tick', line: 2, expect: 'Buy a knife', done: true })).json();
+    item = (await call('POST', `/api/items/${thread.id}/task-list`, { op: 'rename', line: 3, expect: 'Buy a pan', text: 'Buy a 10" pan' })).json();
+    item = (await call('POST', `/api/items/${thread.id}/task-list`, { op: 'remove', line: 2, expect: 'Buy a knife' })).json();
+    expect(readFileSync(file, 'utf8')).toBe('# Shopping\n\n- [ ] Buy a 10" pan\n');
+
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'T' })).json();
+    expect((await call('POST', `/api/items/${task.id}/task-list`, { op: 'add', text: 'x' })).statusCode).toBe(400);
+    expect((await call('POST', `/api/items/${thread.id}/task-list`, { op: 'tick', line: 0 })).statusCode).toBe(400);
+  });
+
   it('refuses bad input', async () => {
     expect((await call('POST', '/api/items', { kind: 'task', title: ' ' })).statusCode).toBe(400);
     expect((await call('POST', '/api/items', { kind: 'epic', title: 'X' })).statusCode).toBe(400);
@@ -124,7 +156,7 @@ describe('items API', () => {
 
 describe('Tasks light', () => {
   it('lights for open tasks due today or overdue', () => {
-    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false, stage: 'todo' as const, lifecycle: null, path: null, files: [], createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
+    const base = { notes: '', parentId: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false, stage: 'todo' as const, lifecycle: null, path: null, files: [], taskList: [], createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
     const green = tasksGreen(
       [
         { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },
