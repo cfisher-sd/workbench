@@ -16,16 +16,10 @@ import { ThreadStages } from './ThreadStages.tsx';
  * concept stage, beside its exploration and execution), what's under it, and its details.
  */
 export function Inspector({ item, items, onError, openFile }: { item: Item; items: Item[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
-  const stage = item.kind === 'thread' ? lifecycleOf(item) : null;
   const under = folderChildren(items, item.id);
   return (
     <div className="inspect">
       <div className="inspect-meta">
-        {stage && (
-          <span className={`stage-pill stage-${stage}`} title="Its stage, worked out from what it has: a description, files or a chat make it exploration; a Jira ticket, execution">
-            {LIFECYCLES.find((l) => l.stage === stage)!.title}
-          </span>
-        )}
         {item.status !== 'open' && <span className="pill">{item.status}</span>}
         {item.kind === 'project' && <StageCounts items={items} id={item.id} />}
         <FlagNote item={item} />

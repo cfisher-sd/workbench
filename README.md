@@ -222,8 +222,7 @@ files, so it doesn't move a thread along.
     onto the top or bottom half of another thread to put it just before or after it (a line shows
     where), under that thread's initiative if it's another one.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
-    holds ✎ to rename it in a dialog): a thread's stage as a pill in
-    its colour, its **Tasks** (its `tasks.md`), then its description (saved when you leave the box),
+    holds ✎ to rename it in a dialog): its **Tasks** (its `tasks.md`), then its description (saved when you leave the box),
     what's inside it (press one to go there), an add box (an initiative in a project; a thread or
     sub-initiative in an initiative), and the rest of its details: importance (an initiative), links,
     Create in Jira, and Reopen once Jira has closed it. (Start session, Chat, Wrap up, Mark done and Drop

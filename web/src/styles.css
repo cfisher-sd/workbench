@@ -761,9 +761,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .inspect-head > .item-icon { opacity: 0.95; }
 .look .item-icon:not(.icon-thread) { color: hsl(var(--look-hue) 60% 78%); }
 /* A thread's stage, filled in its colour, at the top of the inspector. */
-.stage-pill { --c: var(--concept); display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; background: var(--c); color: #16120f; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; }
-.stage-pill.stage-exploration { --c: var(--exploration); }
-.stage-pill.stage-execution { --c: var(--execution); }
 .inspect-meta { padding-top: 14px; }
 
 /* Dragging in the explorer: what's moving dims, what would take it lights up. */
