@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type HTMLAttributes, type ReactNode } from 'react';
+import type { Session } from '../../../shared/agents.ts';
 import { lookOf } from '../../../shared/look.ts';
 import { canHold, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
@@ -54,10 +55,10 @@ export function projectFocus(items: readonly Item[], id: string): string {
  * Projects: a panel each (each one a folder in the projects folder), and a dashed + panel that makes a
  * new one. Pressing a panel opens the project full screen, its initiatives as a board.
  */
-export function ProjectsView({ items, focus, projectsDir }: { items: Item[]; focus?: string; projectsDir: string | null }) {
+export function ProjectsView({ items, sessions, focus, projectsDir }: { items: Item[]; sessions: readonly Session[]; focus?: string; projectsDir: string | null }) {
   const place = projectsPlace(items, focus);
   if (place.view === 'initiative') return <InitiativeBoard key={place.item.id} item={place.item} items={items} />;
-  if (place.view === 'project') return <ProjectBoard key={place.project?.id ?? LOOSE} project={place.project} target={place.target} items={items} />;
+  if (place.view === 'project') return <ProjectBoard key={place.project?.id ?? LOOSE} project={place.project} target={place.target} items={items} sessions={sessions} />;
   return <ProjectList items={items} projectsDir={projectsDir} />;
 }
 
@@ -112,7 +113,7 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
  * One project (or the initiatives outside any): a header in its colour, its breadcrumbs following what
  * you've selected, then the explorer and the inspector side by side.
  */
-function ProjectBoard({ project, target, items }: { project: Item | null; target: string | null; items: Item[] }) {
+function ProjectBoard({ project, target, items, sessions }: { project: Item | null; target: string | null; items: Item[]; sessions: readonly Session[] }) {
   const [error, setError] = useState<string | null>(null);
   // A task selects the folder item it's under.
   let selected = target ? (items.find((i) => i.id === target) ?? null) : null;
@@ -142,7 +143,7 @@ function ProjectBoard({ project, target, items }: { project: Item | null; target
       />
       {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
       {error && <p className="error">{error}</p>}
-      <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} />
+      <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} sessions={sessions} />
     </section>
   );
 }

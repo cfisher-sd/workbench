@@ -65,7 +65,7 @@ describe('Workbench connector', () => {
     expect(server.env.WORKBENCH_PORT).toBe(String(PORT));
     expect(readFileSync(path.join(sessionDir, 'open.sh'), 'utf8')).toContain(`--mcp-config '${path.join(sessionDir, 'mcp.json')}'`);
     const perms = JSON.parse(readFileSync(path.join(sessionDir, 'claude-settings.json'), 'utf8')).permissions;
-    expect(perms).toEqual({ allow: ['mcp__workbench__find_items', 'mcp__workbench__propose_tasks'], ask: ['mcp__workbench__start_agent'] });
+    expect(perms).toEqual({ allow: ['mcp__workbench__find_items', 'mcp__workbench__propose_tasks'], ask: ['mcp__workbench__add_item', 'mcp__workbench__start_agent'] });
   });
 
   it('speaks MCP, only with the session’s token', async () => {
@@ -74,8 +74,8 @@ describe('Workbench connector', () => {
     expect(init.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'workbench' }, capabilities: { tools: {} } });
     expect(init.result.instructions).toContain('find_items');
     const tools = (await rpc('tools/list')).json().result.tools;
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(['find_items', 'propose_tasks', 'start_agent']);
-    expect(tools[2].inputSchema.properties.repo.enum).toEqual(['app']);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(['find_items', 'propose_tasks', 'add_item', 'start_agent']);
+    expect(tools[3].inputSchema.properties.repo.enum).toEqual(['app']);
     expect((await rpc('nope')).json().error.code).toBe(-32601);
     // A notification gets no answer.
     const note = await built.app.inject({ method: 'POST', url: `/api/mcp/${s.id}`, headers: { ...headers, 'x-workbench-token': token }, payload: { jsonrpc: '2.0', method: 'notifications/initialized' } });
@@ -132,6 +132,21 @@ describe('Workbench connector', () => {
     expect(items.some((i: { title: string }) => i.title === 'Unwanted')).toBe(false);
     expect(built.lights.signal('assistant').green.map((g) => g.key)).not.toContain(`proposal:${p.id}`);
     expect((await call('POST', `/api/proposals/${p.id}/dismiss`)).statusCode).toBe(409);
+  });
+
+  it('makes a thread or sub-initiative where it fits, and refuses where it doesn’t', async () => {
+    const { tool } = await chat();
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Snap' })).json();
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Draft swap', parentId: proj.id })).json();
+    const r = await tool('add_item', { kind: 'thread', title: 'Swap rules', parentId: init.id, description: 'Which cards can swap' });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('Made the thread “Swap rules”');
+    const made = (await call('GET', '/api/items')).json().find((i: { title: string }) => i.title === 'Swap rules');
+    expect(made).toMatchObject({ kind: 'thread', parentId: init.id, notes: 'Which cards can swap' });
+    expect(readFileSync(path.join(dir, 'data', 'projects', 'Snap', 'Draft swap', 'Swap rules', 'thread.md'), 'utf8')).toContain('Which cards can swap');
+    expect((await tool('add_item', { kind: 'initiative', title: 'Sub', parentId: init.id })).isError).toBe(false);
+    expect((await tool('add_item', { kind: 'thread', title: 'Loose', parentId: proj.id })).isError).toBe(true);
+    expect((await tool('add_item', { kind: 'task', title: 'X', parentId: init.id })).text).toContain('thread or initiative');
   });
 
   it('starts an agent session from a chat, linked to the task', async () => {

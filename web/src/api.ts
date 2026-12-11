@@ -70,6 +70,7 @@ export const api = {
   itemFile: (id: string, path: string) => request<{ path: string; size: number; binary: boolean; text: string }>('GET', `/api/items/${encodeURIComponent(id)}/file?path=${encodeURIComponent(path)}`),
   revealItem: (id: string) => request<{ path: string }>('POST', `/api/items/${encodeURIComponent(id)}/reveal`),
   updateItem: (id: string, p: ItemPatch) => request<Item>('PUT', `/api/items/${encodeURIComponent(id)}`, p),
+  exploreItem: (id: string) => request<Session>('POST', `/api/items/${encodeURIComponent(id)}/explore`, {}),
   placeItem: (id: string, beside: string, after: boolean) => request<Item[]>('POST', `/api/items/${encodeURIComponent(id)}/place`, { beside, after }),
   moveItem: (id: string, delta: number) => request<Item[]>('POST', `/api/items/${encodeURIComponent(id)}/move`, { delta }),
   deleteItem: (id: string) => request<{ ok: true }>('DELETE', `/api/items/${encodeURIComponent(id)}`),

@@ -381,6 +381,9 @@ export function isMerged(s: Pick<Session, 'pr'>, changes: Pick<BranchChanges, 'a
 /** What a chat is about: an initiative or task, with what's under it and linked to it. */
 export interface ChatContext {
   kind: 'project' | 'initiative' | 'thread' | 'task';
+  /** Its Workbench id, and what holds it, for the connector's add_item. */
+  id?: string;
+  parentRef?: { id: string; kind: 'project' | 'initiative' | 'thread' | 'task'; title: string } | null;
   title: string;
   status: string;
   due: string | null;
@@ -391,6 +394,12 @@ export interface ChatContext {
   links: { label: string; url: string }[];
   /** Its own folder (a project's, initiative's or thread's), when the chat runs there. */
   home?: string | null;
+}
+
+/** A thread's own chat (the one Explore made): the newest chat about it that isn't a day's thread. */
+export function threadChat(sessions: readonly Session[], threadId: string): Session | null {
+  const mine = sessions.filter((s) => s.kind === 'chat' && s.itemId === threadId && s.day === null);
+  return mine.length ? mine.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)) : null;
 }
 
 /** The title a chat gets when you don't give one: its item's, else the question's first line. */
@@ -427,6 +436,18 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
     lines.push(
       `You’re in its own folder, ${o.folder}: its ${c.kind}.md holds its details and notes, and the other files are what earlier work on it produced. Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit ${c.kind}.md’s frontmatter.`,
     );
+    if (c.kind === 'thread' || c.kind === 'initiative') {
+      lines.push(
+        '',
+        `Its description is the body of ${c.kind}.md, below the frontmatter: a few lines on what this ${c.kind} is and where it stands. Keep it current as that becomes clearer; leave the longer material in the other files.`,
+      );
+      const home = c.kind === 'initiative' && c.id ? { id: c.id, title: c.title } : c.parentRef?.kind === 'initiative' ? c.parentRef : null;
+      if (home) {
+        lines.push(
+          `When we turn up separate work, don’t make folders yourself: use the workbench connector’s add_item to make a new thread (one line of work to explore) or sub-initiative (a bigger area that will hold threads) under “${home.title}” (parentId ${home.id}), with a short title and a description, and tell me what you made.`,
+        );
+      }
+    }
   } else {
     lines.push(
       `This is a conversation, not a coding task. You’re in ${o.folder}; read code and files there as much as helps, but don’t change, commit or push anything unless I ask.`,

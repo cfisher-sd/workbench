@@ -173,7 +173,7 @@ export function App() {
         {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} />}
         {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}
         {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} jira={jira} />}
-        {route.kind === 'tab' && route.tab === 'projects' && <ProjectsView items={items} focus={route.focus} projectsDir={health?.projectsDir ?? null} />}
+        {route.kind === 'tab' && route.tab === 'projects' && <ProjectsView items={items} sessions={sessions} focus={route.focus} projectsDir={health?.projectsDir ?? null} />}
         {route.kind === 'tab' && route.tab === 'agents' && settings && <AgentsView sessions={sessions} settings={settings} items={items} workItems={workItems} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'assistant' && settings && <AssistantView sessions={sessions} reviews={reviews} settings={settings} items={items} proposals={proposals} plan={plan} wrapups={wrapups} prReviews={prReviews} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'slack' && settings && <SlackView slack={slack} settings={settings} />}

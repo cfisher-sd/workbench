@@ -845,3 +845,24 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 .node-row.drop-before::before { top: -1px; }
 .node-row.drop-after::after { bottom: -1px; }
+
+/* A thread's agent: the third panel. Until it's explored, a dashed space with Explore in it. */
+.agent-pane.unexplored { background: transparent; border: 1.5px dashed var(--line); position: relative; }
+.explore-slot {
+  flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px;
+  background: none; border: 0; border-radius: 12px; color: var(--muted); font: inherit; cursor: pointer; text-align: center;
+  transition: color 0.12s, background 0.12s;
+}
+.explore-slot:hover:not(:disabled), .explore-slot:focus-visible { color: var(--brass); background: color-mix(in srgb, var(--brass) 6%, transparent); }
+.agent-pane.unexplored:has(.explore-slot:hover:not(:disabled)) { border-color: var(--brass-dim); }
+.explore-slot:disabled { cursor: default; opacity: 0.7; }
+.explore-label { font-size: 16px; font-weight: 600; letter-spacing: 0.02em; }
+.explore-hint { max-width: 34ch; line-height: 1.45; }
+.agent-error { margin: 0 12px 10px; }
+.agent-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.agent-bar-gap { flex: 1; }
+.agent-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 8px 8px; }
+.agent-body .terminal-wrap { min-height: 0; margin-top: 8px; }
+.agent-body .terminal { border-radius: 8px; }
+.agent-body .terminal-idle { min-height: 0; }

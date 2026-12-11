@@ -227,6 +227,13 @@ Tasks, and every item's history and flags, stay in the database.
     keep-open box.
     Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its thread.
     It reads again when the folder changes.
+  - **The agent**, a third panel, comes with a selected thread (with its own divider; the inspector's
+    width is kept too). Until the thread is explored it's a dashed space with **Explore** in it, which
+    starts the thread's one chat with Claude, in its folder (so the thread moves to exploration). From
+    then on the panel is that chat's terminal, with Stop, Close, Resume and ⤢ to open it on the
+    Assistant tab, where it's listed like any chat. Claude is told to save what's worth keeping in the
+    thread's folder, keep its description (the body of `thread.md`) current, and make new threads or
+    sub-initiatives with the connector's `add_item` (you confirm each) when the talk turns up separate work.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
 - **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
   **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
@@ -464,12 +471,14 @@ Every Claude session Workbench starts (chats, the day's thread, review chats and
 an MCP server called `workbench`, so you can say "turn my Slack and reviews into tasks" or "plan the
 draft swap work and start an agent on the first part":
 
-- `find_items` searches your tasks and initiatives (title, Jira keys, parent, notes). It runs without asking.
+- `find_items` searches your items (tasks, threads, initiatives and projects) (title, Jira keys, parent, notes). It runs without asking.
 - `propose_tasks` sends one batch to the Assistant tab. It runs without asking, because nothing changes
   until you press **Add**. A row pointing at an item that doesn't exist, or a task as a parent, sends
   the batch back to Claude to fix.
 - `start_agent` (chats only) starts an agent session in one of your repos, linked to a task, with the
   chat's instructions as its prompt. Claude Code always asks you before it runs.
+- `add_item` makes a thread or sub-initiative under an initiative (or an initiative under a project),
+  with a description, as a folder in the projects folder. Claude Code asks you before it runs.
 
 It can't edit, close or delete anything. Claude runs `server/src/mcpShim.ts` (from the session's
 `mcp.json`), which passes each message to `POST /api/mcp/<session>` with the session's token.

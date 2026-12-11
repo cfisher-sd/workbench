@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { byFolder, canHold, canMoveInto, childrenOf, descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
+import { threadChat, type Session } from '../../../shared/agents.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
 import { AddChild, LOOSE, NewItemDialog, StageCounts } from '../views/ProjectsView.tsx';
+import { AgentPane } from './AgentPane.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
 import { DescriptionField, ItemDetail } from './ItemDetail.tsx';
@@ -109,7 +111,7 @@ function dropClass(drag: Drag, id: string): string {
  * sub-initiatives and threads, each thread's files); on the right an inspector showing whatever you
  * selected. `selected` null is the project itself (or, outside any project, nothing).
  */
-export function ProjectExplorer({ project, selected, items }: { project: Item | null; selected: Item | null; items: Item[] }) {
+export function ProjectExplorer({ project, selected, items, sessions }: { project: Item | null; selected: Item | null; items: Item[]; sessions: readonly Session[] }) {
   const now = new Date(useNow(60_000));
   const [error, setError] = useState<string | null>(null);
   // Initiatives start open and threads folded; this holds the ones you flipped.
@@ -163,10 +165,22 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
   );
 
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
-  const split = useSplit();
+  // A thread gets a third panel, its agent: the inspector then has a width of its own.
+  const thread = shown?.kind === 'thread' ? shown : null;
+  const layout = useRef<HTMLDivElement>(null);
+  const total = useWidth(layout);
+  let exMax = 0;
+  let insMax = 0;
+  const ex = useSplit(layout, 'workbench.explorerWidth', SPLIT_DEFAULT, SPLIT_MIN, () => 0, () => exMax);
+  const ins = useSplit(layout, 'workbench.inspectorWidth', INSPECTOR_DEFAULT, INSPECTOR_MIN, () => exW + GUTTER, () => insMax);
+  exMax = Math.max(SPLIT_MIN, total - GUTTER - (thread ? Math.max(INSPECTOR_MIN, Math.min(ins.width, total)) + GUTTER + AGENT_MIN : 320));
+  const exW = Math.min(ex.width, exMax);
+  insMax = Math.max(INSPECTOR_MIN, total - exW - 2 * GUTTER - AGENT_MIN);
+  const insW = Math.min(ins.width, insMax);
+  const columns = thread ? `${exW}px ${GUTTER}px ${insW}px ${GUTTER}px minmax(0, 1fr)` : `${exW}px ${GUTTER}px minmax(0, 1fr)`;
 
   return (
-    <div className="explorer-layout" ref={split.ref} style={{ '--explorer-w': `${split.width}px` } as CSSProperties}>
+    <div className="explorer-layout" ref={layout} style={{ gridTemplateColumns: columns }}>
       <div className="pane">
         <nav className="explorer pane-body" aria-label="Project explorer">
           <ul className={`tree${drag.item ? ' dragging' : ''}`} role="tree">
@@ -194,14 +208,14 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
         role="separator"
         aria-orientation="vertical"
         aria-label="Explorer width"
-        aria-valuenow={split.width}
+        aria-valuenow={exW}
         aria-valuemin={SPLIT_MIN}
-        aria-valuemax={split.max}
+        aria-valuemax={exMax}
         tabIndex={0}
         title="Drag to resize; double-click to reset"
-        onPointerDown={split.onPointerDown}
-        onKeyDown={split.onKeyDown}
-        onDoubleClick={split.reset}
+        onPointerDown={ex.onPointerDown}
+        onKeyDown={ex.onKeyDown(exW)}
+        onDoubleClick={ex.reset}
       />
       <div className="pane">
         <section className="inspector pane-body" aria-label="Inspector">
@@ -225,6 +239,25 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
           )}
         </div>
       </div>
+      {thread && (
+        <>
+          <div
+            className="splitter"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Inspector width"
+            aria-valuenow={insW}
+            aria-valuemin={INSPECTOR_MIN}
+            aria-valuemax={insMax}
+            tabIndex={0}
+            title="Drag to resize; double-click to reset"
+            onPointerDown={ins.onPointerDown}
+            onKeyDown={ins.onKeyDown(insW)}
+            onDoubleClick={ins.reset}
+          />
+          <AgentPane key={thread.id} thread={thread} chat={threadChat(sessions, thread.id)} />
+        </>
+      )}
       {deleting && (
         <DeleteDialog
           item={deleting}
@@ -253,28 +286,48 @@ export function ProjectExplorer({ project, selected, items }: { project: Item | 
   );
 }
 
-const SPLIT_KEY = 'workbench.explorerWidth';
+const GUTTER = 14;
 const SPLIT_MIN = 200;
 const SPLIT_DEFAULT = 320;
+const INSPECTOR_MIN = 280;
+const INSPECTOR_DEFAULT = 420;
+/** The agent panel's least width: a terminal needs room. */
+const AGENT_MIN = 360;
 
-/** The explorer's width: dragged (or arrowed) on the divider, kept between visits, never so wide the inspector vanishes. */
-function useSplit() {
-  const ref = useRef<HTMLDivElement>(null);
+/** An element's width, kept current as the window changes. */
+function useWidth(ref: RefObject<HTMLDivElement | null>): number {
+  const [w, setW] = useState(1400);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    setW(el.clientWidth);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
+/**
+ * A panel's width, set by dragging (or arrowing) the divider after it and kept between visits. `start`
+ * is where the panel begins inside the layout; `max` its widest now (both read when you drag). The
+ * caller clamps what it draws.
+ */
+function useSplit(layout: RefObject<HTMLDivElement | null>, key: string, def: number, min: number, start: () => number, max: () => number) {
   const [width, setWidth] = useState(() => {
-    const saved = Number(localStorage.getItem(SPLIT_KEY));
-    return Number.isFinite(saved) && saved >= SPLIT_MIN ? saved : SPLIT_DEFAULT;
+    const saved = Number(localStorage.getItem(key));
+    return Number.isFinite(saved) && saved >= min ? saved : def;
   });
-  const maxFor = () => Math.max(SPLIT_MIN, (ref.current?.clientWidth ?? 1200) - 320);
   const set = (w: number) => {
-    const next = Math.round(Math.min(maxFor(), Math.max(SPLIT_MIN, w)));
+    const next = Math.round(Math.min(max(), Math.max(min, w)));
     setWidth(next);
-    localStorage.setItem(SPLIT_KEY, String(next));
+    localStorage.setItem(key, String(next));
   };
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
-    const left = ref.current?.getBoundingClientRect().left ?? 0;
+    const left = (layout.current?.getBoundingClientRect().left ?? 0) + start();
     document.body.classList.add('resizing');
     const move = (ev: PointerEvent) => set(ev.clientX - left);
     const up = () => {
@@ -287,17 +340,18 @@ function useSplit() {
     handle.addEventListener('pointerup', up);
     handle.addEventListener('pointercancel', up);
   };
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+  /** Arrow keys from the width as drawn. */
+  const onKeyDown = (drawn: number) => (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 64 : 16;
-    if (e.key === 'ArrowLeft') set(width - step);
-    else if (e.key === 'ArrowRight') set(width + step);
-    else if (e.key === 'Home') set(SPLIT_MIN);
-    else if (e.key === 'End') set(maxFor());
+    if (e.key === 'ArrowLeft') set(drawn - step);
+    else if (e.key === 'ArrowRight') set(drawn + step);
+    else if (e.key === 'Home') set(min);
+    else if (e.key === 'End') set(max());
     else return;
     e.preventDefault();
   };
-  const reset = () => set(SPLIT_DEFAULT);
-  return { ref, width: Math.min(width, maxFor()), max: maxFor(), onPointerDown, onKeyDown, reset };
+  const reset = () => set(def);
+  return { width, onPointerDown, onKeyDown, reset };
 }
 
 /** The + on an explorer row (shown on hover): adds a child, in a dialog. Nothing for what can't hold anything, or is finished. */

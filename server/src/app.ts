@@ -9,7 +9,7 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import { localDay, pathOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
-import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
+import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, threadChat, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
@@ -946,6 +946,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       propose: (s, summary, tasks) => proposals.propose(s, summary, tasks),
       repos: () => settings.get().agents.repos.filter((r) => r.hostsWorktrees).map((r) => ({ id: r.id, name: r.name })),
       startAgent: (i) => startAgentSession({ repoId: i.repoId, itemId: i.itemId ?? undefined, title: i.title || undefined, notes: i.instructions }),
+      addItem: (i) => items.add({ kind: i.kind, title: i.title, parentId: i.parentId, notes: i.notes }),
     });
     return answer ? answer : reply.code(204).send();
   });
@@ -1046,18 +1047,21 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
 
   // A chat: Claude Code in a folder, about an initiative or task or anything, with no branch.
-  app.post<{ Body: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown } }>('/api/agents/chats', async (req, reply) => {
-    const b = req.body ?? {};
+  /** A chat, about an item (in its folder, with it as context) or not. */
+  const startChat = async (b: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown }) => {
     const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
     const all = items.list();
+    const parent = item ? all.find((i) => i.id === item.parentId) : undefined;
     const tickets = jiraSvc.get().tickets;
     const context: ChatContext | null = item && {
       kind: item.kind,
+      id: item.id,
+      parentRef: parent ? { id: parent.id, kind: parent.kind, title: parent.title } : null,
       title: item.title,
       status: item.status,
       due: item.due,
       notes: item.notes,
-      parent: all.find((i) => i.id === item.parentId)?.title ?? null,
+      parent: parent?.title ?? null,
       children: all.filter((i) => i.parentId === item.id).map((i) => ({ kind: i.kind, title: i.title, status: i.status, due: i.due })),
       tickets: item.links.flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: tickets[l.key]?.summary, status: tickets[l.key]?.status, url: l.url }] : [])),
       links: item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])),
@@ -1066,10 +1070,24 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const question = typeof b.question === 'string' ? b.question.slice(0, 20_000) : '';
     // A chat about a project, initiative or thread runs in its folder, so what it writes stays with it.
     const folder = (typeof b.folder === 'string' && b.folder.trim()) || context?.home || defaultChatFolder(settings.get().agents) || os.homedir();
-    if (typeof b.title !== 'undefined' && typeof b.title !== 'string') return reply.code(400).send({ error: 'The title must be text.' });
     const chat = agents.createChat({ title: chatTitle(typeof b.title === 'string' ? b.title : '', question, context), folder, itemId: item?.id ?? null, prompt: chatPrompt({ question, folder, context }) });
     if (item) await items.addLink(item.id, { type: 'session', sessionId: chat.id });
     return chat;
+  };
+  app.post<{ Body: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown } }>('/api/agents/chats', async (req, reply) => {
+    const b = req.body ?? {};
+    if (typeof b.title !== 'undefined' && typeof b.title !== 'string') return reply.code(400).send({ error: 'The title must be text.' });
+    return startChat(b);
+  });
+  // A thread's one chat, in its folder: made the first time, started (or resumed) if it isn't running.
+  app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/items/:id/explore', async (req, reply) => {
+    const item = items.get(req.params.id);
+    if (item.kind !== 'thread') return reply.code(400).send({ error: 'Only a thread is explored with its own chat.' });
+    const { cols, rows } = req.body ?? {};
+    const size = typeof cols === 'number' && typeof rows === 'number' ? { cols, rows } : undefined;
+    const had = threadChat(agents.list(), item.id);
+    if (!had) return startChat({ itemId: item.id });
+    return had.terminal ? had : agents.startTerminal(had.id, size);
   });
   // Finishing: what the branch holds, its pull request, and cleaning up once it's merged.
   app.get<{ Params: { id: string } }>('/api/agents/sessions/:id/changes', async (req) => {

@@ -3,15 +3,15 @@
 // start an agent session. Claude runs `mcpShim.ts`, which passes every JSON-RPC message to
 // POST /api/mcp/:sessionId with the session's token; this file answers them.
 //
-// What it can't do: change or delete an item, or add one without you. Starting an agent asks you in the
-// chat first (the session's settings list start_agent under "ask").
+// What it can't do: change or delete an item. Adding a thread or initiative (add_item) and starting an
+// agent ask you in the chat first (the session's settings list them under "ask").
 
 import type { Session } from '../../shared/agents.ts';
 import { findItems, type Proposal } from '../../shared/proposals.ts';
 
 export const SERVER_NAME = 'workbench';
 export const READ_TOOLS = ['find_items', 'propose_tasks'] as const;
-export const ASK_TOOLS = ['start_agent'] as const;
+export const ASK_TOOLS = ['add_item', 'start_agent'] as const;
 export const toolId = (name: string) => `mcp__${SERVER_NAME}__${name}`;
 
 export interface McpDeps {
@@ -19,11 +19,13 @@ export interface McpDeps {
   propose: (session: Session, summary: string, tasks: unknown[]) => Promise<Proposal>;
   repos: () => { id: string; name: string }[];
   startAgent: (input: { repoId: string; itemId: string | null; title: string; instructions: string; fromSessionId: string }) => Promise<Session>;
+  addItem: (input: { kind: 'thread' | 'initiative'; title: string; parentId: string; notes: string }) => Promise<{ id: string; title: string; path: string | null }>;
 }
 
 const INSTRUCTIONS = `Workbench is the user's local work console. These tools see their tasks and initiatives (initiatives are long-term and hold tasks; tasks are short-term).
 - Before proposing tasks, call find_items to see what already exists, so new work goes under the right initiative (parentId) or adds to an existing task (addToId) instead of duplicating it.
 - propose_tasks doesn't add anything: the user reviews the list on the Assistant tab and adds what they want. Propose in one batch, not one call per task.
+- add_item makes a new thread (one line of work to explore) or sub-initiative (a bigger area holding threads) under an initiative, as a folder in the projects folder; the user confirms it first.
 - start_agent starts a Claude Code session in its own git worktree; the user confirms it first.`;
 
 interface Tool {
@@ -75,6 +77,21 @@ export function toolsFor(session: Session, repos: { name: string }[]): Tool[] {
           },
         },
         required: ['summary', 'tasks'],
+      },
+    },
+    {
+      name: 'add_item',
+      description:
+        'Make a new thread or sub-initiative under an initiative (or an initiative under a project). It becomes a folder in the user’s projects folder, with its description in its thread.md or initiative.md. The user confirms first. Get parent ids from find_items or your first message.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['thread', 'initiative'], description: 'thread: one line of work to explore; initiative: a bigger area that will hold threads' },
+          title: { type: 'string', description: 'short and plain; it names the folder' },
+          parentId: { type: 'string', description: 'the initiative (or, for an initiative, project) it goes under' },
+          description: { type: 'string', description: 'a few lines on what it is and why' },
+        },
+        required: ['kind', 'title', 'parentId'],
       },
     },
   ];
@@ -152,6 +169,13 @@ async function callTool(name: string, args: Record<string, unknown>, session: Se
       return text(
         `Proposed ${p.rows.length - adds} new task(s)${adds ? ` and ${adds} addition(s) to existing items` : ''}. They wait on the Workbench Assistant tab until the user adds them; nothing has changed yet.`,
       );
+    }
+    case 'add_item': {
+      if (args.kind !== 'thread' && args.kind !== 'initiative') throw new Error('kind must be thread or initiative.');
+      if (typeof args.title !== 'string' || !args.title.trim()) throw new Error('Give it a title.');
+      if (typeof args.parentId !== 'string' || !args.parentId) throw new Error('Say what it goes under with parentId (from find_items).');
+      const made = await deps.addItem({ kind: args.kind, title: args.title, parentId: args.parentId, notes: typeof args.description === 'string' ? args.description.slice(0, 20_000) : '' });
+      return text(`Made the ${args.kind} “${made.title}” (id ${made.id})${made.path ? ` in ${made.path}` : ''}. It shows in the Workbench explorer now.`);
     }
     case 'start_agent': {
       if (session.kind !== 'chat') throw new Error('Only a chat can start an agent session.');
