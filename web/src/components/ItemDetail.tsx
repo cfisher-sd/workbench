@@ -25,6 +25,7 @@ export function DescriptionField({ item, onError, rows, bare }: { item: Item; on
       {!bare && <span>Description</span>}
       <textarea
         aria-label={bare ? 'Description' : undefined}
+        className="grow"
         rows={rows}
         value={notes}
         placeholder="What it is, and why"
