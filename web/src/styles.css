@@ -917,7 +917,7 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .concept-section:not(:first-child) textarea.grow { min-height: 3lh; }
 .concept-head { display: flex; align-items: center; gap: 6px; min-height: 26px; }
 .concept-head h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
-.concept-actions { display: inline-flex; gap: 2px; visibility: hidden; }
+.concept-actions { display: inline-flex; gap: 2px; margin-left: auto; visibility: hidden; }
 .concept-head:hover .concept-actions, .concept-actions:focus-within { visibility: visible; }
 .sec-btn { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .sec-btn:hover { background: var(--panel-2); color: var(--text); }
