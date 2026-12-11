@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artifactRecord, markdownTitle, parseArtifact, publishedArtifact, siteOf } from '../artifacts.ts';
+import { artifactRecord, markdownTitle, parseArtifact, publishedArtifact, siteOf, titleFromUrl } from '../artifacts.ts';
 
 describe('artifact records', () => {
   it('reads a title, a link and what it is', () => {
@@ -50,5 +50,22 @@ describe('what Exploration shows', () => {
     expect(siteOf('nope')).toBe('');
     expect(markdownTitle('---\ntitle: x\n---\n\nIntro\n## Shopping list ##\n# Later')).toBe('Shopping list');
     expect(markdownTitle('no heading here')).toBeNull();
+  });
+});
+
+describe('naming a link nobody named', () => {
+  it('reads a record titled only with its site by the name in its address', () => {
+    const text = '---\ntitle: seconddinner.atlassian.net\nurl: https://seconddinner.atlassian.net/wiki/spaces/SNAP/pages/3315597327/The+Facade+Initiative\n---\n';
+    expect(parseArtifact('artifacts/seconddinner.atlassian.net.md', text).title).toBe('The Facade Initiative');
+    expect(parseArtifact('artifacts/x.md', '---\ntitle: claude.ai\nurl: https://claude.ai/artifact/PFfPADdfzQev\n---\n').title).toBe('claude.ai');
+  });
+
+  it('takes the words at the end of its address, else its site', () => {
+    expect(titleFromUrl('https://seconddinner.atlassian.net/wiki/spaces/SNAP/pages/3315597327/The+Facade+Initiative')).toBe('The Facade Initiative');
+    expect(titleFromUrl('https://blog.example.com/2026/12/my-great-post.html')).toBe('my great post');
+    expect(titleFromUrl('https://www.notion.so/Kitchen%20budget-1a2b3c')).toBe('Kitchen budget 1a2b3c');
+    expect(titleFromUrl('https://docs.google.com/document/d/1AbCdEfGhIjKlMnOp/edit')).toBe('docs.google.com');
+    expect(titleFromUrl('https://claude.ai/artifact/PFfPADdfzQevNq7FXUyEwi')).toBe('claude.ai');
+    expect(titleFromUrl('https://seconddinner.atlassian.net/browse/SNAP-12')).toBe('seconddinner.atlassian.net');
   });
 });

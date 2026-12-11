@@ -26,7 +26,10 @@ export interface Artifact {
   at: string | null;
 }
 
-/** Reads one record. Its title falls back to the file's name; a url that isn't http(s) is dropped. */
+/**
+ * Reads one record. Its title falls back to the file's name; a title that's only its link's site (what an
+ * unnamed link was given) reads as the name in its address instead. A url that isn't http(s) is dropped.
+ */
 export function parseArtifact(file: string, text: string, at: string | null = null): Artifact {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   let front: Record<string, unknown> = {};
@@ -42,10 +45,13 @@ export function parseArtifact(file: string, text: string, at: string | null = nu
   const str = (k: string) => (typeof front[k] === 'string' ? (front[k] as string).trim() : '');
   const url = str('url');
   const name = file.slice(file.lastIndexOf('/') + 1).replace(/\.md$/i, '').replace(/[-_]+/g, ' ');
+  const link = /^https?:\/\/\S+$/i.test(url) ? url : null;
+  const stored = str('title');
+  const title = link && (!stored || stored === siteOf(link) || stored === hostOf(link)) ? titleFromUrl(link) : stored || name;
   return {
     file,
-    title: (str('title') || name).slice(0, 300),
-    url: /^https?:\/\/\S+$/i.test(url) ? url : null,
+    title: title.slice(0, 300),
+    url: link,
     about: body.length > 400 ? `${body.slice(0, 400)}…` : body,
     at,
   };
@@ -104,6 +110,14 @@ export function artifactRecord(records: readonly { file: string; text: string }[
   return { file: `${ARTIFACTS_DIR}/${name}.md`, text: front(found.title) };
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
 /** A link's site, for a record with no line on what it is: "claude.ai", "docs.google.com". */
 export function siteOf(url: string): string {
   try {
@@ -121,4 +135,34 @@ export function markdownTitle(text: string): string | null {
     if (m) return m[1]!.slice(0, 200);
   }
   return null;
+}
+
+/**
+ * A name for a link nobody named, from its address: the last part of its path that reads as words
+ * (a Confluence page's "The+Facade+Initiative", a post's "my-great-post"), else its site.
+ */
+export function titleFromUrl(url: string): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url.slice(0, 120);
+  }
+  const parts = u.pathname.split('/').filter(Boolean).reverse();
+  for (const raw of parts) {
+    let p: string;
+    try {
+      p = decodeURIComponent(raw.replace(/\+/g, ' '));
+    } catch {
+      continue;
+    }
+    p = p.replace(/\.(html?|php|aspx?)$/i, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    // Words, not an id or a key: two or more words of letters, or one plain word ("budget", "Roadmap").
+    const words = p.split(' ').filter((w) => /^\p{L}{2,}/u.test(w));
+    if (words.length >= 2 || /^\p{Lu}?\p{Ll}{2,29}$/u.test(p)) {
+      if (['edit', 'view', 'wiki', 'pages', 'spaces', 'browse', 'artifact', 'artifacts', 'd', 'doc', 'document'].includes(p.toLowerCase())) continue;
+      return p.slice(0, 200);
+    }
+  }
+  return siteOf(url) || url.slice(0, 120);
 }

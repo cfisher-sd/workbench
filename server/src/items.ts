@@ -27,7 +27,7 @@ import {
   type ItemKind,
 } from '../../shared/items.ts';
 import { withStableId } from '../../shared/projectFiles.ts';
-import { ARTIFACTS_DIR, artifactRecord } from '../../shared/artifacts.ts';
+import { ARTIFACTS_DIR, artifactRecord, titleFromUrl } from '../../shared/artifacts.ts';
 import { editTaskList, TaskListError, TASKS_FILE, type TaskEdit } from '../../shared/taskList.ts';
 import { ProjectTree, TRASH } from './projectTree.ts';
 import type { GreenItem } from '../../shared/lights.ts';
@@ -401,7 +401,9 @@ export class ItemStore {
     // A web link on a thread or initiative is one of its artifacts: a record in its artifacts/.
     if (link.type === 'url' && (item.kind === 'thread' || item.kind === 'initiative') && item.path) {
       if (item.artifacts.some((a) => a.url === link.url)) throw new ItemError(409, 'Already there.');
-      this.recordArtifact(id, { title: link.label, url: link.url });
+      // Named as you named it, else from its address.
+      const named = raw && typeof raw === 'object' && typeof (raw as { label?: unknown }).label === 'string' && (raw as { label: string }).label.trim() !== '';
+      this.recordArtifact(id, { title: named ? link.label : titleFromUrl(link.url), url: link.url });
       return this.get(id);
     }
     if (item.links.some((l) => sameTarget(l, link))) throw new ItemError(409, 'Already linked.');
