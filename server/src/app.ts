@@ -9,7 +9,7 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import { localDay, pathOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
-import { chatPrompt, chatTitle, defaultChatFolder, prDraft, sessionPrompt, threadChat, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
+import { chatPrompt, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
@@ -1079,13 +1079,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (typeof b.title !== 'undefined' && typeof b.title !== 'string') return reply.code(400).send({ error: 'The title must be text.' });
     return startChat(b);
   });
-  // A thread's one chat, in its folder: made the first time, started (or resumed) if it isn't running.
+  // A thread's or initiative's one chat, in its folder: made the first time, started (or resumed) if it isn't running.
   app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/items/:id/explore', async (req, reply) => {
     const item = items.get(req.params.id);
-    if (item.kind !== 'thread') return reply.code(400).send({ error: 'Only a thread is explored with its own chat.' });
+    if (!hasOwnChat(item.kind)) return reply.code(400).send({ error: 'Only a thread or an initiative has a chat of its own.' });
     const { cols, rows } = req.body ?? {};
     const size = typeof cols === 'number' && typeof rows === 'number' ? { cols, rows } : undefined;
-    const had = threadChat(agents.list(), item.id);
+    const had = ownChat(agents.list(), item.id);
     if (!had) return startChat({ itemId: item.id });
     return had.terminal ? had : agents.startTerminal(had.id, size);
   });

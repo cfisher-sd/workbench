@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { byFolder, canHold, canMoveInto, childrenOf, descendantsOf, dueLabel, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
-import { threadChat, type Session } from '../../../shared/agents.ts';
+import { hasOwnChat, ownChat, type Session } from '../../../shared/agents.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { useNow } from '../useNow.ts';
@@ -165,19 +165,19 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
   );
 
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
-  // A thread gets a third panel, its agent: the inspector then has a width of its own.
-  const thread = shown?.kind === 'thread' ? shown : null;
+  // A thread or initiative gets a third panel, its agent: the inspector then has a width of its own.
+  const agentFor = shown && hasOwnChat(shown.kind) ? shown : null;
   const layout = useRef<HTMLDivElement>(null);
   const total = useWidth(layout);
   let exMax = 0;
   let insMax = 0;
   const ex = useSplit(layout, 'workbench.explorerWidth', SPLIT_DEFAULT, SPLIT_MIN, () => 0, () => exMax);
   const ins = useSplit(layout, 'workbench.inspectorWidth', INSPECTOR_DEFAULT, INSPECTOR_MIN, () => exW + GUTTER, () => insMax);
-  exMax = Math.max(SPLIT_MIN, total - GUTTER - (thread ? Math.max(INSPECTOR_MIN, Math.min(ins.width, total)) + GUTTER + AGENT_MIN : 320));
+  exMax = Math.max(SPLIT_MIN, total - GUTTER - (agentFor ? Math.max(INSPECTOR_MIN, Math.min(ins.width, total)) + GUTTER + AGENT_MIN : 320));
   const exW = Math.min(ex.width, exMax);
   insMax = Math.max(INSPECTOR_MIN, total - exW - 2 * GUTTER - AGENT_MIN);
   const insW = Math.min(ins.width, insMax);
-  const columns = thread ? `${exW}px ${GUTTER}px ${insW}px ${GUTTER}px minmax(0, 1fr)` : `${exW}px ${GUTTER}px minmax(0, 1fr)`;
+  const columns = agentFor ? `${exW}px ${GUTTER}px ${insW}px ${GUTTER}px minmax(0, 1fr)` : `${exW}px ${GUTTER}px minmax(0, 1fr)`;
 
   return (
     <div className="explorer-layout" ref={layout} style={{ gridTemplateColumns: columns }}>
@@ -239,7 +239,7 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
           )}
         </div>
       </div>
-      {thread && (
+      {agentFor && (
         <>
           <div
             className="splitter"
@@ -255,7 +255,7 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
             onKeyDown={ins.onKeyDown(insW)}
             onDoubleClick={ins.reset}
           />
-          <AgentPane key={thread.id} thread={thread} chat={threadChat(sessions, thread.id)} />
+          <AgentPane key={agentFor.id} item={agentFor} chat={ownChat(sessions, agentFor.id)} />
         </>
       )}
       {deleting && (

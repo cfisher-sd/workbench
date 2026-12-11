@@ -7,6 +7,16 @@ import { ActivityChip } from '../views/AgentsView.tsx';
 
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
 
+/** A folded map: planning. */
+function PlanIcon({ size = 40 }: { size?: number }) {
+  return (
+    <svg className="explore-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20Z" fill="currentColor" fillOpacity="0.12" />
+      <path d="M9 4v13.5M15 6.5V20" />
+    </svg>
+  );
+}
+
 /** A compass: exploring. */
 function ExploreIcon({ size = 40 }: { size?: number }) {
   return (
@@ -19,10 +29,12 @@ function ExploreIcon({ size = 40 }: { size?: number }) {
 }
 
 /**
- * The third panel, for a thread: its one chat with Claude, in its folder. Until it's explored, the space
- * is held by a dashed box with Explore in it; after, it's the chat's terminal, with Stop, Close and Resume.
+ * The third panel, for a thread or initiative: its one chat with Claude, in its folder (a thread's to
+ * explore it, an initiative's to plan it). Until then the space is held by a dashed box with Explore or
+ * Plan in it; after, it's the chat's terminal, with Stop, Close and Resume.
  */
-export function AgentPane({ thread, chat }: { thread: Item; chat: Session | null }) {
+export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) {
+  const planning = item.kind === 'initiative';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const act = async (fn: () => Promise<unknown>) => {
@@ -36,18 +48,20 @@ export function AgentPane({ thread, chat }: { thread: Item; chat: Session | null
       setBusy(false);
     }
   };
-  const explore = () => act(() => api.exploreItem(thread.id));
+  const explore = () => act(() => api.exploreItem(item.id));
 
   if (!chat) {
     return (
       <div className="pane agent-pane unexplored">
-        <button type="button" className="explore-slot" disabled={busy || thread.status !== 'open'} onClick={() => void explore()}>
-          <ExploreIcon />
-          <span className="explore-label">{busy ? 'Starting Claude…' : 'Explore'}</span>
+        <button type="button" className="explore-slot" disabled={busy || item.status !== 'open'} onClick={() => void explore()}>
+          {planning ? <PlanIcon /> : <ExploreIcon />}
+          <span className="explore-label">{busy ? 'Starting Claude…' : planning ? 'Plan' : 'Explore'}</span>
           <span className="muted small explore-hint">
-            {thread.status === 'open'
-              ? 'A chat with Claude in this thread’s folder: it reads what’s there, saves what’s worth keeping beside it, keeps the description current, and can start new threads.'
-              : 'Reopen the thread to explore it.'}
+            {item.status !== 'open'
+              ? `Reopen the ${item.kind} to ${planning ? 'plan' : 'explore'} it.`
+              : planning
+                ? 'A chat with Claude in this initiative’s folder, for shaping the work: where it stands, what’s missing, and splitting it into threads and sub-initiatives, which it can make for you.'
+                : 'A chat with Claude in this thread’s folder: it reads what’s there, saves what’s worth keeping beside it, keeps the description current, and can start new threads.'}
           </span>
         </button>
         {error && <p className="error small agent-error">{error}</p>}

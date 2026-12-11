@@ -399,10 +399,11 @@ describe('chats', () => {
     expect(built.items.get(init.id).links.some((l) => l.type === 'session')).toBe(false);
   });
 
-  it('explores a thread in one chat of its own, in its folder', async () => {
+  it('explores a thread, and plans an initiative, each in one chat of its own in its folder', async () => {
     const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Shop' })).json();
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Bundles', parentId: init.id })).json();
-    expect((await call('POST', `/api/items/${init.id}/explore`)).statusCode).toBe(400);
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
+    expect((await call('POST', `/api/items/${proj.id}/explore`)).statusCode).toBe(400);
     const chat = (await call('POST', `/api/items/${thread.id}/explore`)).json();
     expect(chat).toMatchObject({ kind: 'chat', itemId: thread.id, terminal: true, worktree: path.join(dir, 'data', 'projects', 'Shop', 'Bundles') });
     expect(chat.prompt).toContain('body of thread.md');
@@ -419,6 +420,15 @@ describe('chats', () => {
     expect((await call('GET', '/api/agents')).json().filter((s: { kind: string }) => s.kind === 'chat')).toHaveLength(1);
     await call('POST', `/api/agents/sessions/${chat.id}/close`);
     await until(() => built.agents.get(chat.id).terminal === false);
+
+    // An initiative plans in a chat of its own, in its folder, adding under itself.
+    const plan = (await call('POST', `/api/items/${init.id}/explore`)).json();
+    expect(plan).toMatchObject({ kind: 'chat', itemId: init.id, worktree: path.join(dir, 'data', 'projects', 'Shop') });
+    expect(plan.id).not.toBe(chat.id);
+    expect(plan.prompt).toContain('planning chat');
+    expect(plan.prompt).toContain(`(parentId ${init.id})`);
+    await call('POST', `/api/agents/sessions/${plan.id}/close`);
+    await until(() => built.agents.get(plan.id).terminal === false);
   });
 
   it('refuses a folder that isn’t there', async () => {

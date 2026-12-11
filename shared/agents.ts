@@ -396,9 +396,14 @@ export interface ChatContext {
   home?: string | null;
 }
 
-/** A thread's own chat (the one Explore made): the newest chat about it that isn't a day's thread. */
-export function threadChat(sessions: readonly Session[], threadId: string): Session | null {
-  const mine = sessions.filter((s) => s.kind === 'chat' && s.itemId === threadId && s.day === null);
+/** Whether an item has a chat of its own in the agent panel: a thread (to explore it) or an initiative (to plan it). */
+export function hasOwnChat(kind: string): boolean {
+  return kind === 'thread' || kind === 'initiative';
+}
+
+/** A thread's or initiative's own chat (the one Explore or Plan made): the newest chat about it that isn't a day's thread. */
+export function ownChat(sessions: readonly Session[], itemId: string): Session | null {
+  const mine = sessions.filter((s) => s.kind === 'chat' && s.itemId === itemId && s.day === null);
   return mine.length ? mine.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)) : null;
 }
 
@@ -436,6 +441,12 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
     lines.push(
       `You’re in its own folder, ${o.folder}: its ${c.kind}.md holds its details and notes, and the other files are what earlier work on it produced. Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit ${c.kind}.md’s frontmatter.`,
     );
+    if (c.kind === 'initiative') {
+      lines.push(
+        '',
+        'This is the initiative’s planning chat. Its job is shaping the work: where the initiative stands, what’s missing, and how it splits into threads (each a line of work to explore) and sub-initiatives (bigger areas that hold threads). Each thread has its own chat for exploring it in depth, so don’t dig into one here: read the threads’ thread.md and notes in their folders (below this one) to see where they stand, and write here only planning notes and this initiative’s description.',
+      );
+    }
     if (c.kind === 'thread' || c.kind === 'initiative') {
       lines.push(
         '',

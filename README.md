@@ -227,13 +227,15 @@ Tasks, and every item's history and flags, stay in the database.
     keep-open box.
     Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its thread.
     It reads again when the folder changes.
-  - **The agent**, a third panel, comes with a selected thread (with its own divider; the inspector's
-    width is kept too). Until the thread is explored it's a dashed space with **Explore** in it, which
-    starts the thread's one chat with Claude, in its folder (so the thread moves to exploration). From
-    then on the panel is that chat's terminal, with Stop, Close, Resume and ⤢ to open it on the
-    Assistant tab, where it's listed like any chat. Claude is told to save what's worth keeping in the
-    thread's folder, keep its description (the body of `thread.md`) current, and make new threads or
-    sub-initiatives with the connector's `add_item` (you confirm each) when the talk turns up separate work.
+  - **The agent**, a third panel, comes with a selected thread or initiative (with its own divider; the
+    inspector's width is kept too). Each has one chat with Claude, in its folder. Until it starts, the
+    panel is a dashed space: **Explore** for a thread (which then moves to exploration), **Plan** for an
+    initiative. From then on it's that chat's terminal, with Stop, Close, Resume and ⤢ to open it on
+    the Assistant tab, where it's listed like any chat. Claude is told to save what's worth keeping in
+    the folder, keep the description (the body of `thread.md` or `initiative.md`) current, and make new
+    threads or sub-initiatives with the connector's `add_item` (you confirm each). A thread's chat
+    explores that one line of work in depth; an initiative's plans: where it stands, what's missing and
+    how it splits into threads, reading its threads' folders but leaving the digging to their own chats.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
 - **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
   **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
