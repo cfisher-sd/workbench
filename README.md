@@ -222,7 +222,7 @@ files, so it doesn't move a thread along.
     onto the top or bottom half of another thread to put it just before or after it (a line shows
     where), under that thread's initiative if it's another one.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
-    holds ✎ to rename it in a dialog, and ⤢ for an initiative): a thread's stage as a pill in
+    holds ✎ to rename it in a dialog): a thread's stage as a pill in
     its colour, its description (saved when you leave the box), its **Tasks** (its `tasks.md`), what's inside
     it (press one to go there), an add box (an initiative in a project; a thread or sub-initiative in an
     initiative), its **Tracked tasks** from the database (only if it has any; make them on the Tasks
@@ -255,11 +255,7 @@ files, so it doesn't move a thread along.
   **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
   (a Jira ticket linked). Set a stage by hand in its details to override that (a • marks it). **Chat** on a thread (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown, which moves it into exploration.
-- **An initiative's threads by stage:** ⤢ in an initiative's inspector shows its open threads at any depth
-  in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
-  thread to another column to set its stage (back to the worked-out one clears it). A thread in a
-  sub-initiative names it.
-- **Breadcrumbs** are the bar at the top of Projects, a project and an initiative: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with the buttons for what's shown in it (✎ rename, on a project, initiative or thread; ⤢ an initiative's threads by stage; on that board, 📂 its folder and ✎ its details): **Projects › the project ›
+- **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with ✎ to rename what's selected in it: **Projects › the project ›
   each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
 - **Tasks** (the tab; tracked tasks, in the database, with dates, Jira tickets and links) are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.

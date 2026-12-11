@@ -1,16 +1,11 @@
-import { useEffect, useState, type CSSProperties, type FormEvent, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '../../../shared/agents.ts';
 import { lookOf } from '../../../shared/look.ts';
-import { canHold, childrenOf, descendantsOf, dueLabel, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
+import { canHold, childrenOf, descendantsOf, initiativeOrder, lifecycleOf, LIFECYCLES, pathOf, type Item, type ItemKind } from '../../../shared/items.ts';
 import { api } from '../api.ts';
-import { FlagNote } from '../components/FlagNote.tsx';
-import { InitiativeBoard } from '../components/InitiativeBoard.tsx';
 import { ProjectExplorer } from '../components/ProjectExplorer.tsx';
 import { ItemIcon } from '../components/ItemIcon.tsx';
 import { go } from '../route.ts';
-import { ItemDetail } from '../components/ItemDetail.tsx';
-import { LinkChips } from '../components/LinkChips.tsx';
-import { TaskRow } from '../components/TaskRow.tsx';
 
 /** An item's own header colour and pattern (see shared/look.ts). */
 export function look(id: string, className: string): { className: string; style: CSSProperties } {
@@ -26,16 +21,16 @@ function projectOf(items: readonly Item[], id: string): Item | null {
   return pathOf(items, id).find((p) => p.kind === 'project') ?? null;
 }
 
-/** Where Projects is: the list, one project (or the initiatives outside any) full screen, or an initiative full screen. */
-export type ProjectsPlace = { view: 'list' } | { view: 'project'; project: Item | null; target: string | null } | { view: 'initiative'; item: Item };
+/** Where Projects is: the list, or one project (or the initiatives outside any) with an item in it selected. */
+export type ProjectsPlace = { view: 'list' } | { view: 'project'; project: Item | null; target: string | null };
 
-/** What a Projects focus names: `board:<initiative>`, `loose`, a project, or any item in one (shown in its project, in view). */
-export function projectsPlace(items: readonly Item[], focus: string | undefined): ProjectsPlace {
-  if (!focus) return { view: 'list' };
-  if (focus.startsWith('board:')) {
-    const item = items.find((i) => i.id === focus.slice(6) && i.kind === 'initiative');
-    return item ? { view: 'initiative', item } : { view: 'list' };
-  }
+/**
+ * What a Projects focus names: `loose`, a project, or any item in one (shown in its project, selected).
+ * An old `board:<initiative>` link (the stage board is gone) selects that initiative.
+ */
+export function projectsPlace(items: readonly Item[], rawFocus: string | undefined): ProjectsPlace {
+  if (!rawFocus) return { view: 'list' };
+  const focus = rawFocus.replace(/^board:/, '');
   if (focus === LOOSE) return { view: 'project', project: null, target: null };
   const item = items.find((i) => i.id === focus);
   if (!item) return { view: 'list' };
@@ -57,7 +52,6 @@ export function projectFocus(items: readonly Item[], id: string): string {
  */
 export function ProjectsView({ items, sessions, focus, projectsDir }: { items: Item[]; sessions: readonly Session[]; focus?: string; projectsDir: string | null }) {
   const place = projectsPlace(items, focus);
-  if (place.view === 'initiative') return <InitiativeBoard key={place.item.id} item={place.item} items={items} />;
   if (place.view === 'project') return <ProjectBoard key={place.project?.id ?? LOOSE} project={place.project} target={place.target} items={items} sessions={sessions} />;
   return <ProjectList items={items} projectsDir={projectsDir} />;
 }
@@ -114,7 +108,6 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
  * you've selected, then the explorer and the inspector side by side.
  */
 function ProjectBoard({ project, target, items, sessions }: { project: Item | null; target: string | null; items: Item[]; sessions: readonly Session[] }) {
-  const [error, setError] = useState<string | null>(null);
   // A task selects the folder item it's under.
   let selected = target ? (items.find((i) => i.id === target) ?? null) : null;
   if (selected?.kind === 'task') selected = items.find((i) => i.id === selected!.parentId) ?? null;
@@ -127,21 +120,13 @@ function ProjectBoard({ project, target, items, sessions }: { project: Item | nu
         at={at}
         actions={
           at ? (
-            <>
-              {at.kind === 'initiative' && (
-                <button type="button" className="btn small icon-btn" title="Its threads by stage, full screen" aria-label={`Open ${at.title}’s threads by stage`} onClick={() => go({ kind: 'tab', tab: 'projects', focus: `board:${at.id}` })}>
-                  ⤢
-                </button>
-              )}
-              <button type="button" className="btn small icon-btn" title="Rename" aria-label={`Rename ${at.title}`} onClick={() => setRenaming(at)}>
-                ✎
-              </button>
-            </>
+            <button type="button" className="btn small icon-btn" title="Rename" aria-label={`Rename ${at.title}`} onClick={() => setRenaming(at)}>
+              ✎
+            </button>
           ) : undefined
         }
       />
       {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
-      {error && <p className="error">{error}</p>}
       <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} sessions={sessions} />
     </section>
   );
@@ -358,14 +343,6 @@ export function RenameDialog({ item, close }: { item: Item; close: () => void })
   );
 }
 
-interface Ctx {
-  items: Item[];
-  now: Date;
-  editing: string | null;
-  setEditing: (id: string | null) => void;
-  onError: (m: string | null) => void;
-}
-
 /** How many open threads under an item are at each stage. */
 export function StageCounts({ items, id }: { items: readonly Item[]; id: string }) {
   const threads = descendantsOf(items, id).filter((i) => i.kind === 'thread' && i.status === 'open');
@@ -381,102 +358,6 @@ export function StageCounts({ items, id }: { items: readonly Item[]; id: string 
         ) : null;
       })}
     </span>
-  );
-}
-
-type ThreadCtx = Pick<Ctx, 'items' | 'now' | 'editing' | 'setEditing' | 'onError'>;
-
-/** A thread: its stage, title and what it has; its title or ✎ opens its details, files and tasks. */
-export function ThreadCard({ item, ctx, move, extra, liProps }: { item: Item; ctx: ThreadCtx; move?: { up: boolean; down: boolean }; extra?: ReactNode; liProps?: HTMLAttributes<HTMLLIElement> }) {
-  const { items, now, editing, setEditing, onError } = ctx;
-  const open = editing === item.id;
-  const stage = lifecycleOf(item);
-  const stageTitle = LIFECYCLES.find((l) => l.stage === stage)!.title;
-  const tasks = childrenOf(items, item.id).filter((t) => t.kind === 'task' && t.status !== 'dropped');
-  const openTasks = tasks.filter((t) => t.status === 'open');
-  const done = tasks.length - openTasks.length;
-  const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
-  return (
-    <li {...liProps} id={`item-${item.id}`} className={`card thread stage-${stage}${item.status !== 'open' ? ' is-done' : ''}${open ? ' is-open' : ''}`}>
-      <div className="thread-head">
-        <span className={`stage-chip stage-${stage}`} title={item.lifecycle ? `${stageTitle}: set by you` : `${stageTitle}: worked out from what it has`}>
-          {stageTitle}
-          {item.lifecycle ? ' •' : ''}
-        </span>
-        <button type="button" className="thread-title" aria-expanded={open} onClick={() => setEditing(open ? null : item.id)}>
-          {item.title}
-        </button>
-        <span className="row-actions">
-          {move && (
-            <>
-              <button type="button" className="btn small" disabled={!move.up} aria-label={`Move ${item.title} up`} onClick={() => act(api.moveItem(item.id, -1))}>
-                ↑
-              </button>
-              <button type="button" className="btn small" disabled={!move.down} aria-label={`Move ${item.title} down`} onClick={() => act(api.moveItem(item.id, 1))}>
-                ↓
-              </button>
-            </>
-          )}
-          <EditButton item={item} editing={open} onClick={() => setEditing(open ? null : item.id)} />
-        </span>
-      </div>
-      <div className="thread-meta">
-        {extra}
-        {item.files.length > 0 && (
-          <span className="pill" title={item.files.slice(0, 20).join('\n')}>
-            📄 {item.files.length} file{item.files.length === 1 ? '' : 's'}
-          </span>
-        )}
-        {tasks.length > 0 && (
-          <span className="pips" role="img" aria-label={`${done} of ${tasks.length} tasks done`}>
-            {tasks.map((t) => (
-              <span key={t.id} className={`pip${t.status === 'done' ? ' done' : ''}`} title={`${t.title}${t.status === 'done' ? ' (done)' : ''}`} />
-            ))}
-          </span>
-        )}
-        {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
-        <LinkChips links={item.links} />
-      </div>
-      <FlagNote item={item} />
-      {open && (
-        <div className="thread-body">
-          <ItemDetail key={item.id} item={item} items={items} onError={onError} />
-          {openTasks.length > 0 && (
-            <ul className="tasks">
-              {openTasks.map((t) => (
-                <TaskRow key={t.id} task={t} items={items} now={now} open={false} toggle={() => go({ kind: 'tab', tab: 'tasks', focus: t.id })} onError={onError} showParent={false} />
-              ))}
-            </ul>
-          )}
-          {item.status === 'open' && <AddItem kind="task" parentId={item.id} placeholder="Add a task to it" onError={onError} compact />}
-        </div>
-      )}
-    </li>
-  );
-}
-
-/** 📂 opens the item's folder in Finder. */
-export function RevealButton({ item, onError }: { item: Item; onError: (m: string | null) => void }) {
-  return (
-    <button
-      type="button"
-      className="btn small icon-btn"
-      aria-label={`Open ${item.title}’s folder`}
-      title={`Open its folder in Finder: ${item.path ?? ''}`}
-      onClick={() => api.revealItem(item.id).then(() => onError(null), (e: Error) => onError(e.message))}
-    >
-      📂
-    </button>
-  );
-}
-
-/** ✎ opens an item's details; pressed, it closes them. */
-export function EditButton({ item, editing, onClick }: { item: Item; editing: boolean; onClick: () => void }) {
-  const label = editing ? `Close ${item.title}` : `Edit ${item.title}`;
-  return (
-    <button type="button" className={`btn small icon-btn${editing ? ' on' : ''}`} aria-pressed={editing} aria-label={label} title={editing ? 'Close' : 'Edit'} onClick={onClick}>
-      ✎
-    </button>
   );
 }
 
