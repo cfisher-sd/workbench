@@ -976,3 +976,5 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .env-runs ul { margin: 6px 0 0; padding-left: 18px; }
 .env-terminal .terminal-wrap { margin-top: 0; min-height: 0; }
 .env-terminal .terminal { border: 0; border-radius: 0; }
+/* A terminal with files dragged over it. */
+.terminal.drop-over { border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }

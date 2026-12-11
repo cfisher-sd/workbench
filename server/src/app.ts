@@ -20,6 +20,7 @@ import { PrReviewError, PrReviewService } from './prReview.ts';
 import { BackupService } from './backup.ts';
 import { run } from './exec.ts';
 import { Git, GitError, realPath } from './git.ts';
+import { DROP_LIMIT, placeDrop } from './drops.ts';
 import { EnvError, EnvironmentService } from './environments.ts';
 import { openSolution, openUnity, type SolutionOpener, type UnityOpener } from './unity.ts';
 import { GitHub } from './github.ts';
@@ -885,6 +886,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       if (m.t === 'resize' && typeof m.cols === 'number' && typeof m.rows === 'number') t.resize(m.cols, m.rows);
     });
   }
+  // A file dropped or pasted onto the session's terminal: its bytes, named in ?name=. Answers the path to type.
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: DROP_LIMIT }, (_req, body, done) => done(null, body));
+  app.post<{ Params: { id: string }; Querystring: { name?: string } }>('/api/agents/sessions/:id/drop', async (req, reply) => {
+    const s = agents.get(req.params.id);
+    if (!Buffer.isBuffer(req.body)) return reply.code(400).send({ error: 'Send the file’s bytes as application/octet-stream.' });
+    return placeDrop({ git, dataDir: opts.dataDir, sessionId: s.id, worktree: s.worktree, name: req.query.name ?? '', bytes: req.body });
+  });
   // The session's terminal.
   app.get<{ Params: { id: string } }>('/api/agents/sessions/:id/term', { websocket: true }, (socket, req) => {
     const id = req.params.id;

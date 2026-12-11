@@ -14,6 +14,9 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 export function TerminalPane({ sessionId, onEnded, path }: { sessionId: string; onEnded: () => void; path?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'connecting' | 'live' | 'lost'>('connecting');
+  // Files dragged over it, and what happened to the last drop or paste of files.
+  const [over, setOver] = useState(false);
+  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -66,6 +69,59 @@ export function TerminalPane({ sessionId, onEnded, path }: { sessionId: string; 
       }
       return true;
     });
+    // Files dropped or pasted (a screenshot, say): a session's terminal sends each to Workbench, which
+    // answers a path (the worktree's own file if it's exactly that one, else a saved copy), and the paths
+    // are pasted at the prompt. Browsers never give a page a file's real path, hence the round trip.
+    const dropUrl = path ? null : `/api/agents/sessions/${encodeURIComponent(sessionId)}/drop`;
+    // Escaped as macOS terminals paste a dropped file (Application\ Support), which Claude Code reads as a path.
+    const quote = (p: string) => p.replace(/([^\w@%+=:,./-])/g, '\\$1');
+    const place = async (files: File[]) => {
+      if (!dropUrl || files.length === 0) return;
+      setNote({ text: `Adding ${files.length === 1 ? files[0]!.name || 'the file' : `${files.length} files`}…`, error: false });
+      try {
+        const placed: { path: string; copied: boolean }[] = [];
+        for (const f of files) {
+          const res = await fetch(`${dropUrl}?name=${encodeURIComponent(f.name || 'pasted.png')}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: f });
+          const d = (await res.json().catch(() => ({}))) as { path?: string; copied?: boolean; error?: string };
+          if (!res.ok || !d.path) throw new Error(d.error ?? `Workbench said ${res.status}`);
+          placed.push({ path: d.path, copied: d.copied !== false });
+        }
+        term.paste(`${placed.map((x) => quote(x.path)).join(' ')} `);
+        term.focus();
+        const copies = placed.filter((x) => x.copied).length;
+        setNote(copies === 0 ? null : { text: copies === placed.length ? `Pasted the path of ${copies === 1 ? 'a copy' : `${copies} copies`} (a page can’t see where a dropped file lives).` : `Pasted ${placed.length - copies} worktree path${placed.length - copies === 1 ? '' : 's'} and ${copies} cop${copies === 1 ? 'y' : 'ies'}.`, error: false });
+      } catch (err) {
+        setNote({ text: `Couldn’t add it: ${err instanceof Error ? err.message : String(err)}`, error: true });
+      }
+    };
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    const onDragOver = (e: DragEvent) => {
+      if (!dropUrl || !hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = 'copy';
+      setOver(true);
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!el.contains(e.relatedTarget as Node | null)) setOver(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      setOver(false);
+      if (!dropUrl || !hasFiles(e)) return;
+      e.preventDefault();
+      void place([...e.dataTransfer!.files]);
+    };
+    // Before xterm's own paste handling: a paste holding files and no text is files.
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (!dropUrl || files.length === 0 || e.clipboardData?.getData('text/plain')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void place(files);
+    };
+    el.addEventListener('dragover', onDragOver);
+    el.addEventListener('dragleave', onDragLeave);
+    el.addEventListener('drop', onDrop);
+    el.addEventListener('paste', onPaste, true);
     const ro = new ResizeObserver(() => {
       fit.fit();
       sendSize();
@@ -73,6 +129,10 @@ export function TerminalPane({ sessionId, onEnded, path }: { sessionId: string; 
     ro.observe(el);
     term.focus();
     return () => {
+      el.removeEventListener('dragover', onDragOver);
+      el.removeEventListener('dragleave', onDragLeave);
+      el.removeEventListener('drop', onDrop);
+      el.removeEventListener('paste', onPaste, true);
       ro.disconnect();
       typing.dispose();
       ws.close();
@@ -83,7 +143,8 @@ export function TerminalPane({ sessionId, onEnded, path }: { sessionId: string; 
   return (
     <div className="terminal-wrap">
       {state === 'lost' && <p className="terminal-note error small">Lost the connection to Workbench. Reload the page to reattach; Claude keeps running.</p>}
-      <div className="terminal" ref={box} />
+      {note && <p className={`terminal-note small${note.error ? ' error' : ' muted'}`}>{note.text}</p>}
+      <div className={`terminal${over ? ' drop-over' : ''}`} ref={box} />
     </div>
   );
 }

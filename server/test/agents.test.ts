@@ -234,6 +234,19 @@ describe('sessions', () => {
     await screenText(s.id, 'FAKE');
   });
 
+  it('takes a file dropped on the terminal: the worktree’s own when it’s that file, else a copy', async () => {
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Drops' })).json();
+    await built.agents.settled();
+    const send = (name: string, body: string, origin = `http://${HOST}`) =>
+      built.app.inject({ method: 'POST', url: `/api/agents/sessions/${s.id}/drop?name=${encodeURIComponent(name)}`, headers: { host: HOST, origin, 'content-type': 'application/octet-stream' }, payload: Buffer.from(body) });
+    const own = (await send('a.cs', 'a\n')).json();
+    expect(own).toEqual({ path: path.join(built.agents.get(s.id).worktree, 'Backend', 'a.cs'), copied: false });
+    const copy = (await send('shot.png', 'png')).json();
+    expect(copy.copied).toBe(true);
+    expect(readFileSync(copy.path, 'utf8')).toBe('png');
+    expect((await send('x.png', 'png', 'http://evil.example')).statusCode).toBe(403);
+  });
+
   it('follows Claude through its hooks, and refuses a wrong token', async () => {
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Hooks' })).json();
     await built.agents.settled();
