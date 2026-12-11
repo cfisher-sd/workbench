@@ -225,8 +225,9 @@ files, so it doesn't move a thread along.
     holds ✎ to rename it in a dialog): a thread's stage as a pill in
     its colour, its **Tasks** (its `tasks.md`), then its description (saved when you leave the box),
     what's inside it (press one to go there), an add box (an initiative in a project; a thread or
-    sub-initiative in an initiative), and the rest of its details: importance (an initiative), links, and Chat, Start
-    session, Create in Jira, Wrap up, done, drop or delete.
+    sub-initiative in an initiative), and the rest of its details: importance (an initiative), links,
+    Create in Jira, and Reopen once Jira has closed it. (Start session, Chat, Wrap up, Mark done and Drop
+    stay on the Tasks tab's details, not here.)
     A **thread** shows its tasks first (a reminder belongs to no one stage), then three sections, one per
     stage, each folded to its name and a count except the stage it's in now, which is open and in its
     colour: **Concept** holds its description; **Exploration** its files and web links (Enter in its box

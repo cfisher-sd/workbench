@@ -173,7 +173,8 @@ export function ItemDetail({
       </div>
       )}
       <div className="row-actions wrap detail-actions">
-        {item.status === 'open' && (
+        {/* In the inspector, the agent panel is its chat and the stages its work: no session, chat, wrap-up or closing buttons. */}
+        {item.status === 'open' && !inspector && (
           <button type="button" className="btn small" onClick={() => go({ kind: 'tab', tab: 'agents', focus: `new:item:${item.id}` })}>
             Start session
           </button>
@@ -183,18 +184,22 @@ export function ItemDetail({
             Create in Jira
           </button>
         )}
-        <button type="button" className="btn small" title="Talk it through with Claude: no branch, nothing changed" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: `item:${item.id}` })}>
-          Chat
-        </button>
-        <button
-          type="button"
-          className="btn small"
-          title="Draft the follow-ups: move and comment on its Jira tickets, reply in its Slack threads, close it"
-          onClick={() => act(api.startWrapUp({ itemId: item.id }).then(() => go({ kind: 'tab', tab: 'assistant' })))}
-        >
-          Wrap up
-        </button>
-        {item.status === 'open' ? (
+        {!inspector && (
+          <>
+            <button type="button" className="btn small" title="Talk it through with Claude: no branch, nothing changed" onClick={() => go({ kind: 'tab', tab: 'assistant', focus: `item:${item.id}` })}>
+              Chat
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              title="Draft the follow-ups: move and comment on its Jira tickets, reply in its Slack threads, close it"
+              onClick={() => act(api.startWrapUp({ itemId: item.id }).then(() => go({ kind: 'tab', tab: 'assistant' })))}
+            >
+              Wrap up
+            </button>
+          </>
+        )}
+        {item.status === 'open' ? (!inspector && (
           <>
             <button type="button" className="btn small" onClick={() => act(api.updateItem(item.id, { status: 'done' }))}>
               Mark done
@@ -203,7 +208,7 @@ export function ItemDetail({
               Drop
             </button>
           </>
-        ) : (
+        )) : (
           <button type="button" className="btn small" onClick={() => act(api.updateItem(item.id, { status: 'open' }))}>
             Reopen
           </button>
