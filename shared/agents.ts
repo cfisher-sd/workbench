@@ -367,6 +367,7 @@ export function inPlaceRules(repo: Pick<Repo, 'name' | 'path' | 'unityProject'>,
     `You're working directly in my ${repo.name} checkout at ${repo.path}, on branch ${branch}: not a worktree of your own. It's the checkout I run and test in, so:`,
     `- Stay on ${branch}. Don't switch branches, stash, reset, or clean here: my editor and tools follow this checkout.`,
     '- Commit your work on the branch as you go, as you would in a worktree.',
+    `- If earlier in this conversation you worked in a worktree of your own, it's gone: I moved you here, with your commits. Use paths under ${repo.path} from now on.`,
   ];
   if (repo.unityProject) {
     lines.push(
