@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { canHold, isWorkItem, pathOf, stageOf, STAGE_TITLES, type Item } from '../../../shared/items.ts';
+import { canHold, isWorkItem, pathOf, stageOf, STAGE_TITLES, workItemsOf, type Item } from '../../../shared/items.ts';
 import { WorkInspector } from './WorkInspector.tsx';
 import { hasOwnChat, ownChat, workSession, type Repo, type Session } from '../../../shared/agents.ts';
 import { chatLights, LIGHT_LABEL, type ChatLight } from '../../../shared/chatLights.ts';
@@ -13,7 +13,6 @@ import { dropClass, useDrag, type Drag } from './explorerDrag.ts';
 import { HistoryPanel } from './HistoryPanel.tsx';
 import { FileView, Inspector } from './Inspector.tsx';
 import { DeleteDialog, NewItemDialog } from './ItemDialogs.tsx';
-import { ItemIcon } from './ItemIcon.tsx';
 
 /**
  * A project as two panels: on the left an explorer laid out like its folder (initiatives, their
@@ -103,10 +102,13 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
           <ul className={`tree${drag.item ? ' dragging' : ''}`} role="tree">
             {project && (
               <li role="treeitem" aria-selected={shown?.id === project.id}>
-                <div className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}${dropClass(drag, project.id)}`} {...drag.rowProps(project)}>
+                <div
+                  className={`node-row node-project-row${shown?.id === project.id && !file ? ' selected' : ''}${dropClass(drag, project.id)}`}
+                  {...drag.rowProps(project)}
+                >
                   <button type="button" id={`node-${project.id}`} className="node node-project" onClick={() => showItem(project.id)}>
-                    <ItemIcon item={project} />
                     <span className="node-title">{project.title}</span>
+                    <RowStatus item={project} items={items} />
                   </button>
                   <RowActions item={project} onAdd={setAdding} onError={setError} />
                 </div>
@@ -239,6 +241,33 @@ const AGENT_MIN = 360;
  * brass (breathing) while it works, grey at the prompt, a hollow ring when it isn't running. `inside`:
  * the most pressing chat under a folded row, drawn as a ring.
  */
+/** What's left on a row: its open tasks (in tasks.md) and its open work items (tickets not done). */
+function RowStatus({ item, items }: { item: Item; items: readonly Item[] }) {
+  const tasks = item.taskList.filter((t) => !t.done).length;
+  const work = workItemsOf(items, item.id).filter((w) => w.status === 'open').length;
+  if (tasks === 0 && work === 0) return null;
+  return (
+    <span className="row-status">
+      {tasks > 0 && (
+        <span className="row-stat stat-tasks" title={`${tasks} open task${tasks === 1 ? '' : 's'}`} aria-label={`${tasks} open task${tasks === 1 ? '' : 's'}`}>
+          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+          {tasks}
+        </span>
+      )}
+      {work > 0 && (
+        <span className="row-stat stat-work" title={`${work} ticket${work === 1 ? '' : 's'} not done`} aria-label={`${work} ticket${work === 1 ? '' : 's'} not done`}>
+          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a1.8 1.8 0 0 0 2.5 2.5l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.5 2.5-2.4-.6-.6-2.4Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+          </svg>
+          {work}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function ChatDot({ light, inside }: { light: ChatLight; inside?: boolean }) {
   const label = inside ? `Inside: ${LIGHT_LABEL[light].replace(/^Its chat/, 'a chat')}` : LIGHT_LABEL[light];
   return <span className={`chat-dot light-${light}${inside ? ' inside' : ''}`} role="img" aria-label={label} title={label} />;
@@ -322,9 +351,9 @@ function Node({
         <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => showItem(item.id)} onDoubleClick={() => hasKids && flip(item.id)}
           title={stage ? `${item.title} · ${STAGE_TITLES[stage]}` : undefined}
         >
-          <ItemIcon item={item} />
           <span className="node-title">{item.title}</span>
           {stage && <span className="visually-hidden">, {STAGE_TITLES[stage]}</span>}
+          <RowStatus item={item} items={items} />
           {!open && lights.within.has(item.id) && <ChatDot light={lights.within.get(item.id)!} inside />}
           {lights.own.has(item.id) && <ChatDot light={lights.own.get(item.id)!} />}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}

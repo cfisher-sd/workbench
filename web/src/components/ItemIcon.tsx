@@ -1,20 +1,16 @@
-import type { CSSProperties } from 'react';
 import type { Item, ItemStage } from '../../../shared/items.ts';
 import { stageOf } from '../../../shared/items.ts';
-import { lookOf } from '../../../shared/look.ts';
 
 /**
- * A project's icon is a box in its own colour; a thread's or initiative's a needle and thread in its
+ * A project's icon is a box; a thread's or initiative's a needle and thread in its
  * stage's colour (an initiative is a thread that holds others; Parent has a colour of its own).
  */
 export function ItemIcon({ item, size = 16 }: { item: Pick<Item, 'id' | 'kind' | 'links' | 'notes' | 'files'>; size?: number }) {
   if (item.kind === 'task') return null;
   const stage: ItemStage | null = item.kind === 'project' ? null : stageOf(item);
-  const style = (stage ? {} : { '--look-hue': lookOf(item.id).hue }) as CSSProperties;
   return (
     <svg
       className={`item-icon icon-${item.kind === 'initiative' ? 'thread' : item.kind}${stage ? ` stage-${stage}` : ''}`}
-      style={style}
       width={size}
       height={size}
       viewBox="0 0 24 24"

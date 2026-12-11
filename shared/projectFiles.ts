@@ -17,7 +17,7 @@
 
 import { parse, stringify } from 'yaml';
 import { cleanImportance, cleanReached, cleanNotes, cleanTitle, makeLink, sameTarget, type Item, type ItemKind, type ItemLink } from './items.ts';
-import { hashOf } from './look.ts';
+import { hashOf } from './hash.ts';
 
 export type FileKind = Exclude<ItemKind, 'task'>;
 

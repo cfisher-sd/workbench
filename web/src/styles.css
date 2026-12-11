@@ -79,7 +79,6 @@ button:disabled { cursor: default; opacity: 0.5; }
 .tab-project { width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: none; border: 0; border-radius: 6px; text-align: left; font-size: 13px; color: var(--muted); }
 .tab-project:hover { background: var(--panel-2); color: inherit; }
 .tab-project.current { background: var(--panel-2); color: var(--brass); }
-.tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: hsl(var(--look-hue) 50% 45%); }
 .tab-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-foot { display: flex; gap: 6px; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
 /* Closing: ‹ by the logo (or ⌘\) slides the sidebar to nothing; a tab at the window's edge opens it. */
@@ -99,15 +98,6 @@ button.brand:focus-visible { outline: 2px solid var(--brass); outline-offset: -2
 .sidebar-pull.notice-live { border-color: var(--green); color: var(--green); }
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } .sidebar-pull.notice-final { animation: none; } }
 /* Each initiative's header: its colour, and its pattern drawn over it in a lighter shade. */
-.look { --look-bg: hsl(var(--look-hue) 42% 22%); --ink: hsl(var(--look-hue) 60% 50% / 0.28); background-color: var(--look-bg); }
-.look-stripes { background-image: repeating-linear-gradient(45deg, var(--ink) 0 6px, transparent 6px 16px); }
-.look-dots { background-image: radial-gradient(var(--ink) 2px, transparent 2.6px); background-size: 14px 14px; }
-.look-grid { background-image: linear-gradient(var(--ink) 1px, transparent 1px), linear-gradient(90deg, var(--ink) 1px, transparent 1px); background-size: 16px 16px; }
-.look-zigzag { background-image: linear-gradient(135deg, var(--ink) 25%, transparent 25%), linear-gradient(225deg, var(--ink) 25%, transparent 25%); background-size: 20px 10px; background-position: 0 0, 10px 0; }
-.look-checks { background-image: conic-gradient(var(--ink) 25%, transparent 0 50%, var(--ink) 0 75%, transparent 0); background-size: 18px 18px; }
-.look-crosshatch { background-image: repeating-linear-gradient(45deg, var(--ink) 0 1px, transparent 1px 9px), repeating-linear-gradient(-45deg, var(--ink) 0 1px, transparent 1px 9px); }
-.look-rings { background-image: radial-gradient(circle, transparent 5px, var(--ink) 5px 7px, transparent 7.5px); background-size: 18px 18px; }
-.look-waves { background-image: radial-gradient(circle at 50% 0, transparent 6px, var(--ink) 6px 8px, transparent 8.5px); background-size: 18px 10px; }
 
 .icon-btn {
   width: 36px; height: 36px;
@@ -662,18 +652,14 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
   transition: background-color 0.1s, color 0.1s;
 }
 .crumb.first { padding-left: 16px; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 50%, calc(100% - 15px) 100%, 0 100%); border-radius: 10px 0 0 10px; }
-.crumb.tinted { --crumb-bg: hsl(var(--look-hue) 32% 16%); color: hsl(var(--look-hue) 45% 76%); }
 .crumb-label { overflow: hidden; text-overflow: ellipsis; }
 button.crumb { cursor: pointer; }
 button.crumb:hover { --crumb-bg: color-mix(in srgb, var(--brass) 14%, var(--panel-2)); color: var(--brass); }
-button.crumb.tinted:hover { --crumb-bg: hsl(var(--look-hue) 36% 22%); color: hsl(var(--look-hue) 60% 86%); }
 .crumb.last {
   width: 100%; max-width: none; gap: 10px; padding-right: 10px; font-size: 19px; font-weight: 600; color: var(--text);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 15px 50%); border-radius: 0 10px 10px 0;
 }
 .crumb.last.first { clip-path: none; border-radius: 10px; padding-left: 16px; }
-.crumb.last.tinted { --crumb-bg: hsl(var(--look-hue) 42% 22%); color: #fff; }
-.crumb-pattern { position: absolute; inset: 0; z-index: -1; background-color: transparent; }
 .crumb.last .crumb-label { flex: 1; min-width: 0; }
 .crumb-actions { flex: none; display: flex; gap: 6px; font-size: 14px; font-weight: 400; }
 .board-note { margin: 8px 2px 0; flex: none; }
@@ -796,16 +782,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 .kind-option:hover { border-color: var(--brass-dim); color: inherit; }
 .kind-option.on { border-color: var(--brass); color: var(--brass); background: color-mix(in srgb, var(--brass) 12%, var(--panel-2)); }
 /* Project, initiative and thread icons: a project's and initiative's in their own colour, a thread's in its stage's. */
-.item-icon { flex: none; color: hsl(var(--look-hue) 55% 62%); }
 .item-icon.icon-thread { color: var(--concept); }
 .item-icon.icon-thread.stage-parent { color: var(--parent); }
 .item-icon.icon-thread.stage-exploration { color: var(--exploration); }
 .item-icon.icon-thread.stage-execution { color: var(--execution); }
-.crumb.current .item-icon { color: #fff; opacity: 0.9; }
+.crumb.current .item-icon { opacity: 0.9; }
 .crumb.current .item-icon.icon-thread { color: inherit; }
 .project-panel-title .item-icon { vertical-align: -3px; margin-right: 8px; }
 .inspect-head > .item-icon { opacity: 0.95; }
-.look .item-icon:not(.icon-thread) { color: hsl(var(--look-hue) 60% 78%); }
 /* A thread's stage, filled in its colour, at the top of the inspector. */
 .inspect-meta { padding-top: 14px; }
 
@@ -952,3 +936,18 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-start { display: inline-flex; gap: 8px; align-items: center; margin-top: 6px; }
 .work-summary { margin: 4px 0; font-weight: 600; font-size: 15px; }
 .work-inspect .inspect-section:first-child { border-top: 0; margin-top: 0; }
+/* The explorer's project row: a banner in the project's colour and pattern. */
+/* What's left on a row: open tasks, and tickets not done. */
+.row-status { flex: none; display: inline-flex; gap: 8px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.row-stat { display: inline-flex; align-items: center; gap: 3px; }
+.row-stat svg { display: block; }
+.stat-work { color: var(--execution); }
+
+.tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--brass-dim); }
+.item-icon { flex: none; color: var(--brass); }
+.project-panel { padding-top: 28px; }
+/* The explorer's project row: a plain banner. */
+.node-row.node-project-row { margin: 0 0 10px; min-height: 48px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.node-row.node-project-row:hover { box-shadow: inset 0 0 0 1px var(--brass-dim); }
+.node-row.node-project-row.selected { box-shadow: inset 0 0 0 1px var(--brass); }
+.node.node-project { padding: 12px 14px; font-size: 17px; font-weight: 650; }

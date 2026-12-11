@@ -1,7 +1,6 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import type { Repo, Session } from '../../../shared/agents.ts';
 import { childrenOf, isWorkItem, type Item } from '../../../shared/items.ts';
-import { lookOf } from '../../../shared/look.ts';
 import { LOOSE, projectList, projectsPlace } from '../../../shared/projects.ts';
 import { Breadcrumbs } from '../components/Breadcrumbs.tsx';
 import { ItemIcon } from '../components/ItemIcon.tsx';
@@ -92,20 +91,17 @@ function ProjectPage({ project, target, items, sessions, repos }: { project: Ite
   );
 }
 
-/** A project as a panel: its colour, title, and how many initiatives and threads it holds. */
+/** A project as a panel: its title, and how many initiatives and threads it holds. */
 function ProjectPanel({ project, items, onClick }: { project: Item; items: readonly Item[]; onClick: () => void }) {
   const inits = childrenOf(items, project.id).filter((i) => i.kind === 'initiative' && i.status === 'open').length;
-  const { hue, pattern } = lookOf(project.id);
   return (
     <button
       type="button"
       role="listitem"
       className={`project-panel${project.status !== 'open' ? ' is-done' : ''}`}
-      style={{ '--look-hue': hue } as CSSProperties}
       title={project.title}
       onClick={onClick}
     >
-      <span className={`project-panel-band look look-${pattern}`} aria-hidden="true" />
       <span className="project-panel-title">
         <ItemIcon item={project} size={22} />
         {project.pinnedFirst && <span aria-hidden="true">📌 </span>}

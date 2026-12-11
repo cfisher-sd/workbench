@@ -1,6 +1,5 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { pathOf, type Item } from '../../../shared/items.ts';
-import { lookOf } from '../../../shared/look.ts';
 import { LOOSE } from '../../../shared/projects.ts';
 import { go } from '../route.ts';
 import { ItemIcon } from './ItemIcon.tsx';
@@ -14,11 +13,11 @@ export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at
   const project = trail[0]?.kind === 'project' ? trail[0] : null;
   // A work item (a task) shows as its ticket's key, after its thread.
   const below = trail.filter((i) => i.kind === 'initiative' || i.kind === 'thread' || (i.kind === 'task' && i === at));
-  const crumbs: { key: string; label: string; focus: string | undefined; hue?: number; item?: Item }[] = [
+  const crumbs: { key: string; label: string; focus: string | undefined; item?: Item }[] = [
     { key: 'list', label: 'Projects', focus: undefined },
     ...(at === undefined
       ? []
-      : [project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue, item: project } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
+      : [project ? { key: project.id, label: project.title, focus: project.id, item: project } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
     ...below.map((i) => ({ key: i.id, label: i.kind === 'task' ? ticketKey(i) : i.title, focus: i.id, item: i })),
   ];
   const up = crumbs[crumbs.length - 2];
@@ -35,13 +34,12 @@ export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at
       <ol>
         {crumbs.map((c, n) => {
           const last = n === crumbs.length - 1;
-          const style = (c.hue !== undefined ? { '--look-hue': c.hue, zIndex: crumbs.length - n } : { zIndex: crumbs.length - n }) as CSSProperties;
-          const cls = `crumb${c.hue !== undefined ? ' tinted' : ''}${n === 0 ? ' first' : ''}`;
+          const style: CSSProperties = { zIndex: crumbs.length - n };
+          const cls = `crumb${n === 0 ? ' first' : ''}`;
           return (
             <li key={c.key} style={style}>
               {last ? (
                 <span className={`${cls} current last`} aria-current="page">
-                  {c.hue !== undefined && c.item && <span className={`crumb-pattern look look-${lookOf(c.item.id).pattern}`} aria-hidden="true" />}
                   {c.item && <ItemIcon item={c.item} size={18} />}
                   <span className="crumb-label" title={c.label}>
                     {c.label}

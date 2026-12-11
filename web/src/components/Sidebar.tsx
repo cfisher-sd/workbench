@@ -7,9 +7,7 @@ import { api } from '../api.ts';
 import { go, type Route } from '../route.ts';
 import { MeetingNotice } from './MeetingNotice.tsx';
 import type { Item } from '../../../shared/items.ts';
-import { lookOf } from '../../../shared/look.ts';
 import { projectFocus, projectList } from '../../../shared/projects.ts';
-import type { CSSProperties } from 'react';
 
 interface Props {
   tabs: readonly TabId[];
@@ -121,7 +119,7 @@ function ProjectLinks({ projects, shown }: { projects: readonly Item[]; shown: s
             title={p.title}
             onClick={() => go({ kind: 'tab', tab: 'projects', focus: p.id })}
           >
-            <span className="tab-project-dot" style={{ '--look-hue': lookOf(p.id).hue } as CSSProperties} aria-hidden="true" />
+            <span className="tab-project-dot" aria-hidden="true" />
             <span className="tab-project-name">{p.title}</span>
           </button>
         </li>

@@ -222,22 +222,23 @@ files, so it doesn't move a thread along.
 
 ### Projects
 
-- **The Projects tab** shows a panel per project, each with its colour band, its open initiatives and
+- **The Projects tab** shows a panel per project, each with its open initiatives and
   its threads and initiatives by stage (parents too), the most recently active first. The dashed **+** panel
   asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
-- **A project** (its panel, or its name in the sidebar) opens as two panels under a header in its
-  colour, each scrolling on its own above a faint footer naming it.
+- **A project** (its panel, or its name in the sidebar) opens as two panels under a header,
+  each scrolling on its own above a faint footer naming it.
   Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
   double-click resets it); the width is kept.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives, their
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
-    files (▸ unfolds them). A project is a box in its colour; a thread or initiative a needle and
-    thread in its stage's colour (violet parent, grey concept, blue exploration, green work), the
-    stage named only when you point at it. An initiative looks like a thread: it is one, holding others.
+    files (▸ unfolds them). The project heads it as a plain banner; rows carry no icons, only, at the
+    right, what's left: a square with the count of unticked tasks, and a wrench with the count of
+    work items not done. A row's stage (violet parent, grey concept, blue exploration, green work) is
+    named when you point at it. An initiative looks like a thread: it is one, holding others.
     Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
-    than a concept. The icons show in the inspector and
-    breadcrumbs too.
+    than a concept. Its needle-and-thread icon, in its stage's colour, shows in the inspector and
+    breadcrumbs. Nothing gets a generated colour or pattern: everything uses the standard palette.
     Pointing at a row highlights it and shows, over its right end, **+** and **📂**. **+** asks only
     for a name and makes a folder item inside it (on a thread, saying the thread becomes an initiative);
     what you add is selected. **📂** opens its folder in Finder.
@@ -324,8 +325,8 @@ files, so it doesn't move a thread along.
   **Exploration** (a chat or session about it, an artifact, or any other file in its folder) and **Work**
   (its Jira tickets): opened with Explore and Work, or by having what the stage holds. **Chat** on a thread (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown and to record any artifact it publishes, which moves it into exploration.
-- **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with ✎ to rename what's selected in it: **Projects › the project ›
-  each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
+- **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge, with ✎ to rename what's selected in it: **Projects › the project ›
+  each initiative (and thread) down to what's selected**. Press one to go there; Escape goes up one.
 - **Tasks** (the tab; tracked tasks, in the database, with dates, Jira tickets and links) are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
   A task under an initiative or thread lives on Projects, and shows on Tasks too only when it's due
