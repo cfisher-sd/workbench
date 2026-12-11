@@ -1,14 +1,26 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
 import { pathOf, type Item } from '../../../shared/items.ts';
 import { LOOSE } from '../../../shared/projects.ts';
 import { go } from '../route.ts';
+import { RenameDialog } from './ItemDialogs.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
+import { RowMenu } from './RowMenu.tsx';
 
 /**
  * Where you are: Projects, then the project (or No project), then each initiative (and thread) down to this one;
  * `at` left out is the list itself. Every crumb but the last opens that level; Escape goes up one.
+ * Right-click a project, initiative or thread crumb to rename it.
  */
-export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at?: Item | null; actions?: ReactNode }) {
+export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item | null }) {
+  const [menu, setMenu] = useState<{ item: Item; x: number; y: number } | null>(null);
+  const [renaming, setRenaming] = useState<Item | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const onMenu = (item: Item | undefined) => (e: MouseEvent<HTMLElement>) => {
+    if (!item || item.kind === 'task') return;
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    setMenu({ item, x: e.clientX || r.left + 16, y: e.clientY || r.bottom });
+  };
   const trail = at ? [...pathOf(items, at.id), at] : [];
   const project = trail[0]?.kind === 'project' ? trail[0] : null;
   // A work item (a task) shows as its ticket's key, after its thread.
@@ -39,15 +51,14 @@ export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at
           return (
             <li key={c.key} style={style}>
               {last ? (
-                <span className={`${cls} current last`} aria-current="page">
+                <span className={`${cls} current last`} aria-current="page" tabIndex={c.item && c.item.kind !== 'task' ? 0 : undefined} onContextMenu={onMenu(c.item)}>
                   {c.item && <ItemIcon item={c.item} size={18} />}
                   <span className="crumb-label" title={c.label}>
                     {c.label}
                   </span>
-                  {actions && <span className="crumb-actions">{actions}</span>}
                 </span>
               ) : (
-                <button type="button" className={cls} title={c === up ? `${c.label} (Esc)` : c.label} onClick={() => go({ kind: 'tab', tab: 'projects', focus: c.focus })}>
+                <button type="button" className={cls} title={c === up ? `${c.label} (Esc)` : c.label} onClick={() => go({ kind: 'tab', tab: 'projects', focus: c.focus })} onContextMenu={onMenu(c.item)}>
                   {c.item && <ItemIcon item={c.item} size={14} />}
                   <span className="crumb-label">{c.label}</span>
                 </button>
@@ -56,6 +67,8 @@ export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at
           );
         })}
       </ol>
+      {menu && <RowMenu x={menu.x} y={menu.y} label={`${menu.item.title}: actions`} entries={[{ label: 'Rename…', run: () => setRenaming(menu.item) }]} close={closeMenu} />}
+      {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
     </nav>
   );
 }

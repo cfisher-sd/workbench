@@ -33,7 +33,8 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
   // The item being renamed, in the dialog.
   const [renaming, setRenaming] = useState<Item | null>(null);
   // A row's right-click menu: the row and where it was opened.
-  const [menu, setMenu] = useState<{ item: Item; x: number; y: number } | null>(null);
+  // `blank`: opened on the explorer's empty space, so it's about the project as a whole.
+  const [menu, setMenu] = useState<{ item: Item; x: number; y: number; blank?: boolean } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   // The History tab under the inspector: open or not, kept across visits.
   const [history, setHistory] = useState(() => localStorage.getItem('workbench.historyOpen') === '1');
@@ -104,12 +105,35 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
   return (
     <div className="explorer-layout" ref={layout} style={{ gridTemplateColumns: columns }}>
       <div className="pane">
-        <nav className="explorer pane-body" aria-label="Project explorer">
+        <nav
+          className="explorer pane-body"
+          aria-label="Project explorer"
+          onContextMenu={(e) => {
+            // A row's own menu has already opened; this is for the space around and below the rows.
+            if (e.defaultPrevented || !project) return;
+            e.preventDefault();
+            setMenu({ item: project, x: e.clientX, y: e.clientY, blank: true });
+          }}
+        >
           <ul className={`tree${drag.item ? ' dragging' : ''}`} role="tree">
             {top.map((i) => (
               <Node key={i.id} item={i} items={items} depth={0} selected={shown?.kind === 'task' ? shown.parentId : (shown?.id ?? null)} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onMenu={(item, x, y) => setMenu({ item, x, y })} menuOn={menu?.item.id ?? null} drag={drag} lights={lights} />
             ))}
-            {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
+            {top.length === 0 && (
+              <li className="muted small tree-empty">
+                {project ? (
+                  project.status === 'open' ? (
+                    <button type="button" className="link-btn" onClick={() => setAdding(project)}>
+                      + New thread
+                    </button>
+                  ) : (
+                    'Nothing in it.'
+                  )
+                ) : (
+                  'No initiatives outside a project.'
+                )}
+              </li>
+            )}
           </ul>
         </nav>
         <div className="pane-foot" aria-hidden="true">Explorer</div>
@@ -208,7 +232,7 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
         />
       )}
       {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
-      {menu && <RowMenu x={menu.x} y={menu.y} label={`${menu.item.title}: actions`} entries={rowMenu(menu.item, { add: setAdding, rename: setRenaming, remove: setDeleting, onError: setError })} close={closeMenu} />}
+      {menu && <RowMenu x={menu.x} y={menu.y} label={`${menu.item.title}: actions`} entries={(menu.blank ? blankMenu : rowMenu)(menu.item, { add: setAdding, rename: setRenaming, remove: setDeleting, onError: setError })} close={closeMenu} />}
       {adding && (
         <NewItemDialog
           parent={adding}
@@ -268,6 +292,14 @@ function ChatDot({ light, inside }: { light: ChatLight; inside?: boolean }) {
  * A row's right-click menu: add a thread inside (not for what can't hold one, or is finished), open its
  * folder in Finder, rename, delete.
  */
+/** The menu on the explorer's empty space: a new thread at the project's top level, or its folder. */
+function blankMenu(project: Item, on: { add: (i: Item) => void; onError: (m: string | null) => void }): MenuEntry[] {
+  const entries: MenuEntry[] = [];
+  if (project.status === 'open') entries.push({ label: 'New thread…', run: () => on.add(project) });
+  if (project.path) entries.push({ label: 'Open project in Finder', run: () => void reportTo(on.onError)(api.revealItem(project.id)) });
+  return entries;
+}
+
 function rowMenu(item: Item, on: { add: (i: Item) => void; rename: (i: Item) => void; remove: (i: Item) => void; onError: (m: string | null) => void }): MenuEntry[] {
   const canAdd = item.status === 'open' && (['initiative', 'thread'] as const).some((k) => canHold(item.kind, k));
   const entries: MenuEntry[] = [];

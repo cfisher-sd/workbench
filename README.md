@@ -241,13 +241,15 @@ files, so it doesn't move a thread along.
     **Right-click** a row (or press the menu key on it) for its actions: **New thread inside…** asks
     only for a name and makes a folder item inside it (on a thread, saying the thread becomes an
     initiative), and selects it; **Open in Finder**; **Rename…**; **Delete…** (with the usual confirm;
-    you stay where you are unless what you were looking at went with it).
+    you stay where you are unless what you were looking at went with it). Right-click the empty space
+    below the rows for **New thread…** at the project's top level, or **Open project in Finder**; an empty
+    project shows **+ New thread** there too.
     **Drag** an initiative or thread onto another row: onto its top quarter to put it just before, its
     bottom quarter just after (a line shows where), or its middle to put it inside (the row lights up),
     which turns a thread into an initiative. To move one up to the project's top level, drop it before or after a top-level row. Its folder moves too,
     nothing moves into itself, and the row that took it unfolds.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
-    holds ✎ to rename it in a dialog). A **project** shows its description (saved when you leave the
+    which you right-click to rename it in a dialog). A **project** shows its description (saved when you leave the
     box), its **Tasks** (its `tasks.md`), its **Children** (press one to go there) and an add box (a
     name, then Enter, makes a folder item inside it), then its links if it has any. There's no details
     section: an initiative's **Importance** sits in the row at the top, and the footer holds the
@@ -325,8 +327,8 @@ files, so it doesn't move a thread along.
   **Exploration** (a chat or session about it, an artifact, or any other file in its folder) and **Work**
   (its Jira tickets): opened with Explore and Work, or by having what the stage holds. **Chat** on a thread (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown and to record any artifact it publishes, which moves it into exploration.
-- **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge, with ✎ to rename what's selected in it: **Projects › the project ›
-  each initiative (and thread) down to what's selected**. Press one to go there; Escape goes up one.
+- **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge: **Projects › the project ›
+  each initiative (and thread) down to what's selected**. Press one to go there; Escape goes up one. Right-click a project, initiative or thread crumb for **Rename…**.
 - **Tasks** (the tab; tracked tasks, in the database, with dates, Jira tickets and links) are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.
   A task under an initiative or thread lives on Projects, and shows on Tasks too only when it's due

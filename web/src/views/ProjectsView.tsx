@@ -4,7 +4,7 @@ import { childrenOf, isWorkItem, type Item } from '../../../shared/items.ts';
 import { LOOSE, projectList, projectsPlace } from '../../../shared/projects.ts';
 import { Breadcrumbs } from '../components/Breadcrumbs.tsx';
 import { ItemIcon } from '../components/ItemIcon.tsx';
-import { NewItemDialog, RenameDialog } from '../components/ItemDialogs.tsx';
+import { NewItemDialog } from '../components/ItemDialogs.tsx';
 import { ProjectExplorer } from '../components/ProjectExplorer.tsx';
 import { StageCounts } from '../components/StageCounts.tsx';
 import { go } from '../route.ts';
@@ -71,21 +71,9 @@ function ProjectPage({ project, target, items, sessions, repos }: { project: Ite
   let selected = target ? (items.find((i) => i.id === target) ?? null) : null;
   if (selected?.kind === 'task' && !isWorkItem(items, selected)) selected = items.find((i) => i.id === selected!.parentId) ?? null;
   const at = selected ?? project;
-  const [renaming, setRenaming] = useState<Item | null>(null);
   return (
     <section className="page project-page">
-      <Breadcrumbs
-        items={items}
-        at={at}
-        actions={
-          at ? (
-            <button type="button" className="btn small icon-btn" title="Rename" aria-label={`Rename ${at.title}`} onClick={() => setRenaming(at)}>
-              ✎
-            </button>
-          ) : undefined
-        }
-      />
-      {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
+      <Breadcrumbs items={items} at={at} />
       <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} sessions={sessions} repos={repos} />
     </section>
   );

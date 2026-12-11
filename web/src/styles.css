@@ -661,7 +661,6 @@ button.crumb:hover { --crumb-bg: color-mix(in srgb, var(--brass) 14%, var(--pane
 }
 .crumb.last.first { clip-path: none; border-radius: 10px; padding-left: 16px; }
 .crumb.last .crumb-label { flex: 1; min-width: 0; }
-.crumb-actions { flex: none; display: flex; gap: 6px; font-size: 14px; font-weight: 400; }
 .board-note { margin: 8px 2px 0; flex: none; }
 
 /* A project: the explorer (laid out like its folder) beside the inspector, each full height, each scrolling. */
@@ -681,6 +680,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .explorer { padding: 8px 6px; }
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree-empty { padding: 10px 12px; }
+.tree-empty .link-btn { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.tree-empty .link-btn:hover { color: var(--brass); }
 .node-row { display: flex; align-items: center; padding-left: calc(var(--depth, 0) * 16px); border-radius: 6px; }
 .node-row { position: relative; transition: background 0.08s; }
 .node-row:hover { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
