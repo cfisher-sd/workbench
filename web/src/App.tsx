@@ -144,7 +144,17 @@ export function App() {
     setHelp(false);
     setQuickAdd(true);
   }, []);
-  useShortcuts(tabs, toggleHelp, closeHelp, openQuickAdd);
+  // The sidebar narrowed to a rail, kept between visits.
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('workbench.sidebarCollapsed') === '1');
+  const toggleSidebar = useCallback(
+    () =>
+      setCollapsed((c) => {
+        localStorage.setItem('workbench.sidebarCollapsed', c ? '0' : '1');
+        return !c;
+      }),
+    [],
+  );
+  useShortcuts(tabs, toggleHelp, closeHelp, openQuickAdd, toggleSidebar);
 
   useEffect(() => {
     if (!toast) return;
@@ -167,7 +177,7 @@ export function App() {
   return (
     <JiraTickets.Provider value={jira?.tickets ?? {}}>
     <div className="app">
-      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} warning={banner} hideWarning={hide} items={items} />
+      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} warning={banner} hideWarning={hide} items={items} collapsed={collapsed} toggle={toggleSidebar} />
       <TodayTags.Provider value={plan.tags ?? []}>
       <main className="main">
         {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} />}

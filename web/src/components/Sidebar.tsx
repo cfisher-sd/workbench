@@ -22,19 +22,34 @@ interface Props {
   warning: BannerState | null;
   hideWarning: (key: string) => void;
   items: readonly Item[];
+  /** Narrowed to a rail: numbers, lights and project dots, no labels. */
+  collapsed: boolean;
+  toggle: () => void;
 }
 
-export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, warning, hideWarning, items }: Props) {
+export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, warning, hideWarning, items, collapsed, toggle }: Props) {
   // The project on screen: the one shown, or the one holding the item or initiative shown.
   const focus = route.kind === 'tab' && route.tab === 'projects' && route.focus ? route.focus.replace(/^board:/, '') : null;
   const shownProject = focus ? (focus === 'loose' ? 'loose' : projectFocus(items, focus)) : null;
   return (
-    <nav className="sidebar" aria-label="Tabs">
+    <nav className={`sidebar${collapsed ? ' collapsed' : ''}`} aria-label="Tabs">
       <div className="brand">
         <img src="/icon.svg" alt="" width={28} height={28} />
         <span className="brand-name">Workbench</span>
+        <button type="button" className="sidebar-toggle" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} the sidebar (⌘\\)`} onClick={toggle}>
+          {collapsed ? '›' : '‹'}
+        </button>
       </div>
-      <MeetingNotice warning={warning} live={live} now={now} hide={hideWarning} />
+      {collapsed ? (
+        // No room for the notice: a warning shows as a clock in its colour, which opens the sidebar.
+        warning && (
+          <button type="button" className={`notice-mini notice-${warning.level}`} title={`${warning.meeting.title}: open the sidebar to see it`} aria-label={`Meeting: ${warning.meeting.title}. Open the sidebar`} onClick={toggle}>
+            ⏰
+          </button>
+        )
+      ) : (
+        <MeetingNotice warning={warning} live={live} now={now} hide={hideWarning} />
+      )}
       <ul className="tabs">
         {tabs.map((tab, i) => {
           const light = lights[tab];

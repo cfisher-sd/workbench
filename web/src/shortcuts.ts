@@ -12,6 +12,7 @@ export function shortcutList(tabs: readonly TabId[], labels: Record<TabId, strin
     ...tabs.slice(0, 9).map((t, i) => ({ keys: `⌘${i + 1}`, does: `Open ${labels[t]}` })),
     { keys: '⌘I', does: 'Add a Workbench improvement (Workshop)' },
     { keys: '⌘,', does: 'Open Settings' },
+    { keys: '⌘\\', does: 'Collapse or expand the sidebar' },
     { keys: '⌘/', does: 'Show or hide this list' },
     { keys: 'Esc', does: 'Close this list' },
   ];
@@ -21,7 +22,7 @@ export function shortcutList(tabs: readonly TabId[], labels: Record<TabId, strin
  * Mac-style shortcuts. A normal Chrome tab keeps ⌘1–⌘9 for itself; they reach the page in the app
  * window (`npm run open`).
  */
-export function useShortcuts(tabs: readonly TabId[], toggleHelp: () => void, closeHelp: () => void, quickAdd: () => void): void {
+export function useShortcuts(tabs: readonly TabId[], toggleHelp: () => void, closeHelp: () => void, quickAdd: () => void, toggleSidebar: () => void): void {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -46,9 +47,12 @@ export function useShortcuts(tabs: readonly TabId[], toggleHelp: () => void, clo
       } else if (e.key === '/') {
         e.preventDefault();
         toggleHelp();
+      } else if (e.key === '\\') {
+        e.preventDefault();
+        toggleSidebar();
       }
     };
     window.addEventListener('keydown', on, { capture: true });
     return () => window.removeEventListener('keydown', on, { capture: true });
-  }, [tabs, toggleHelp, closeHelp, quickAdd]);
+  }, [tabs, toggleHelp, closeHelp, quickAdd, toggleSidebar]);
 }

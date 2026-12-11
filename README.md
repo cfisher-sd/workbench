@@ -59,6 +59,11 @@ you ran it with, starts Workbench, and waits for it to answer. Logs go to `~/Lib
 Run it again after moving the repo or changing Node versions. `scripts/uninstall-launch-agent.sh`
 removes it and keeps your data.
 
+**‹** beside the logo (or **⌘\**) collapses the sidebar to a narrow rail: each tab's number and
+light, a dot per open project, and the buttons at the bottom, stacked; hovering over one names it. The meeting
+notice has no room there, so a due warning shows as a ⏰ in its colour, which opens the sidebar. **›**
+opens it again; Workbench remembers which.
+
 The power button at the bottom of the sidebar restarts Workbench: the server exits with an error code,
 the LaunchAgent starts it again, and the page reloads. It only works under the LaunchAgent. Restart
 doesn't rebuild the UI yet: run `npm run build` first after web changes.
