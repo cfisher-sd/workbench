@@ -946,8 +946,8 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--brass-dim); }
 .item-icon { flex: none; color: var(--brass); }
 .project-panel { padding-top: 28px; }
-/* The explorer's project row: a plain banner. */
-.node-row.node-project-row { margin: 0 0 10px; min-height: 48px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
-.node-row.node-project-row:hover { box-shadow: inset 0 0 0 1px var(--brass-dim); }
-.node-row.node-project-row.selected { box-shadow: inset 0 0 0 1px var(--brass); }
+/* The explorer's project row: a plain header right across the top of the pane, staying put as the tree scrolls. */
+.node-row.node-project-row { position: sticky; top: -8px; z-index: 2; margin: -8px -6px 8px; min-height: 48px; border-radius: 0; background: var(--panel-2); box-shadow: inset 0 -1px 0 var(--line); }
+.node-row.node-project-row:hover { box-shadow: inset 0 -1px 0 var(--brass-dim); }
+.node-row.node-project-row.selected { box-shadow: inset 0 -2px 0 var(--brass); }
 .node.node-project { padding: 12px 14px; font-size: 17px; font-weight: 650; }
