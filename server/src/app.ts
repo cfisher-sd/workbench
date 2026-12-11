@@ -707,6 +707,12 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
 
   app.delete<{ Params: { id: string; linkId: string } }>('/api/items/:id/links/:linkId', async (req) => items.removeLink(req.params.id, req.params.linkId));
+  // One of a thread's or initiative's artifacts (a record in its artifacts/), to the trash.
+  app.post<{ Params: { id: string }; Body: { file?: unknown } }>('/api/items/:id/artifacts/remove', async (req, reply) => {
+    const file = req.body?.file;
+    if (typeof file !== 'string' || file.length > 400) return reply.code(400).send({ error: 'Which artifact?' });
+    return items.removeArtifact(req.params.id, file);
+  });
 
   // ---------- Agents: sessions in worktrees ----------
   /** A gone session's link comes off its item. Its pull request's link stays. */
@@ -1118,7 +1124,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       parent: parent?.title ?? null,
       children: all.filter((i) => i.parentId === item.id).map((i) => ({ kind: i.kind, title: i.title, status: i.status, due: i.due })),
       tickets: item.links.flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: tickets[l.key]?.summary, status: tickets[l.key]?.status, url: l.url }] : [])),
-      links: item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])),
+      // Its web links, and its artifacts (where a thread's or initiative's web links go now).
+      links: [...item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])), ...item.artifacts.flatMap((a) => (a.url ? [{ label: a.title, url: a.url }] : []))],
       home: item.path ? items.tree.abs(item.path) : null,
       tasks: item.taskList.map((t) => ({ done: t.done, text: t.text })),
     };

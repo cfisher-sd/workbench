@@ -202,6 +202,10 @@ retitled if it's republished under a new name. The chat is told to add the line 
 record anything it makes elsewhere (a Google Doc, say) itself, and not to keep a copy of the page. Workbench lists them in a thread's **Exploration** and an initiative's **Artifacts**, each
 its title (opening its link) and that line. Pointing at Exploration's header shows 📂, which opens the thread's folder in Finder. `artifacts/` is never read as an item, nor are its records
 listed as files.
+A web link added to a thread or initiative (in Exploration's box: paste it, with a name before it if
+you like, `Budget sheet https://…`) becomes one of its artifacts too, named after its site if you gave
+no name. Each artifact shows the line on what it is, or else its site and when it was recorded; × on
+one sends its record to `.trash` in the projects folder.
 
 **Simple tasks** (reminders, to-dos) are a folder's `tasks.md`: one per line, `- [ ] text`, ticked as
 `- [x] text`, nothing else on the line (no dates, links or Jira). A project, initiative or thread lists
@@ -243,8 +247,9 @@ files, so it doesn't move a thread along.
     stay on the Tasks tab's details, not here.)
     A **thread** shows its tasks first (a reminder belongs to no one stage), then three sections, one per
     stage, each folded to its name and a count except the stage it's in now, which is open and in its
-    colour: **Concept** holds its description; **Exploration** its artifacts, files and web links (Enter in its box
-    adds one); **Execution** its Jira tickets with their live status, a box for a key or Jira link, and
+    colour: **Concept** holds its description; **Exploration** its artifacts (web links included; Enter in its box
+    adds one) and its files, newest first, a markdown file by its first heading with its name and when
+    it changed under it; **Execution** its Jira tickets with their live status, a box for a key or Jira link, and
     Create in Jira. Its details then hold only the rest.
     Tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and still on
     the Tasks tab.

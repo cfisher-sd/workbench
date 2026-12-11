@@ -5,9 +5,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import path from 'node:path';
-import { isFileKind, type Item, type ItemKind } from '../../shared/items.ts';
+import { isFileKind, type FileInfo, type Item, type ItemKind } from '../../shared/items.ts';
 import { parseTaskList, TASKS_FILE, type TaskLine } from '../../shared/taskList.ts';
-import { ARTIFACTS_DIR, parseArtifact, type Artifact } from '../../shared/artifacts.ts';
+import { ARTIFACTS_DIR, markdownTitle, parseArtifact, type Artifact } from '../../shared/artifacts.ts';
 import { folderName, kindForBareFolder, kindOfMarker, MARKER, nameFits, parseFile, uniqueName, writeFile, type FileKind } from '../../shared/projectFiles.ts';
 
 /** A thread lists at most this many of its files. */
@@ -104,7 +104,7 @@ export class ProjectTree {
     const parsed = parseFile(text);
     let id = parsed.id;
     if (!id || seen.some((i) => i.id === id) || this.dirs.has(id)) id = randomUUID();
-    const files = kind === 'thread' ? this.filesIn(rel) : { list: [], latest: 0 };
+    const files = kind === 'thread' ? this.filesIn(rel) : { list: [], info: {}, latest: 0 };
     const f = parsed.fields;
     const created = f.createdAt ?? stat.birthtime.toISOString();
     let updated = f.updatedAt ?? stat.mtime.toISOString();
@@ -124,6 +124,7 @@ export class ProjectTree {
       stage: 'todo',
       path: rel,
       files: files.list,
+      fileInfo: files.info,
       taskList: this.taskListIn(rel),
       artifacts: kind === 'thread' || kind === 'initiative' ? this.artifactsIn(rel) : [],
       createdAt: created,
@@ -162,15 +163,19 @@ export class ProjectTree {
         .map((d) => d.name)
         .sort()
         .slice(0, MAX_FILES)
-        .map((name) => parseArtifact(`${ARTIFACTS_DIR}/${name}`, readFileSync(path.join(dir, name), 'utf8')));
+        .map((name) => {
+          const file = path.join(dir, name);
+          return parseArtifact(`${ARTIFACTS_DIR}/${name}`, readFileSync(file, 'utf8'), statSync(file).mtime.toISOString());
+        });
     } catch {
       return [];
     }
   }
 
   /** A thread's other files, relative to its folder, and when the newest of them changed (not its tasks.md, which is its task list, nor its artifacts/, which are its artifacts). */
-  private filesIn(rel: string): { list: string[]; latest: number } {
+  private filesIn(rel: string): { list: string[]; info: Record<string, FileInfo>; latest: number } {
     const list: string[] = [];
+    const info: Record<string, FileInfo> = {};
     let latest = 0;
     const walk = (sub: string, depth: number) => {
       if (depth > 4 || list.length >= MAX_FILES) return;
@@ -188,7 +193,12 @@ export class ProjectTree {
           if (list.length >= MAX_FILES) return;
           list.push(p);
           try {
-            latest = Math.max(latest, statSync(path.join(this.abs(rel), p)).mtimeMs);
+            const full = path.join(this.abs(rel), p);
+            const st = statSync(full);
+            latest = Math.max(latest, st.mtimeMs);
+            // A markdown file is named by its first heading (read only if it's a reasonable size).
+            const title = /\.(md|markdown)$/i.test(d.name) && st.size < 256_000 ? markdownTitle(readFileSync(full, 'utf8')) : null;
+            info[p] = { title, at: st.mtime.toISOString() };
           } catch {
             // Gone already.
           }
@@ -196,7 +206,7 @@ export class ProjectTree {
       }
     };
     walk('', 0);
-    return { list, latest };
+    return { list, info, latest };
   }
 
   /**
@@ -280,7 +290,7 @@ export class ProjectTree {
     }
 
     return next.map((i) => {
-      if (!isFileKind(i.kind)) return i.path === null && i.files.length === 0 && i.taskList.length === 0 && i.artifacts.length === 0 ? i : { ...i, path: null, files: [], taskList: [], artifacts: [] };
+      if (!isFileKind(i.kind)) return i.path === null && i.files.length === 0 && i.taskList.length === 0 && i.artifacts.length === 0 ? i : { ...i, path: null, files: [], fileInfo: {}, taskList: [], artifacts: [] };
       const dir = wanted.get(i.id)!;
       return i.path === dir ? i : { ...i, path: dir };
     });

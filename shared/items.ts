@@ -63,6 +63,14 @@ export type ItemLink =
 
 export type LinkDraft = { type: 'jira'; key: string; url?: string | null } | { type: 'session'; sessionId: string } | { type: 'url'; url: string; label?: string };
 
+/** What Exploration shows for one of a thread's files. */
+export interface FileInfo {
+  /** A markdown file's first heading; null for anything else, or one without. */
+  title: string | null;
+  /** When it last changed. */
+  at: string;
+}
+
 export interface HistoryEntry {
   at: string;
   text: string;
@@ -93,6 +101,8 @@ export interface Item {
   files: string[];
   /** A project's, initiative's or thread's simple tasks: the checkbox lines of its folder's tasks.md. */
   taskList: TaskLine[];
+  /** A thread's files' titles (a markdown file's first heading) and when each last changed, by path. */
+  fileInfo: Record<string, FileInfo>;
   /** A thread's or initiative's artifacts: the records in its folder's artifacts/ (see shared/artifacts.ts). */
   artifacts: Artifact[];
   createdAt: string;
@@ -222,6 +232,7 @@ export function normalizeItem(raw: unknown): Item | null {
     stage: cleanStage(r.stage) ?? 'todo',
     path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
     files: r.kind === 'thread' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
+    fileInfo: r.kind === 'thread' && r.fileInfo && typeof r.fileInfo === 'object' ? (r.fileInfo as Record<string, FileInfo>) : {},
     taskList: r.kind !== 'task' && Array.isArray(r.taskList) ? r.taskList.filter((t): t is TaskLine => !!t && typeof t === 'object' && typeof (t as TaskLine).text === 'string') : [],
     artifacts: r.kind !== 'task' && Array.isArray(r.artifacts) ? r.artifacts.filter((a): a is Artifact => !!a && typeof a === 'object' && typeof (a as Artifact).file === 'string') : [],
     createdAt: r.createdAt,

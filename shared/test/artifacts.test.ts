@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artifactRecord, parseArtifact, publishedArtifact } from '../artifacts.ts';
+import { artifactRecord, markdownTitle, parseArtifact, publishedArtifact, siteOf } from '../artifacts.ts';
 
 describe('artifact records', () => {
   it('reads a title, a link and what it is', () => {
@@ -8,6 +8,7 @@ describe('artifact records', () => {
       title: 'Short vegetable list',
       url: 'https://claude.ai/artifact/abc',
       about: 'Six vegetables.',
+      at: null,
     });
   });
 
@@ -38,7 +39,16 @@ describe('recording a published artifact', () => {
     const old = { file: 'artifacts/fruit.md', text: '---\ntitle: Fruit\nurl: https://claude.ai/artifact/Hum\n---\nSix fruits.\n' };
     const re = artifactRecord([old], found)!;
     expect(re.file).toBe('artifacts/fruit.md');
-    expect(parseArtifact(re.file, re.text)).toEqual({ file: 'artifacts/fruit.md', ...found, about: 'Six fruits.' });
+    expect(parseArtifact(re.file, re.text)).toEqual({ file: 'artifacts/fruit.md', ...found, about: 'Six fruits.', at: null });
     expect(artifactRecord([{ file: re.file, text: re.text }], found)).toBeNull();
+  });
+});
+
+describe('what Exploration shows', () => {
+  it('names a link’s site and a markdown file’s first heading', () => {
+    expect(siteOf('https://www.example.com/a/b')).toBe('example.com');
+    expect(siteOf('nope')).toBe('');
+    expect(markdownTitle('---\ntitle: x\n---\n\nIntro\n## Shopping list ##\n# Later')).toBe('Shopping list');
+    expect(markdownTitle('no heading here')).toBeNull();
   });
 });

@@ -132,10 +132,41 @@ describe('projects folder', () => {
     writeFileSync(path.join(root, 'P', 'I', 'artifacts', 'plan.md'), '---\ntitle: Plan\nurl: https://docs.google.com/x\n---\n');
     store.reload();
     expect(store.get(thread.id).files).toEqual(['notes.md']);
-    expect(store.get(thread.id).artifacts).toEqual([{ file: 'artifacts/veg.md', title: 'Veg', url: 'https://claude.ai/artifact/x', about: 'Six of them.' }]);
+    expect(store.get(thread.id).artifacts).toMatchObject([{ file: 'artifacts/veg.md', title: 'Veg', url: 'https://claude.ai/artifact/x', about: 'Six of them.' }]);
     expect(store.get(init.id).artifacts.map((a) => a.title)).toEqual(['Plan']);
     // Not a thread: the initiative's artifacts/ isn't taken for a thread folder.
     expect(store.list().some((i) => i.title === 'artifacts')).toBe(false);
+  });
+
+  it('makes a web link on a thread one of its artifacts, removes one to the trash, and names files by their heading', async () => {
+    const store = await load();
+    const proj = await store.add({ kind: 'project', title: 'P' });
+    const init = await store.add({ kind: 'initiative', title: 'I', parentId: proj.id });
+    const thread = await store.add({ kind: 'thread', title: 'E', parentId: init.id });
+    await store.addLink(thread.id, { type: 'url', url: 'https://docs.google.com/d/1', label: 'Budget sheet' });
+    await store.addLink(thread.id, { type: 'url', url: 'https://example.com/x' });
+    const got = store.get(thread.id);
+    expect(got.links.filter((l) => l.type === 'url')).toEqual([]);
+    expect(got.artifacts.map((a) => [a.file, a.title, a.url])).toEqual([
+      ['artifacts/Budget-sheet.md', 'Budget sheet', 'https://docs.google.com/d/1'],
+      ['artifacts/example.com.md', 'example.com', 'https://example.com/x'],
+    ]);
+    expect(got.artifacts[0]!.at).toMatch(/^\d{4}-/);
+    await expect(store.addLink(thread.id, { type: 'url', url: 'https://example.com/x', label: 'Again' })).rejects.toThrow('Already there');
+    // A project still keeps web links as links.
+    await store.addLink(proj.id, { type: 'url', url: 'https://example.com/p' });
+    expect(store.get(proj.id).links).toHaveLength(1);
+
+    store.removeArtifact(thread.id, 'artifacts/example.com.md');
+    expect(store.get(thread.id).artifacts.map((a) => a.title)).toEqual(['Budget sheet']);
+    expect(readdirSync(path.join(root, '.trash')).some((n) => n.endsWith('-example.com.md'))).toBe(true);
+    expect(() => store.removeArtifact(thread.id, '../thread.md')).toThrow('No such artifact');
+
+    writeFileSync(path.join(root, 'P', 'I', 'E', 'plan.md'), 'Intro\n\n# The plan\n');
+    writeFileSync(path.join(root, 'P', 'I', 'E', 'data.csv'), 'a,b');
+    store.reload();
+    expect(store.get(thread.id).fileInfo['plan.md']).toMatchObject({ title: 'The plan' });
+    expect(store.get(thread.id).fileInfo['data.csv']).toMatchObject({ title: null });
   });
 
   it('reads a folder’s old entry.md as its thread.md', async () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   cleanDay,
@@ -29,7 +29,7 @@ import {
 import { withStableId } from '../../shared/projectFiles.ts';
 import { ARTIFACTS_DIR, artifactRecord } from '../../shared/artifacts.ts';
 import { editTaskList, TaskListError, TASKS_FILE, type TaskEdit } from '../../shared/taskList.ts';
-import { ProjectTree } from './projectTree.ts';
+import { ProjectTree, TRASH } from './projectTree.ts';
 import type { GreenItem } from '../../shared/lights.ts';
 import { syncRows, type Db } from './db.ts';
 
@@ -216,6 +216,7 @@ export class ItemStore {
       stage: 'todo',
       path: null,
       files: [],
+      fileInfo: {},
       taskList: [],
       artifacts: [],
       createdAt: at,
@@ -341,6 +342,18 @@ export class ItemStore {
     this.reload();
   }
 
+  /** Removes one of a thread's or initiative's artifacts: its record goes to the projects folder's .trash. */
+  removeArtifact(id: string, file: string): Item {
+    const item = this.get(id);
+    if (!item.path || !item.artifacts.some((a) => a.file === file) || !/^artifacts\/[^/\\]+\.md$/i.test(file)) throw new ItemError(404, 'No such artifact.');
+    const trash = path.join(this.tree.root, TRASH);
+    mkdirSync(trash, { recursive: true });
+    const stamp = this.now().toISOString().replace(/[:.]/g, '-');
+    renameSync(path.join(this.tree.abs(item.path), file), path.join(trash, `${stamp}-${path.basename(file)}`));
+    this.reload();
+    return this.get(id);
+  }
+
   editTaskList(id: string, edit: TaskEdit): Item {
     const item = this.get(id);
     if (!isFileKind(item.kind) || !item.path) throw new ItemError(400, 'Only a project, initiative or thread has a task list.');
@@ -385,6 +398,12 @@ export class ItemStore {
     const item = this.get(id);
     const link = makeLink(raw, randomUUID());
     if (!link) throw new ItemError(400, 'That isn’t a Jira key, a Jira or web link, or a session.');
+    // A web link on a thread or initiative is one of its artifacts: a record in its artifacts/.
+    if (link.type === 'url' && (item.kind === 'thread' || item.kind === 'initiative') && item.path) {
+      if (item.artifacts.some((a) => a.url === link.url)) throw new ItemError(409, 'Already there.');
+      this.recordArtifact(id, { title: link.label, url: link.url });
+      return this.get(id);
+    }
     if (item.links.some((l) => sameTarget(l, link))) throw new ItemError(409, 'Already linked.');
     if (item.links.length >= MAX_LINKS) throw new ItemError(400, `At most ${MAX_LINKS} links.`);
     const at = this.now().toISOString();

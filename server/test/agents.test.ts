@@ -417,7 +417,7 @@ describe('chats', () => {
     await hook({ tool_name: 'Bash', tool_response: answer('Not this') });
     expect(built.items.get(thread.id).artifacts).toEqual([]);
     await hook({ tool_name: 'mcp__claude-artifacts__publish_files', tool_input: {}, tool_response: answer('Simple fruits') });
-    expect(built.items.get(thread.id).artifacts).toEqual([{ file: 'artifacts/Simple-fruits.md', title: 'Simple fruits', url: 'https://claude.ai/artifact/Hum', about: '' }]);
+    expect(built.items.get(thread.id).artifacts).toMatchObject([{ file: 'artifacts/Simple-fruits.md', title: 'Simple fruits', url: 'https://claude.ai/artifact/Hum', about: '' }]);
     // Republished under a new title: the same record, retitled.
     await hook({ tool_name: 'mcp__claude-artifacts__edit_version', tool_response: answer('Fruits') });
     expect(built.items.get(thread.id).artifacts.map((a: { file: string; title: string }) => [a.file, a.title])).toEqual([['artifacts/Simple-fruits.md', 'Fruits']]);

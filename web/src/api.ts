@@ -77,6 +77,7 @@ export const api = {
   moveItem: (id: string, delta: number) => request<Item[]>('POST', `/api/items/${encodeURIComponent(id)}/move`, { delta }),
   deleteItem: (id: string) => request<{ ok: true }>('DELETE', `/api/items/${encodeURIComponent(id)}`),
   addLink: (id: string, link: LinkDraft) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/links`, link),
+  removeArtifact: (id: string, file: string) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/artifacts/remove`, { file }),
   removeLink: (id: string, linkId: string) => request<Item>('DELETE', `/api/items/${encodeURIComponent(id)}/links/${encodeURIComponent(linkId)}`),
   clearFlag: (id: string) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/flag/clear`, {}),
   jira: () => request<JiraState>('GET', '/api/jira'),

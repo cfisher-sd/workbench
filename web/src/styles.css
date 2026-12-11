@@ -766,6 +766,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 .artifact-text a { color: var(--text); font-weight: 600; text-decoration: none; }
 .artifact-text a:hover { color: var(--exploration); text-decoration: underline; }
 .artifact-about { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.artifact-text { flex: 1; }
+.artifact-where { color: var(--muted); font-size: 11px; opacity: 0.8; }
+.artifact-list li:hover .artifact-remove, .artifact-remove:focus-visible { opacity: 1; }
+.stage-body .file-link { display: flex; gap: 8px; align-items: baseline; }
+.file-link-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.file-link-title { color: var(--text); }
+.file-link:hover .file-link-title { color: var(--brass); }
+.file-link-meta { color: var(--muted); font-size: 11px; }
 .inspect-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .inspect-child { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: none; border: 1px solid transparent; border-radius: 6px; font: inherit; font-size: 14px; color: inherit; text-align: left; cursor: pointer; }
 .inspect-child:hover { background: var(--panel-2); border-color: var(--line); }

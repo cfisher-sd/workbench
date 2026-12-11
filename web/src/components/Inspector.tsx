@@ -3,6 +3,7 @@ import { lifecycleOf, LIFECYCLES, type Item } from '../../../shared/items.ts';
 import { folderChildren } from '../../../shared/projects.ts';
 import { api } from '../api.ts';
 import { showItem } from '../route.ts';
+import { reportTo } from '../useAction.ts';
 import { AddChild } from './AddChild.tsx';
 import { ArtifactList } from './ArtifactList.tsx';
 import { FlagNote } from './FlagNote.tsx';
@@ -43,7 +44,7 @@ export function Inspector({ item, items, onError, openFile }: { item: Item; item
               <h3>
                 Artifacts <span className="count">{item.artifacts.length}</span>
               </h3>
-              <ArtifactList artifacts={item.artifacts} />
+              <ArtifactList artifacts={item.artifacts} onRemove={(file) => void reportTo(onError)(api.removeArtifact(item.id, file))} />
             </section>
           )}
         </>

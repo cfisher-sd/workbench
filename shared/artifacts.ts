@@ -22,10 +22,12 @@ export interface Artifact {
   url: string | null;
   /** The record's body: a line or two on what it is. */
   about: string;
+  /** When the record was last written (its file's time); null if unknown. */
+  at: string | null;
 }
 
 /** Reads one record. Its title falls back to the file's name; a url that isn't http(s) is dropped. */
-export function parseArtifact(file: string, text: string): Artifact {
+export function parseArtifact(file: string, text: string, at: string | null = null): Artifact {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   let front: Record<string, unknown> = {};
   if (m) {
@@ -45,6 +47,7 @@ export function parseArtifact(file: string, text: string): Artifact {
     title: (str('title') || name).slice(0, 300),
     url: /^https?:\/\/\S+$/i.test(url) ? url : null,
     about: body.length > 400 ? `${body.slice(0, 400)}…` : body,
+    at,
   };
 }
 
@@ -99,4 +102,23 @@ export function artifactRecord(records: readonly { file: string; text: string }[
   const taken = new Set(records.map((r) => r.file.slice(r.file.lastIndexOf('/') + 1).replace(/\.md$/i, '')));
   const name = uniqueName(folderName(found.title) || 'artifact', taken);
   return { file: `${ARTIFACTS_DIR}/${name}.md`, text: front(found.title) };
+}
+
+/** A link's site, for a record with no line on what it is: "claude.ai", "docs.google.com". */
+export function siteOf(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+/** The title of a markdown file: its first heading, if it has one near the top; else null. */
+export function markdownTitle(text: string): string | null {
+  const lines = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').split(/\r?\n/, 40);
+  for (const l of lines) {
+    const m = /^#{1,3}\s+(.+?)\s*#*\s*$/.exec(l);
+    if (m) return m[1]!.slice(0, 200);
+  }
+  return null;
 }
