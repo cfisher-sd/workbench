@@ -375,14 +375,14 @@ describe('chats', () => {
 
     const chat = (await call('POST', '/api/agents/chats', { itemId: init.id, question: 'What’s left?' })).json();
     expect(chat).toMatchObject({ kind: 'chat', title: 'Chat: Shop revamp', status: 'ready', terminal: true, branch: '', repoId: '' });
-    // About an initiative: its own folder in the projects folder.
+    // About a project: its own folder in the projects folder.
     expect(chat.worktree).toBe(path.join(dir, 'data', 'projects', 'Shop-revamp'));
     // The rules for its folder come each time it starts, as an extra system prompt.
     const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');
-    expect(rules).toContain('its initiative.md holds its details');
+    expect(rules).toContain('its about.md holds its details');
     expect(readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'open.sh'), 'utf8')).toContain('--append-system-prompt "$(cat');
     expect(chat.prompt).toContain('How to work in it is in your system prompt');
-    expect(chat.prompt).toContain('my initiative “Shop revamp”');
+    expect(chat.prompt).toContain('my project “Shop revamp”');
     expect(chat.prompt).toContain('- Task: Bundle API (open)');
     expect(chat.prompt).toContain('Design doc: https://claude.ai/artifact/abc');
     expect(chat.prompt).toContain('artifacts tools');
@@ -425,19 +425,19 @@ describe('chats', () => {
   });
 
   it('explores a thread, and plans an initiative, each in one chat of its own in its folder', async () => {
-    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Shop' })).json();
-    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Bundles', parentId: init.id })).json();
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
+    const init = (await call('POST', '/api/items', { kind: 'thread', title: 'Shop', parentId: proj.id })).json();
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Bundles', parentId: init.id })).json();
     expect((await call('POST', `/api/items/${proj.id}/chat`)).statusCode).toBe(400);
     const chat = (await call('POST', `/api/items/${thread.id}/chat`)).json();
-    expect(chat).toMatchObject({ kind: 'chat', itemId: thread.id, terminal: true, worktree: path.join(dir, 'data', 'projects', 'Shop', 'Bundles') });
+    expect(chat).toMatchObject({ kind: 'chat', itemId: thread.id, terminal: true, worktree: path.join(dir, 'data', 'projects', 'P', 'Shop', 'Bundles') });
     const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');
     expect(rules).toContain(`This chat belongs to my Workbench thread “Bundles” (id ${thread.id}), under “Shop”.`);
-    expect(rules).toContain('body of thread.md');
+    expect(rules).toContain('body of about.md');
     expect(rules).toContain('This thread’s tasks are the file tasks.md in this folder');
     expect(rules).toContain('It has no tasks yet.');
     expect(rules).toContain('never put them on “Shop”');
-    expect(rules).toContain(`add_item to make a new thread`);
+    expect(rules).toContain('Separate work goes beside this thread');
     expect(rules).toContain('is recorded for you');
     expect(rules).toContain(`(parentId ${init.id})`);
     expect(built.items.get(thread.id).links.some((l) => l.type === 'session' && l.sessionId === chat.id)).toBe(true);
@@ -454,7 +454,7 @@ describe('chats', () => {
 
     // An initiative plans in a chat of its own, in its folder, adding under itself.
     const plan = (await call('POST', `/api/items/${init.id}/chat`)).json();
-    expect(plan).toMatchObject({ kind: 'chat', itemId: init.id, worktree: path.join(dir, 'data', 'projects', 'Shop') });
+    expect(plan).toMatchObject({ kind: 'chat', itemId: init.id, worktree: path.join(dir, 'data', 'projects', 'P', 'Shop') });
     expect(plan.id).not.toBe(chat.id);
     const planRules = readFileSync(path.join(dir, 'data', 'sessions', plan.id, 'system.txt'), 'utf8');
     expect(planRules).toContain('planning chat');

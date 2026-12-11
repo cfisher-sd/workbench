@@ -4,6 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { addedNote, MAX_ROWS, proposalRow, pruneProposals, type Proposal, type ProposalRow } from '../../shared/proposals.ts';
+import { canHold } from '../../shared/items.ts';
 import type { Db } from './db.ts';
 import type { ItemStore } from './items.ts';
 
@@ -97,8 +98,8 @@ export class ProposalService {
         }
         addedTo++;
       } else {
-        // An initiative removed since: the task goes to the top instead.
-        const parentId = row.parentId && exists(row.parentId) && store.get(row.parentId).kind === 'initiative' ? row.parentId : null;
+        // A parent removed since (or one that can't hold a task): the task goes to the top instead.
+        const parentId = row.parentId && exists(row.parentId) && canHold(store.get(row.parentId).kind, 'task') ? row.parentId : null;
         await store.add({ kind: 'task', title, notes: row.notes, due: row.due, parentId, links: p.sessionId ? [...row.links, { type: 'session', sessionId: p.sessionId }] : row.links });
         added++;
       }

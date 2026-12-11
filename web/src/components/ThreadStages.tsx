@@ -2,11 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { lifecycleOf, LIFECYCLES, type Item, type Lifecycle, type LinkDraft } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { reportTo } from '../useAction.ts';
-import { useNow } from '../useNow.ts';
-import { whenLabel } from '../time.ts';
 import { CreateTicket } from './CreateTicket.tsx';
 import { DescriptionField, linkFromText } from './ItemDetail.tsx';
 import { ArtifactList } from './ArtifactList.tsx';
+import { FileRows } from './FileRows.tsx';
 import { LinkChips } from './LinkChips.tsx';
 
 /**
@@ -19,8 +18,6 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
   const remove = (id: string) => act(api.removeLink(item.id, id));
   // Web links from before they were artifacts.
   const urls = item.links.filter((l) => l.type === 'url');
-  const now = useNow(60_000);
-  const files = [...item.files].sort((a, b) => (item.fileInfo[b]?.at ?? '').localeCompare(item.fileInfo[a]?.at ?? ''));
   const tickets = item.links.filter((l) => l.type === 'jira');
   const [creating, setCreating] = useState(false);
   const open = item.status === 'open';
@@ -44,27 +41,7 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
         }
       >
         <ArtifactList artifacts={item.artifacts} onRemove={(file) => void act(api.removeArtifact(item.id, file))} />
-        {files.length > 0 && (
-          <ul className="file-list small">
-            {files.map((f) => {
-              const info = item.fileInfo[f];
-              return (
-                <li key={f}>
-                  <button type="button" className="file-link" title={f} onClick={() => openFile(f)}>
-                    <span aria-hidden="true">📄</span>
-                    <span className="file-link-text">
-                      <span className="file-link-title">{info?.title ?? f}</span>
-                      <span className="file-link-meta">
-                        {info?.title ? `${f} · ` : ''}
-                        {info ? whenLabel(info.at, now) : ''}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <FileRows item={item} openFile={openFile} />
         <LinkChips links={urls} onRemove={remove} />
         {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add.</p>}
         <AddLink item={item} placeholder="Add a link: paste it, a name before it if you like" onError={onError} />

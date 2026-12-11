@@ -1,7 +1,7 @@
 // Where the Projects tab is, from its address: the list of projects, or one project (or the
 // initiatives outside any) with something in it selected; and the order projects are listed in.
 
-import { byFolder, childrenOf, initiativeOrder, pathOf, type Item } from './items.ts';
+import { childrenOf, initiativeOrder, pathOf, type Item } from './items.ts';
 
 /** The project an item is in (itself, for a project), or null. */
 function projectOf(items: readonly Item[], id: string): Item | null {
@@ -41,11 +41,7 @@ export function projectList(items: readonly Item[]): Item[] {
   return [...initiativeOrder(items, projects.filter((p) => p.status === 'open')), ...projects.filter((p) => p.status !== 'open')];
 }
 
-/**
- * What a folder item holds, as the explorer lists it: sub-initiatives by folder name, then threads in
- * the order you put them (their `order:` on disk), so nothing jumps.
- */
+/** What a folder item holds, as the explorer lists it: its initiatives and threads in the order you put them (`order:` on disk). */
 export function folderChildren(items: readonly Item[], parentId: string | null): Item[] {
-  const kids = childrenOf(items, parentId);
-  return [...kids.filter((k) => k.kind === 'initiative').sort(byFolder), ...kids.filter((k) => k.kind === 'thread')];
+  return childrenOf(items, parentId).filter((k) => k.kind === 'initiative' || k.kind === 'thread' || (parentId === null && k.kind === 'project'));
 }

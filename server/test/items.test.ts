@@ -27,7 +27,7 @@ afterEach(async () => {
 
 describe('items API', () => {
   it('builds an initiative with tasks, links tickets, and keeps it across restarts', async () => {
-    const shop = (await call('POST', '/api/items', { kind: 'initiative', title: 'Shop revamp' })).json();
+    const shop = (await call('POST', '/api/items', { kind: 'project', title: 'Shop revamp' })).json();
     const task = (await call('POST', '/api/items', { kind: 'task', title: 'Fix prices', parentId: shop.id, due: '2026-12-10' })).json();
     expect(task).toMatchObject({ parentId: shop.id, due: '2026-12-10', status: 'open' });
 
@@ -40,9 +40,9 @@ describe('items API', () => {
     expect(done).toMatchObject({ status: 'done', closedBy: 'you' });
     expect(done.history.map((h: { text: string }) => h.text)).toEqual(['Created', 'Linked SNAP-1', 'Linked SNAP-2', 'Marked done']);
 
-    // The task is a row; the initiative is a folder.
+    // The task is a row; the project is a folder.
     expect(built.db.all('SELECT id FROM items')).toHaveLength(1);
-    expect(existsSync(path.join(dir, 'projects', 'Shop-revamp', 'initiative.md'))).toBe(true);
+    expect(existsSync(path.join(dir, 'projects', 'Shop-revamp', 'about.md'))).toBe(true);
     expect(built.db.all<{ jira_key: string }>('SELECT jira_key FROM item_links ORDER BY position').map((l) => l.jira_key)).toEqual(['SNAP-1', 'SNAP-2']);
     await built.app.close();
     built = await make();
@@ -51,15 +51,18 @@ describe('items API', () => {
   });
 
   it('keeps an initiative’s importance across restarts, and refuses bad ones', async () => {
-    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Draft swap' })).json();
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Snap' })).json();
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Draft swap', parentId: proj.id })).json();
+    await call('POST', '/api/items', { kind: 'thread', title: 'Inside', parentId: init.id });
     expect(init.importance).toBeNull();
+    expect((await call('PUT', `/api/items/${proj.id}`, { importance: 2 })).statusCode).toBe(400);
     expect((await call('PUT', `/api/items/${init.id}`, { importance: 3 })).json().importance).toBe(3);
     expect((await call('PUT', `/api/items/${init.id}`, { importance: 5 })).statusCode).toBe(400);
     await built.app.close();
     built = await make();
     expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === init.id).importance).toBe(3);
     expect((await call('PUT', `/api/items/${init.id}`, { importance: null })).json().importance).toBeNull();
-    // Pinning: initiatives only, kept across restarts.
+    // Pinning: folder items only, kept across restarts.
     const task = (await call('POST', '/api/items', { kind: 'task', title: 'T' })).json();
     expect((await call('PUT', `/api/items/${task.id}`, { pinnedFirst: true })).statusCode).toBe(400);
     expect((await call('PUT', `/api/items/${init.id}`, { pinnedFirst: true })).json().pinnedFirst).toBe(true);

@@ -6,6 +6,7 @@ import { showItem } from '../route.ts';
 import { reportTo } from '../useAction.ts';
 import { AddChild } from './AddChild.tsx';
 import { ArtifactList } from './ArtifactList.tsx';
+import { FileRows } from './FileRows.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { DescriptionField, ItemDetail } from './ItemDetail.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
@@ -45,6 +46,14 @@ export function Inspector({ item, items, onError, openFile }: { item: Item; item
                 Artifacts <span className="count">{item.artifacts.length}</span>
               </h3>
               <ArtifactList artifacts={item.artifacts} onRemove={(file) => void reportTo(onError)(api.removeArtifact(item.id, file))} />
+            </section>
+          )}
+          {item.files.length > 0 && (
+            <section className="inspect-section">
+              <h3>
+                Files <span className="count">{item.files.length}</span>
+              </h3>
+              <FileRows item={item} openFile={openFile} />
             </section>
           )}
         </>

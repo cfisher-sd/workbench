@@ -45,7 +45,10 @@ async function planned() {
 
 describe('Plan my day', () => {
   it('runs headless, shows only what Workbench knows, proposes missing tasks, and leaves no session', async () => {
-    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Draft swap' })).json();
+    // An initiative: inside a project, holding a thread.
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Snap' })).json();
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Draft swap', parentId: proj.id })).json();
+    await call('POST', '/api/items', { kind: 'thread', title: 'Rules', parentId: init.id });
     const task = (await call('POST', '/api/items', { kind: 'task', title: 'Write the migration', parentId: init.id, due: '2020-01-01' })).json();
     writeFileSync(
       path.join(dir, 'answer'),

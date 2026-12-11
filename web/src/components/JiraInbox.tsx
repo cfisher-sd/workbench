@@ -262,7 +262,7 @@ function InboxRow({
               run(() => api.ingestTicket(ticket.key, { kind: "initiative" }))
             }
           >
-            As initiative
+            As project
           </button>
           <button
             type="button"

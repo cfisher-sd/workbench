@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { canHold, descendantsOf, type Item, type ItemKind } from '../../../shared/items.ts';
+import { canHold, descendantsOf, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
 
@@ -43,48 +43,38 @@ function Dialog({ title, role = 'dialog', close, onSubmit, children }: { title: 
   );
 }
 
-const NEW_KINDS: { kind: ItemKind; label: string; hint: string; example: string }[] = [
-  { kind: 'project', label: 'Project', hint: 'A folder in the projects folder, with its initiatives and threads as folders inside it.', example: 'e.g. Snap' },
-  { kind: 'initiative', label: 'Initiative', hint: 'A folder inside it, for a body of work: its threads go inside.', example: 'e.g. Draft swap' },
-  { kind: 'thread', label: 'Thread', hint: 'A folder for one piece of work, from idea (concept) through exploration to execution.', example: 'e.g. Pick the swap UI' },
-];
-
-/** Names a new project (`parent` null) or a new initiative or thread under `parent`, picking which when there's a choice, then makes it. */
+/**
+ * Names a new project (`parent` null) or a new item inside `parent`, then makes it. What's inside starts
+ * as a thread; whatever it goes in holds something now, so a thread becomes an initiative.
+ */
 export function NewItemDialog({ parent, close, made }: { parent: Item | null; close: () => void; made: (item: Item) => void }) {
-  const kinds = NEW_KINDS.filter((k) => (parent ? canHold(parent.kind, k.kind) : k.kind === 'project'));
-  const [kind, setKind] = useState<ItemKind>(kinds[0]!.kind);
   const [title, setTitle] = useState('');
   const { busy, error, run } = useAction();
-  const chosen = kinds.find((k) => k.kind === kind) ?? kinds[0]!;
-  const label = (k: ItemKind) => (k === 'initiative' && parent?.kind === 'initiative' ? 'Sub-initiative' : NEW_KINDS.find((x) => x.kind === k)!.label);
   const submit = async () => {
     if (!title.trim() || busy) return;
-    const item = await run(() => api.addItem({ kind: chosen.kind, title, parentId: parent?.id ?? null }));
+    const item = await run(() => api.addItem({ kind: parent ? 'thread' : 'project', title, parentId: parent?.id ?? null }));
     if (item) made(item);
   };
   return (
     <Dialog title={parent ? <>Add to {parent.title}</> : 'New project'} close={close} onSubmit={() => void submit()}>
-      {kinds.length > 1 && (
-        <div className="kind-choice" role="radiogroup" aria-label="What to add">
-          {kinds.map((k) => (
-            <button key={k.kind} type="button" role="radio" aria-checked={k.kind === chosen.kind} className={`kind-option${k.kind === chosen.kind ? ' on' : ''}`} onClick={() => setKind(k.kind)}>
-              {label(k.kind)}
-            </button>
-          ))}
-        </div>
-      )}
       <label className="field">
-        <span>{kinds.length > 1 ? 'Name' : `${label(chosen.kind)} name`}</span>
-        <input autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder={chosen.example} />
+        <span>Name</span>
+        <input autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder={parent ? 'e.g. Pick the swap UI' : 'e.g. Snap'} />
       </label>
-      <p className="muted small">{chosen.hint}</p>
+      <p className="muted small">
+        {!parent
+          ? 'A folder in the projects folder; what you add to it goes inside.'
+          : parent.kind === 'thread'
+            ? `A folder inside it. ${parent.title} becomes an initiative, holding it.`
+            : 'A folder inside it: a thread, until something is added to it in turn.'}
+      </p>
       {error && <p className="error">{error}</p>}
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={close}>
           Cancel
         </button>
         <button type="submit" className="btn primary" disabled={!title.trim() || busy}>
-          {busy ? 'Adding…' : `Add ${label(chosen.kind).toLowerCase()}`}
+          {busy ? 'Adding…' : 'Add'}
         </button>
       </div>
     </Dialog>

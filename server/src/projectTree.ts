@@ -8,7 +8,7 @@ import path from 'node:path';
 import { isFileKind, type FileInfo, type Item, type ItemKind } from '../../shared/items.ts';
 import { parseTaskList, TASKS_FILE, type TaskLine } from '../../shared/taskList.ts';
 import { ARTIFACTS_DIR, markdownTitle, parseArtifact, type Artifact } from '../../shared/artifacts.ts';
-import { folderName, kindForBareFolder, kindOfMarker, MARKER, nameFits, parseFile, uniqueName, writeFile, type FileKind } from '../../shared/projectFiles.ts';
+import { folderName, isItemFile, ITEM_FILE, nameFits, OLD_ITEM_FILES, parseFile, uniqueName, writeFile } from '../../shared/projectFiles.ts';
 
 /** A thread lists at most this many of its files. */
 const MAX_FILES = 200;
@@ -38,8 +38,9 @@ export class ProjectTree {
 
   /**
    * Every project, initiative and thread under the root, parents before children, siblings in their
-   * order. Folders without a file of their own get one; files without an id, or with a repeated one,
-   * get a new id written back.
+   * order. A folder is an item only if it has an about.md (an older project.md, initiative.md, thread.md
+   * or entry.md is renamed to it); files without an id, or with a repeated one, get a new id written
+   * back. Kinds here are provisional (a project at the top, else a thread): deriveKinds settles them.
    */
   load(): Loaded[] {
     mkdirSync(this.root, { recursive: true });
@@ -50,15 +51,14 @@ export class ProjectTree {
       const found: { item: Loaded; order: number | null }[] = [];
       for (const name of this.subdirs(rel)) {
         const dirRel = rel ? path.join(rel, name) : name;
-        const kind = this.markerIn(dirRel) ?? kindForBareFolder(parent?.kind ?? null);
-        if (!kind) continue;
-        const item = this.read(dirRel, kind, parent?.id ?? null, name, out);
+        if (!this.isItem(dirRel)) continue;
+        const item = this.read(dirRel, parent ? 'thread' : 'project', parent?.id ?? null, name, out);
         if (item) found.push(item);
       }
       found.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.item.createdAt.localeCompare(b.item.createdAt) || a.item.title.localeCompare(b.item.title));
       for (const { item } of found) {
         out.push(item);
-        if (item.kind !== 'thread') walk(item.path!, { id: item.id, kind: item.kind });
+        walk(item.path!, { id: item.id, kind: item.kind });
       }
     };
     walk('', null);
@@ -77,22 +77,29 @@ export class ProjectTree {
     }
   }
 
-  private markerIn(rel: string): FileKind | null {
-    // Threads were called entries: an entry.md becomes the folder's thread.md.
-    const old = path.join(this.abs(rel), 'entry.md');
-    if (existsSync(old) && !existsSync(path.join(this.abs(rel), MARKER.thread))) {
+  /** Whether a folder is an item: it has an about.md, made from an older item file if that's what it has. */
+  private isItem(rel: string): boolean {
+    const file = path.join(this.abs(rel), ITEM_FILE);
+    if (existsSync(file)) return true;
+    for (const old of OLD_ITEM_FILES) {
+      if (!existsSync(path.join(this.abs(rel), old))) continue;
       try {
-        renameSync(old, path.join(this.abs(rel), MARKER.thread));
+        renameSync(path.join(this.abs(rel), old), file);
+        return true;
       } catch {
-        // Left as it is: the folder still reads as a thread, from where it sits.
+        return false;
       }
     }
-    for (const kind of ['project', 'initiative', 'thread'] as const) if (existsSync(path.join(this.abs(rel), MARKER[kind]))) return kind;
-    return null;
+    return false;
   }
 
-  private read(rel: string, kind: FileKind, parentId: string | null, name: string, seen: readonly Loaded[]): { item: Loaded; order: number | null } | null {
-    const file = path.join(this.abs(rel), MARKER[kind]);
+  /** Whether a folder inside an item is another item (so not part of the first one's files). */
+  private holdsItem(rel: string): boolean {
+    return [ITEM_FILE, ...OLD_ITEM_FILES].some((f) => existsSync(path.join(this.abs(rel), f)));
+  }
+
+  private read(rel: string, kind: 'project' | 'thread', parentId: string | null, name: string, seen: readonly Loaded[]): { item: Loaded; order: number | null } | null {
+    const file = path.join(this.abs(rel), ITEM_FILE);
     let text = '';
     let stat;
     try {
@@ -104,7 +111,8 @@ export class ProjectTree {
     const parsed = parseFile(text);
     let id = parsed.id;
     if (!id || seen.some((i) => i.id === id) || this.dirs.has(id)) id = randomUUID();
-    const files = kind === 'thread' ? this.filesIn(rel) : { list: [], info: {}, latest: 0 };
+    // A project's folder holds only its items; anything else keeps its files and artifacts.
+    const files = kind === 'project' ? { list: [], info: {}, latest: 0 } : this.filesIn(rel);
     const f = parsed.fields;
     const created = f.createdAt ?? stat.birthtime.toISOString();
     let updated = f.updatedAt ?? stat.mtime.toISOString();
@@ -126,7 +134,7 @@ export class ProjectTree {
       files: files.list,
       fileInfo: files.info,
       taskList: this.taskListIn(rel),
-      artifacts: kind === 'thread' || kind === 'initiative' ? this.artifactsIn(rel) : [],
+      artifacts: kind === 'project' ? [] : this.artifactsIn(rel),
       createdAt: created,
       updatedAt: updated,
       doneAt: f.status === 'open' ? null : (f.doneAt ?? updated),
@@ -188,8 +196,10 @@ export class ProjectTree {
       for (const d of dirents.sort((a, b) => a.name.localeCompare(b.name))) {
         if (d.name.startsWith('.') || SKIP_DIRS.has(d.name) || (sub === '' && d.name === ARTIFACTS_DIR && d.isDirectory())) continue;
         const p = sub ? path.join(sub, d.name) : d.name;
-        if (d.isDirectory()) walk(p, depth + 1);
-        else if (d.isFile() && !(sub === '' && (kindOfMarker(d.name) || d.name === TASKS_FILE))) {
+        // A folder that's an item of its own (one inside this one) isn't part of this one's files.
+        if (d.isDirectory()) {
+          if (!this.holdsItem(path.join(rel, p))) walk(p, depth + 1);
+        } else if (d.isFile() && !(sub === '' && (isItemFile(d.name) || d.name === TASKS_FILE))) {
           if (list.length >= MAX_FILES) return;
           list.push(p);
           try {
@@ -258,13 +268,8 @@ export class ProjectTree {
 
     for (const item of files) {
       const dir = wanted.get(item.id)!;
-      const kind = item.kind as FileKind;
       const text = writeFile({ ...item, order: order.get(item.id) ?? 0 });
-      // A kind change swaps the folder's file for the new kind's.
-      for (const k of ['project', 'initiative', 'thread'] as const) {
-        if (k !== kind && existsSync(path.join(this.abs(dir), MARKER[k]))) rmSync(path.join(this.abs(dir), MARKER[k]));
-      }
-      const file = path.join(this.abs(dir), MARKER[kind]);
+      const file = path.join(this.abs(dir), ITEM_FILE);
       if (this.texts.get(item.id) !== text || !existsSync(file)) {
         writeFileSync(file, text);
         this.texts.set(item.id, text);
@@ -280,7 +285,7 @@ export class ProjectTree {
       if (!dir || !existsSync(this.abs(dir))) continue;
       if ([...wanted.values()].some((w) => w.startsWith(`${dir}${path.sep}`))) {
         // Its children stayed (moved up); only its own file goes.
-        rmSync(path.join(this.abs(dir), MARKER[item.kind as FileKind]), { force: true });
+        rmSync(path.join(this.abs(dir), ITEM_FILE), { force: true });
         continue;
       }
       const trash = path.join(this.root, TRASH);

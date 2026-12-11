@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { canHold, descendantsOf, pathOf, ITEM_KINDS, parseJiraRef, type Item, type ItemKind, type LinkDraft } from '../../../shared/items.ts';
+import { canHold, descendantsOf, pathOf, parseJiraRef, type Item, type ItemKind, type LinkDraft } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { reportTo } from '../useAction.ts';
 import { go } from '../route.ts';
@@ -69,7 +69,8 @@ export function ItemDetail({
   const hasChildren = children.length > 0;
   const parentKind = items.find((i) => i.id === item.parentId)?.kind ?? null;
   // What it could become where it is, with what it holds: never a project, which only you make.
-  const kinds = ITEM_KINDS.filter((k) => k !== 'project' && canHold(parentKind, k) && children.every((c) => canHold(k, c.kind)));
+  // A folder item's kind follows from where it sits; only a task can turn into one (a thread, at first).
+  const kinds = item.kind === 'task' ? (['task', 'thread'] as const).filter((k) => canHold(parentKind, k) && children.every((c) => canHold(k, c.kind))) : [];
   const big = item.kind !== 'task';
 
   const addLink = () => {
@@ -219,7 +220,7 @@ export function ItemDetail({
           <select className="kind-select" aria-label="Kind" title="What it is" value={item.kind} onChange={(e) => act(api.updateItem(item.id, { kind: e.target.value as ItemKind }))}>
             {kinds.map((k) => (
               <option key={k} value={k}>
-                {k === item.kind ? `A ${k}` : `Make it a${k === 'initiative' ? 'n' : ''} ${k}`}
+                {k === item.kind ? `A ${k}` : `Make it a ${k}`}
               </option>
             ))}
           </select>

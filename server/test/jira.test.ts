@@ -203,7 +203,8 @@ describe('Jira', () => {
     expect(r.errors).toEqual([]);
     const items = (await call('GET', '/api/items')).json() as { id: string; kind: string; title: string; parentId: string | null; links: { key: string }[] }[];
     const epic = items.find((i) => i.title === 'Checkout')!;
-    expect(epic.kind).toBe('initiative');
+    // An epic sorted on its own becomes a folder at the top: a project.
+    expect(epic.kind).toBe('project');
     const story = items.find((i) => i.title === 'Fix the shop')!;
     expect(story).toMatchObject({ kind: 'task', parentId: epic.id });
     expect(story.links.map((l) => l.key)).toEqual(['SNAP-1', 'SNAP-3']);

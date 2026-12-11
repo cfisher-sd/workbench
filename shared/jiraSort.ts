@@ -37,10 +37,10 @@ export interface Suggestion {
 
 const MAX_DEPTH = 5;
 
-/** The open item that best holds a ticket: an initiative over a task. */
+/** The open item that best holds a ticket: a folder item over a task. */
 export function homeOf(items: readonly Item[], key: string): Item | null {
   const holding = items.filter((i) => i.status === 'open' && i.links.some((l) => l.type === 'jira' && l.key === key));
-  return holding.find((i) => i.kind === 'initiative') ?? holding[0] ?? null;
+  return holding.find((i) => i.kind !== 'task') ?? holding[0] ?? null;
 }
 
 function ancestors(t: JiraTicket, tickets: Readonly<Record<string, JiraTicket>>): JiraTicket[] {
@@ -99,7 +99,7 @@ export function suggestPlacements(inbox: readonly string[], tickets: Readonly<Re
     }
     if (t.level >= 1 && grouped(t.key)) {
       const n = groups.get(t.key)?.length ?? 0;
-      return { placement: { type: 'initiative', parentId: null }, label: 'New initiative', reason: `${t.issueType} with ${n} new ticket${n === 1 ? '' : 's'} under it` };
+      return { placement: { type: 'initiative', parentId: null }, label: 'New project', reason: `${t.issueType} with ${n} new ticket${n === 1 ? '' : 's'} under it` };
     }
     const epic = epicOf(t, tickets);
     if (epic && grouped(epic.key)) {
@@ -107,7 +107,7 @@ export function suggestPlacements(inbox: readonly string[], tickets: Readonly<Re
       const others = inInbox.has(epic.key) ? `${epic.key} is new too` : `${n} new tickets share it`;
       return { placement: { type: 'group', epic: epic.key }, label: `Task under ${epic.issueType} ${epic.key} ${quote(epic.summary)}`, reason: `${epic.issueType} ${epic.key} has no initiative yet, and ${others}: it becomes one` };
     }
-    if (t.level >= 1) return { placement: { type: 'initiative', parentId: null }, label: 'New initiative', reason: `It’s ${/^[aeiou]/i.test(t.issueType) ? 'an' : 'a'} ${t.issueType}` };
+    if (t.level >= 1) return { placement: { type: 'initiative', parentId: null }, label: 'New project', reason: `It’s ${/^[aeiou]/i.test(t.issueType) ? 'an' : 'a'} ${t.issueType}` };
     return { placement: { type: 'task' }, label: 'Task on its own', reason: epic ? `${epic.issueType} ${epic.key} has no other new tickets and isn’t on an item` : 'Nothing above it is on an item' };
   }
 }

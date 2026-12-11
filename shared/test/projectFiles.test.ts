@@ -73,9 +73,11 @@ describe('project files', () => {
     expect(canHold(null, 'project')).toBe(true);
     expect(canHold(null, 'thread')).toBe(false);
     expect(canHold('project', 'initiative')).toBe(true);
-    expect(canHold('project', 'task')).toBe(false);
+    expect(canHold('project', 'thread')).toBe(true);
     expect(canHold('initiative', 'thread')).toBe(true);
     expect(canHold('thread', 'task')).toBe(true);
-    expect(canHold('thread', 'thread')).toBe(false);
+    expect(canHold('thread', 'thread')).toBe(true);
+    expect(canHold(null, 'initiative')).toBe(false);
+    expect(canHold('task', 'task')).toBe(false);
   });
 });

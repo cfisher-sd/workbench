@@ -10,7 +10,10 @@ const items = normalizeItems([
   { id: 'due', kind: 'task', title: 'Due today', due: '2026-12-10', createdAt: at },
   { id: 'flag', kind: 'task', title: 'Reopened', flag: { at, text: 'Reopened in Jira' }, createdAt: at },
   { id: 'done', kind: 'task', title: 'Finished', status: 'done', createdAt: at },
-  { id: 'init', kind: 'initiative', title: 'Big thing', createdAt: at },
+  // An initiative: a folder inside a project, holding another.
+  { id: 'proj', kind: 'project', title: 'Proj', createdAt: at },
+  { id: 'init', kind: 'initiative', title: 'Big thing', parentId: 'proj', createdAt: at },
+  { id: 'thr', kind: 'thread', title: 'A thread', parentId: 'init', createdAt: at },
 ]);
 const session = { id: 's1', kind: 'agent', title: 'Fix login', branch: 't/fix', status: 'ready', activity: 'needs-you', activityNote: 'Approve a command', terminal: true, pr: null } as unknown as Session;
 const input: PlanInput = {

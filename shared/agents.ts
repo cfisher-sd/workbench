@@ -487,23 +487,26 @@ function cap(s: string): string {
 export function chatRules(c: ChatContext, folder: string): string {
   const out: string[] = [`This chat belongs to my Workbench ${c.kind} “${c.title}”${c.id ? ` (id ${c.id})` : ''}${c.parentRef ? `, under “${c.parentRef.title}”` : ''}.`, ''];
   out.push(
-    `You’re in its own folder, ${folder}: its ${c.kind}.md holds its details and notes, and the other files are what earlier work on it produced. Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit ${c.kind}.md’s frontmatter.`,
+    `You’re in its own folder, ${folder}: its about.md holds its details and notes, and the other files are what earlier work on it produced (folders with an about.md of their own are the items inside it). Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit about.md’s frontmatter.`,
   );
   if (c.kind === 'initiative') {
     out.push(
       '',
-      'This is the initiative’s planning chat. Its job is shaping the work: where the initiative stands, what’s missing, and how it splits into threads (each a line of work to explore) and sub-initiatives (bigger areas that hold threads). Each thread has its own chat for exploring it in depth, so don’t dig into one here: read the threads’ thread.md and notes in their folders (below this one) to see where they stand, and write here only planning notes and this initiative’s description.',
+      'This is the initiative’s planning chat. Its job is shaping the work: where the initiative stands, what’s missing, and how it splits into threads (each a line of work to explore) and smaller initiatives. Each thread has its own chat for exploring it in depth, so don’t dig into one here: read the about.md and notes in the folders below this one to see where they stand, and write here only planning notes and this initiative’s description.',
     );
   }
   if (c.kind === 'thread' || c.kind === 'initiative') {
     out.push(
       '',
-      `Its description is the body of ${c.kind}.md, below the frontmatter: a few lines on what this ${c.kind} is and where it stands. Keep it current as that becomes clearer; leave the longer material in the other files.`,
+      `Its description is the body of about.md, below the frontmatter: a few lines on what this ${c.kind} is and where it stands. Keep it current as that becomes clearer; leave the longer material in the other files.`,
     );
-    const home = c.kind === 'initiative' && c.id ? { id: c.id, title: c.title } : c.parentRef?.kind === 'initiative' ? c.parentRef : null;
-    if (home) {
+    if (c.id) {
+      // An initiative's new work goes inside it; a thread's beside it, unless it's splitting this thread up.
+      const beside = c.kind === 'thread' && c.parentRef && c.parentRef.kind !== 'project' ? c.parentRef : null;
       out.push(
-        `When we turn up separate work, don’t make folders yourself: use the workbench connector’s add_item to make a new thread (one line of work to explore) or sub-initiative (a bigger area that will hold threads) under “${home.title}” (parentId ${home.id}), with a short title and a description, and tell me what you made.`,
+        c.kind === 'initiative'
+          ? `When we turn up separate work, don’t make folders yourself: use the workbench connector’s add_item to make a new item inside “${c.title}” (parentId ${c.id}), with a short title and a description, and tell me what you made. A new item starts as a thread.`
+          : `When we turn up separate work, don’t make folders yourself: use the workbench connector’s add_item, with a short title and a description, and tell me what you made. Separate work goes beside this thread${beside ? `, inside “${beside.title}” (parentId ${beside.id})` : ' (in what holds it)'}. Only if we decide to split this thread into parts, add them inside it (parentId ${c.id}): it then becomes an initiative holding them.`,
       );
     }
   }

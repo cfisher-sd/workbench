@@ -22,6 +22,7 @@ import {
   cleanStage,
   canHold,
   descendantsOf,
+  deriveKinds,
   isFileKind,
   ITEM_KINDS,
   type ItemKind,
@@ -197,8 +198,9 @@ export class ItemStore {
     const title = cleanTitle(draft.title);
     if (!title) throw new ItemError(400, 'An item needs a title.');
     if (!ITEM_KINDS.includes(draft.kind as ItemKind)) throw new ItemError(400, 'Kind must be project, initiative, thread or task.');
-    const kind = draft.kind as ItemKind;
     const parentId = draft.parentId ?? null;
+    // A folder item's kind follows where it goes: a project at the top, else a thread (until it holds something).
+    const kind: ItemKind = draft.kind === 'task' ? 'task' : parentId === null ? 'project' : 'thread';
     this.checkParent(null, kind, parentId);
     const at = this.now().toISOString();
     const item: Item = {
@@ -260,21 +262,22 @@ export class ItemStore {
       log.push(`Moved to ${stage === 'todo' ? 'To do' : stage === 'doing' ? 'In progress' : 'Blocked'}`);
     }
     if (patch.pinnedFirst !== undefined) {
-      if (patch.pinnedFirst && next.kind !== 'initiative' && next.kind !== 'project') throw new ItemError(400, 'Only a project or an initiative can be pinned.');
+      if (patch.pinnedFirst && !isFileKind(next.kind)) throw new ItemError(400, 'Only a project, initiative or thread can be pinned.');
       next.pinnedFirst = patch.pinnedFirst === true;
     }
     if (patch.importance !== undefined) {
       next.importance = cleanImportance(patch.importance);
       if (patch.importance !== null && next.importance === null) throw new ItemError(400, 'Importance is 1, 2, 3 or null.');
     }
-    if (patch.kind !== undefined && patch.kind !== item.kind) {
+    // Between folder kinds there's nothing to change: that follows from where it sits and what it holds.
+    if (patch.kind !== undefined && patch.kind !== item.kind && !(isFileKind(patch.kind) && isFileKind(item.kind))) {
       if (!ITEM_KINDS.includes(patch.kind)) throw new ItemError(400, 'Kind must be project, initiative, thread or task.');
       if (this.items.some((i) => i.parentId === id && !canHold(patch.kind!, i.kind))) {
         throw new ItemError(400, `Move or remove what’s under it before making it ${KIND_NAME[patch.kind]}.`);
       }
-      next.kind = patch.kind;
+      next.kind = isFileKind(patch.kind) ? ((patch.parentId ?? item.parentId) === null ? 'project' : 'thread') : patch.kind;
       if (patch.kind !== 'task') next.due = null;
-      if (patch.kind !== 'initiative' && patch.kind !== 'project') next.pinnedFirst = false;
+      if (!isFileKind(patch.kind)) next.pinnedFirst = false;
       next.stage = 'todo';
       log.push(`Made ${KIND_NAME[patch.kind]}`);
     }
@@ -308,12 +311,15 @@ export class ItemStore {
     return r.changed;
   }
 
-  /** Puts a thread (or other item) just before or after another of its kind, moving it under that one's parent if need be. */
+  /** Puts a folder item (or a task) just before or after another of the same sort, moving it under that one's parent if need be. */
   async place(id: string, besideId: string, after: boolean): Promise<void> {
     const item = this.get(id);
     const beside = this.get(besideId);
     if (item.id === beside.id) return;
-    if (beside.kind !== item.kind) throw new ItemError(400, `Place ${KIND_NAME[item.kind]} beside another, not beside ${KIND_NAME[beside.kind]}.`);
+    if (isFileKind(beside.kind) !== isFileKind(item.kind) || beside.kind === 'project' || item.kind === 'project') {
+      throw new ItemError(400, `Place ${KIND_NAME[item.kind]} beside an initiative or thread inside a project.`);
+    }
+    if (isAncestor(this.items, id, besideId)) throw new ItemError(400, 'An item can’t go under itself.');
     let next = placeBeside(this.items, id, besideId, after);
     if (beside.parentId !== item.parentId) {
       this.checkParent(id, item.kind, beside.parentId);
@@ -456,7 +462,8 @@ export class ItemStore {
 
   private async save(items: Item[]): Promise<void> {
     // Folder items' links get ids that stay the same when their file is read back.
-    const canonical = items.map((i) => {
+    // Kinds follow the structure: a thread given something to hold is an initiative now, and back.
+    const canonical = deriveKinds(items).map((i) => {
       if (!isFileKind(i.kind)) return i;
       const links = i.links.map(withStableId);
       return links.some((l, n) => l !== i.links[n]) ? { ...i, links } : i;

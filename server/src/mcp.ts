@@ -22,7 +22,7 @@ export interface McpDeps {
   propose: (session: Session, summary: string, tasks: unknown[]) => Promise<Proposal>;
   repos: () => { id: string; name: string }[];
   startAgent: (input: { repoId: string; itemId: string | null; title: string; instructions: string; fromSessionId: string }) => Promise<Session>;
-  addItem: (input: { kind: 'thread' | 'initiative'; title: string; parentId: string; notes: string }) => Promise<{ id: string; title: string; path: string | null }>;
+  addItem: (input: { title: string; parentId: string; notes: string }) => Promise<{ id: string; title: string; path: string | null }>;
   /** Whether the session is a chat about a project, initiative or thread, run in its folder. */
   inFolder: (session: Session) => boolean;
 }
@@ -92,16 +92,15 @@ export function toolsFor(session: Session, repos: { name: string }[], inFolder =
     {
       name: 'add_item',
       description:
-        'Make a new thread or sub-initiative under an initiative (or an initiative under a project). It becomes a folder in the user’s projects folder, with its description in its thread.md or initiative.md. Get parent ids from find_items or your first message.',
+        'Make a new item inside a project, initiative or thread. It becomes a folder in the user’s projects folder, with its description in its about.md. It starts as a thread (one line of work); whatever it goes inside holds something now, so a thread given one becomes an initiative. Get parent ids from find_items or your first message.',
       inputSchema: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['thread', 'initiative'], description: 'thread: one line of work to explore; initiative: a bigger area that will hold threads' },
           title: { type: 'string', description: 'short and plain; it names the folder' },
-          parentId: { type: 'string', description: 'the initiative (or, for an initiative, project) it goes under' },
+          parentId: { type: 'string', description: 'the project, initiative or thread it goes inside' },
           description: { type: 'string', description: 'a few lines on what it is and why' },
         },
-        required: ['kind', 'title', 'parentId'],
+        required: ['title', 'parentId'],
       },
     },
   ];
@@ -183,11 +182,10 @@ async function callTool(name: string, args: Record<string, unknown>, session: Se
       );
     }
     case 'add_item': {
-      if (args.kind !== 'thread' && args.kind !== 'initiative') throw new Error('kind must be thread or initiative.');
       if (typeof args.title !== 'string' || !args.title.trim()) throw new Error('Give it a title.');
       if (typeof args.parentId !== 'string' || !args.parentId) throw new Error('Say what it goes under with parentId (from find_items).');
-      const made = await deps.addItem({ kind: args.kind, title: args.title, parentId: args.parentId, notes: typeof args.description === 'string' ? args.description.slice(0, 20_000) : '' });
-      return text(`Made the ${args.kind} “${made.title}” (id ${made.id})${made.path ? ` in ${made.path}` : ''}. It shows in the Workbench explorer now.`);
+      const made = await deps.addItem({ title: args.title, parentId: args.parentId, notes: typeof args.description === 'string' ? args.description.slice(0, 20_000) : '' });
+      return text(`Made “${made.title}” (id ${made.id})${made.path ? ` in ${made.path}` : ''}. It shows in the Workbench explorer now.`);
     }
     case 'start_agent': {
       if (session.kind !== 'chat') throw new Error('Only a chat can start an agent session.');

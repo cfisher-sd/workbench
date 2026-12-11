@@ -684,7 +684,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       else if (p.type === 'withTicket') item = await items.addLink((await itemFor(p.ticket, depth)).id, linkFor(s.key));
       else {
         const epic = await itemFor(p.epic, depth);
-        item = epic.kind === 'initiative' ? await fromTicket(s.key, 'task', epic.id) : await items.addLink(epic.id, linkFor(s.key));
+        item = epic.kind !== 'task' ? await fromTicket(s.key, 'task', epic.id) : await items.addLink(epic.id, linkFor(s.key));
       }
       done.set(s.key, item);
       return item;
@@ -995,7 +995,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       propose: (s, summary, tasks) => proposals.propose(s, summary, tasks),
       repos: () => settings.get().agents.repos.filter((r) => r.hostsWorktrees).map((r) => ({ id: r.id, name: r.name })),
       startAgent: (i) => startAgentSession({ repoId: i.repoId, itemId: i.itemId ?? undefined, title: i.title || undefined, notes: i.instructions }),
-      addItem: (i) => items.add({ kind: i.kind, title: i.title, parentId: i.parentId, notes: i.notes }),
+      addItem: (i) => items.add({ kind: 'thread', title: i.title, parentId: i.parentId, notes: i.notes }),
       inFolder: (s) => chatInFolder(s) !== null,
     });
     return answer ? answer : reply.code(204).send();

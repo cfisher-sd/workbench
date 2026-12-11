@@ -21,17 +21,14 @@ import { hashOf } from './look.ts';
 
 export type FileKind = Exclude<ItemKind, 'task'>;
 
-/** Each folder kind's own file. */
-export const MARKER: Record<FileKind, string> = { project: 'project.md', initiative: 'initiative.md', thread: 'thread.md' };
+/** Every folder item's own file, whatever it is: a folder is an item only if it has one. */
+export const ITEM_FILE = 'about.md';
+/** The files folder items had before (one per kind, and threads' older name): each becomes about.md. */
+export const OLD_ITEM_FILES = ['project.md', 'initiative.md', 'thread.md', 'entry.md'] as const;
 
-/** The kind a folder's file names, or null. */
-export function kindOfMarker(name: string): FileKind | null {
-  return name === 'project.md' ? 'project' : name === 'initiative.md' ? 'initiative' : name === 'thread.md' ? 'thread' : null;
-}
-
-/** What a folder with no file of its own becomes, by where it sits: a project at the top, then an initiative, then a thread. */
-export function kindForBareFolder(parent: ItemKind | null): FileKind | null {
-  return parent === null ? 'project' : parent === 'project' ? 'initiative' : parent === 'initiative' ? 'thread' : null;
+/** Whether a file at the top of a folder is its item file (or an old one). */
+export function isItemFile(name: string): boolean {
+  return name === ITEM_FILE || (OLD_ITEM_FILES as readonly string[]).includes(name);
 }
 
 /** A title as a folder name: no slashes, colons or leading dots, at most 80 characters. */

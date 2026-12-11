@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardColumn, byFolder, placeBeside, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
+import { boardColumn, byFolder, deriveKinds, placeBeside, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
 
 const NOW = new Date(2026, 11, 9, 12, 0);
 
@@ -66,8 +66,11 @@ describe('canMoveInto', () => {
     expect(canMoveInto(all, sub, b)).toBe(true);
     expect(canMoveInto(all, sub, p)).toBe(true);
   });
-  it('refuses what cannot hold it, its own parent, itself and what is under it', () => {
-    expect(canMoveInto(all, t, p)).toBe(false);
+  it('moves into a thread, which then holds it', () => {
+    expect(canMoveInto(all, t, p)).toBe(true);
+    expect(canMoveInto(all, b, t)).toBe(true);
+  });
+  it('refuses its own parent, itself and what is under it', () => {
     expect(canMoveInto(all, a, t)).toBe(false);
     expect(canMoveInto(all, sub, a)).toBe(false);
     expect(canMoveInto(all, a, a)).toBe(false);
@@ -206,5 +209,22 @@ describe('initiative board', () => {
     expect(moveToColumn(item('a', { stage: 'doing' }), 'done')).toEqual({ status: 'done' });
     expect(moveToColumn(item('a', { status: 'done' }), 'blocked')).toEqual({ status: 'open', stage: 'blocked' });
     expect(moveToColumn(item('a', { stage: 'blocked' }), 'blocked')).toBeNull();
+  });
+});
+
+describe('deriveKinds', () => {
+  it('makes a folder a project at the top, an initiative while it holds a folder, else a thread', () => {
+    const list = [
+      item('p', { kind: 'thread', parentId: null }),
+      item('a', { kind: 'thread', parentId: 'p' }),
+      item('b', { kind: 'initiative', parentId: 'p' }),
+      item('c', { kind: 'thread', parentId: 'a' }),
+      item('task', { kind: 'task', parentId: 'b' }),
+    ];
+    const kinds = Object.fromEntries(deriveKinds(list).map((i) => [i.id, i.kind]));
+    // A task inside doesn't make an initiative; a folder does.
+    expect(kinds).toEqual({ p: 'project', a: 'initiative', b: 'thread', c: 'thread', task: 'task' });
+    const same = item('x', { kind: 'project', parentId: null });
+    expect(deriveKinds([same])[0]).toBe(same);
   });
 });

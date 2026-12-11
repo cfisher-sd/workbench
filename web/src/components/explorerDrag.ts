@@ -1,17 +1,17 @@
-// Dragging in the project explorer: an initiative or thread onto what can hold it, or a thread just
-// before or after another.
+// Dragging in the project explorer: an initiative or thread into another (or a project), or just
+// before or after one.
 
 import { useState, type DragEvent, type HTMLAttributes } from 'react';
-import { canMoveInto, type Item } from '../../../shared/items.ts';
+import { canMoveInto, isAncestor, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 
 /** Where a drop lands: into a row (the project or an initiative), or just before or after a thread. */
 export type DropAt = 'into' | 'before' | 'after';
 
 /**
- * Dragging in the explorer: an initiative or thread dropped onto what can hold it moves it there; a
- * thread dropped on the top or bottom half of another thread goes just before or after it (moving under
- * that one's parent if need be).
+ * Dragging in the explorer: an initiative or thread dropped on the middle of a row goes inside it (a
+ * thread given something becomes an initiative); on its top or bottom quarter, just before or after it
+ * (moving under that one's parent if need be). A project's row only takes things into it.
  */
 export interface Drag {
   /** What's being dragged, and where it would land (only somewhere that can take it). */
@@ -25,13 +25,17 @@ export function useDrag(items: readonly Item[], onInto: (into: Item) => void, on
   const [item, setItem] = useState<Item | null>(null);
   const [over, setOver] = useState<{ id: string; at: DropAt } | null>(null);
   const landing = (target: Item, e: DragEvent<HTMLDivElement>): DropAt | null => {
-    if (!item) return null;
-    if (item.kind === 'thread' && target.kind === 'thread') {
-      if (target.id === item.id) return null;
-      const box = e.currentTarget.getBoundingClientRect();
-      return e.clientY < box.top + box.height / 2 ? 'before' : 'after';
-    }
-    return canMoveInto(items, item, target) ? 'into' : null;
+    if (!item || target.id === item.id) return null;
+    const into = canMoveInto(items, item, target);
+    // A project's row only takes things into it; there's nothing to sit beside it.
+    if (target.kind === 'project') return into ? 'into' : null;
+    if (isAncestor(items, item.id, target.id)) return null;
+    // An initiative's or thread's row: its top quarter is before it, its bottom quarter after, the middle into it.
+    const box = e.currentTarget.getBoundingClientRect();
+    const y = (e.clientY - box.top) / box.height;
+    if (y < 0.25) return 'before';
+    if (y > 0.75) return 'after';
+    return into ? 'into' : y < 0.5 ? 'before' : 'after';
   };
   const stop = () => {
     setItem(null);

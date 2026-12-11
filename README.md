@@ -165,9 +165,12 @@ Slack (it's off until you do; **Test Slack** checks the connection and learns yo
 
 ## Projects and Tasks
 
-Four kinds of item. **Projects** hold initiatives; **initiatives** hold sub-initiatives, threads and
-tasks; **threads** (a piece of work on its way from idea to done) hold tasks; **tasks** are short-term
-to-dos. Initiatives can also sit outside any project (Jira makes them that way).
+Four kinds of item. **Projects**, **initiatives** and **threads** are folders; **tasks** are short-term
+to-dos. You don't pick a folder item's kind: it follows from where it sits. A folder at the top is a
+project; a folder holding other folder items is an initiative; any other is a thread (a piece of work on
+its way from idea to done). So adding something inside a thread, or dragging one into it, makes it an
+initiative, and an initiative whose last item moves out is a thread again, keeping its files, artifacts
+and Jira tickets. Any of them can hold tasks.
 
 ### The projects folder
 
@@ -176,21 +179,21 @@ Projects, initiatives and threads are folders in the projects folder, `~/Workben
 
 ```
 ~/Workbench/
-  Snap/                     project.md
-    Draft-swap/             initiative.md
-      Pick-the-UI/          thread.md, tasks.md, plus anything else: notes.md, plan.md, mockups/…
+  Snap/                     about.md
+    Draft-swap/             about.md
+      Pick-the-UI/          about.md, tasks.md, plus anything else: notes.md, plan.md, mockups/…
 ```
 
-Each folder's own file (`project.md`, `initiative.md`, `thread.md`; threads were once entries, and an
-old `entry.md` is renamed when it's read) holds its fields as YAML frontmatter
+Each folder item's own file, `about.md` (an older `project.md`, `initiative.md`, `thread.md` or
+`entry.md` is renamed to it when it's read), holds its fields as YAML frontmatter
 (`id`, `title`, `status`, `stage`, `due`, `importance`, `pin`, `links` of `jira:`, `session:` or
 `url:` + `label:`, and so on) and its notes as the body. The id lives in the file, so renaming or moving
 a folder in Finder keeps the item. Workbench watches the folder: edit a file, add a file, or make a
-folder and it shows up straight away. A folder you make with no file of its own becomes a project at the
-top, an initiative inside a project, a thread inside an initiative, and gets its file. A folder is named after its item's title with hyphens for spaces (`Draft-swap`; a clash
+folder with an `about.md` and it shows up straight away. A folder without one isn't an item: it's
+just a folder of its item's files. A folder is named after its item's title with hyphens for spaces (`Draft-swap`; a clash
 gets `-2`), and an older folder with spaces in its name is renamed that way the next time Workbench saves.
 Renaming an item renames its folder; moving it moves the folder with everything inside. Deleting one moves its folder
-(and everything in it) to `~/Workbench/.trash`, and its tasks move up to the nearest initiative.
+(and everything in it) to `~/Workbench/.trash`, and its tasks move up to what held it.
 Tracked tasks (below), and every item's history and flags, stay in the database.
 
 **Artifacts** are what a chat (or you) made somewhere else: a published claude.ai artifact, a Google
@@ -220,29 +223,28 @@ files, so it doesn't move a thread along.
 - **The Projects tab** shows a panel per project, each with its colour band, its open initiatives and
   its threads by stage, the most recently active first. The dashed **+** panel
   asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
-  Initiatives outside any project (Jira makes them that way) get a **No project** panel.
 - **A project** (its panel, or its name in the sidebar) opens as two panels under a header in its
   colour, each scrolling on its own above a faint footer naming it.
   Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
   double-click resets it); the width is kept.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives, their
-    sub-initiatives and threads (at each level initiatives first, by folder name, then threads in
-    the order you put them, kept as `order:` in each `thread.md`; nothing moves as you work), and each thread's
+    sub-initiatives and threads (at each level in the order you put them, initiatives and threads
+    mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
     files (▸ unfolds them). Each kind has its icon: a box for a project and a flag for an initiative,
     in their colour; a needle and thread for a thread, in its stage's colour (grey concept, blue
     exploration, green execution), the stage named only when you point at it. The icons show in the inspector and
     breadcrumbs too.
-    Pointing at a row highlights it and shows, over its right end, **+** and **📂**. **+** opens a
-    dialog to add something under it, picking what when there's a choice (an initiative in a project; a
-    thread or sub-initiative in an initiative); what you add is selected. **📂** opens its folder in Finder.
-    **Drag** an initiative or thread onto the project or an initiative to move it there (its folder
-    moves too); only rows that can take it light up, and the one that took it unfolds. Drag a thread
-    onto the top or bottom half of another thread to put it just before or after it (a line shows
-    where), under that thread's initiative if it's another one.
+    Pointing at a row highlights it and shows, over its right end, **+** and **📂**. **+** asks only
+    for a name and makes a folder item inside it (on a thread, saying the thread becomes an initiative);
+    what you add is selected. **📂** opens its folder in Finder.
+    **Drag** an initiative or thread onto another row: onto its top quarter to put it just before, its
+    bottom quarter just after (a line shows where), or its middle to put it inside (the row lights up),
+    which turns a thread into an initiative. A project row takes it inside only. Its folder moves too,
+    nothing moves into itself, and the row that took it unfolds.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
     holds ✎ to rename it in a dialog): its **Tasks** (its `tasks.md`), then its description (saved when you leave the box),
-    what's inside it (press one to go there), an add box (an initiative in a project; a thread or
-    sub-initiative in an initiative), and the rest of its details: importance (an initiative), links,
+    what's inside it (press one to go there), an add box (a name, then Enter, makes a folder item
+    inside it), its artifacts and files (an initiative that was a thread keeps them), and the rest of its details: importance (an initiative), links,
     Create in Jira, and Reopen once Jira has closed it. (Start session, Chat, Wrap up, Mark done and Drop
     stay on the Tasks tab's details, not here.)
     A **thread** shows its tasks first (a reminder belongs to no one stage), then three sections, one per
@@ -254,10 +256,10 @@ files, so it doesn't move a thread along.
     Tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and still on
     the Tasks tab.
     **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder
-    goes to `.trash` in the projects folder with everything in it, and its tasks move up to the nearest
-    initiative (or to Tasks). Afterwards what held it is selected.
+    goes to `.trash` in the projects folder with everything in it, and its tasks move up to what held it
+    (or to Tasks). Afterwards what held it is selected.
     Its folder is the 📂 on its explorer row, and where it sits is changed by dragging, so neither shows
-    there (only an initiative outside any project has **Under**, to move it into one). A project has no
+    there. A project has no
     importance (that belongs to its initiatives). Projects, initiatives and threads have no dates: only
     a tracked task has a due date.
     Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its thread.
@@ -267,8 +269,8 @@ files, so it doesn't move a thread along.
     panel is a dashed space: **Explore** for a thread (which then moves to exploration), **Plan** for an
     initiative. From then on it's that chat's terminal, with Close, Resume and ⤢ to open it on
     the Assistant tab, where it's listed like any chat (Esc in the terminal interrupts Claude). Claude is told to save what's worth keeping in
-    the folder, keep the description (the body of `thread.md` or `initiative.md`) current, and make new
-    threads or sub-initiatives with the connector's `add_item` (without asking). A thread's chat
+    the folder, keep the description (the body of `about.md`) current, and make new
+    items with the connector's `add_item` (without asking). A thread's chat
     explores that one line of work in depth; an initiative's plans: where it stands, what's missing and
     how it splits into threads, reading its threads' folders but leaving the digging to their own chats.
     These rules aren't only in the chat's first message: Workbench gives them to Claude Code afresh as an
@@ -322,10 +324,10 @@ ticket only from a wrap-up step you press (a status move or a comment; see Assis
 - **Auto-sort:** the button on the inbox suggests a home for every ticket from Jira's hierarchy
   (Initiative → Epic → Story → Sub-task), with the reason; accept each or **Accept all**, or skip one to
   file it yourself. Going up from the ticket, the first parent that's on one of your open items decides:
-  on an initiative, it becomes a task under it (an initiative, if it's an epic); on a task, it's added
-  to that task. A new sub-task whose parent is also new joins whatever the parent becomes. With
-  nothing above it on an item, tickets sharing an epic (two or more, or with the epic itself new) go
-  under a new initiative made from the epic; a lone epic becomes an initiative; anything else becomes a
+  on a project, initiative or thread, it becomes a task inside it (a folder item, if it's an epic); on a
+  task, it's added to that task. A new sub-task whose parent is also new joins whatever the parent
+  becomes. With nothing above it on an item, tickets sharing an epic (two or more, or with the epic
+  itself new) go under a new project made from the epic; a lone epic becomes a project; anything else becomes a
   task on its own. Jira sub-tasks become links on their parent's task, not separate tasks.
 - **Titles:** an item made from a ticket takes the ticket's summary, and follows it until you rename
   the item.
@@ -519,8 +521,8 @@ draft swap work and start an agent on the first part":
   the batch back to Claude to fix.
 - `start_agent` (chats only) starts an agent session in one of your repos, linked to a task, with the
   chat's instructions as its prompt. Claude Code always asks you before it runs.
-- `add_item` makes a thread or sub-initiative under an initiative (or an initiative under a project),
-  with a description, as a folder in the projects folder. It runs without asking: it only makes a
+- `add_item` makes a folder item inside a project, initiative or thread (a thread holding one becomes
+  an initiative), with a description, as a folder in the projects folder. It runs without asking: it only makes a
   folder, and Delete takes it away again.
 
 It can't edit, close or delete anything. A tool that asks always asks: Claude Code's "don't ask again"

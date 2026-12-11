@@ -1,8 +1,9 @@
-// Projects, initiatives, threads and tasks: one kind of item. Projects hold initiatives; initiatives hold
-// sub-initiatives, threads and tasks; threads (pieces of work moving from concept through exploration to
-// execution) hold tasks. All of them link to Jira tickets, agent sessions and URLs the same way.
-// Projects, initiatives and threads are folders under the projects folder (see shared/projectFiles.ts);
-// tasks are rows in SQLite.
+// Projects, initiatives, threads and tasks: one kind of item. Projects, initiatives and threads are
+// folders under the projects folder (see shared/projectFiles.ts), and which one a folder is follows from
+// where it sits and what it holds (see deriveKinds): a top-level folder is a project; a folder holding
+// others is an initiative; one holding none is a thread (a piece of work moving from concept through
+// exploration to execution). Tasks are rows in SQLite, under any of them. All of them link to Jira
+// tickets, agent sessions and URLs the same way.
 
 import type { Artifact } from './artifacts.ts';
 import type { TaskLine } from './taskList.ts';
@@ -21,14 +22,32 @@ export function isFileKind(kind: ItemKind): boolean {
   return kind !== 'task';
 }
 
-/** What may sit directly under what; null is the top level. */
+/**
+ * What may sit directly under what; null is the top level. Any folder item holds folders and tasks (a
+ * thread that's given one becomes an initiative); at the top, only projects and tasks.
+ */
 const HOLDS: Record<ItemKind | 'top', readonly ItemKind[]> = {
-  top: ['project', 'initiative', 'task'],
-  project: ['initiative'],
+  top: ['project', 'task'],
+  project: ['initiative', 'thread', 'task'],
   initiative: ['initiative', 'thread', 'task'],
-  thread: ['task'],
+  thread: ['initiative', 'thread', 'task'],
   task: [],
 };
+
+/**
+ * Each folder item's kind from where it sits and what it holds: at the top a project; holding another
+ * folder item an initiative; else a thread. Items whose kind is already right are kept as they are.
+ */
+export function deriveKinds(items: readonly Item[]): Item[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const holders = new Set(items.filter((i) => isFileKind(i.kind) && i.parentId).map((i) => i.parentId!));
+  return items.map((i) => {
+    if (!isFileKind(i.kind)) return i;
+    const parent = i.parentId ? byId.get(i.parentId) : undefined;
+    const kind: ItemKind = !parent || !isFileKind(parent.kind) ? 'project' : holders.has(i.id) ? 'initiative' : 'thread';
+    return kind === i.kind ? i : { ...i, kind };
+  });
+}
 
 export function canHold(parent: ItemKind | null, child: ItemKind): boolean {
   return HOLDS[parent ?? 'top'].includes(child);
@@ -263,7 +282,7 @@ export function normalizeItems(raw: unknown): Item[] {
       item.parentId = null;
     }
   }
-  return out;
+  return deriveKinds(out);
 }
 
 // ---------- the tree ----------

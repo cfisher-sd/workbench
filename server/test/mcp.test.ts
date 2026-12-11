@@ -134,19 +134,20 @@ describe('Workbench connector', () => {
     expect((await call('POST', `/api/proposals/${p.id}/dismiss`)).statusCode).toBe(409);
   });
 
-  it('makes a thread or sub-initiative where it fits, and refuses where it doesn’t', async () => {
+  it('adds an item inside a project, initiative or thread, making a thread an initiative', async () => {
     const { tool } = await chat();
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Snap' })).json();
-    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Draft swap', parentId: proj.id })).json();
-    const r = await tool('add_item', { kind: 'thread', title: 'Swap rules', parentId: init.id, description: 'Which cards can swap' });
+    const init = (await call('POST', '/api/items', { kind: 'thread', title: 'Draft swap', parentId: proj.id })).json();
+    const r = await tool('add_item', { title: 'Swap rules', parentId: init.id, description: 'Which cards can swap' });
     expect(r.isError).toBe(false);
-    expect(r.text).toContain('Made the thread “Swap rules”');
-    const made = (await call('GET', '/api/items')).json().find((i: { title: string }) => i.title === 'Swap rules');
-    expect(made).toMatchObject({ kind: 'thread', parentId: init.id, notes: 'Which cards can swap' });
-    expect(readFileSync(path.join(dir, 'data', 'projects', 'Snap', 'Draft-swap', 'Swap-rules', 'thread.md'), 'utf8')).toContain('Which cards can swap');
-    expect((await tool('add_item', { kind: 'initiative', title: 'Sub', parentId: init.id })).isError).toBe(false);
-    expect((await tool('add_item', { kind: 'thread', title: 'Loose', parentId: proj.id })).isError).toBe(true);
-    expect((await tool('add_item', { kind: 'task', title: 'X', parentId: init.id })).text).toContain('thread or initiative');
+    expect(r.text).toContain('Made “Swap rules”');
+    const items = (await call('GET', '/api/items')).json();
+    expect(items.find((i: { title: string }) => i.title === 'Swap rules')).toMatchObject({ kind: 'thread', parentId: init.id, notes: 'Which cards can swap' });
+    expect(items.find((i: { id: string }) => i.id === init.id).kind).toBe('initiative');
+    expect(readFileSync(path.join(dir, 'data', 'projects', 'Snap', 'Draft-swap', 'Swap-rules', 'about.md'), 'utf8')).toContain('Which cards can swap');
+    expect((await tool('add_item', { title: 'Loose', parentId: proj.id })).isError).toBe(false);
+    expect((await tool('add_item', { title: 'Nowhere', parentId: 'nope' })).isError).toBe(true);
+    expect((await tool('add_item', { title: '', parentId: init.id })).isError).toBe(true);
   });
 
   it('gives a thread’s chat its tasks.md, not propose_tasks', async () => {

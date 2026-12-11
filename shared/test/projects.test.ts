@@ -28,13 +28,8 @@ describe('the Projects tab’s place', () => {
 });
 
 describe('what a folder lists', () => {
-  it('puts sub-initiatives first, by folder name, then threads as they stand', () => {
-    const kids = [
-      item('t2', 'thread', 'i', { path: 'p/i/b-thread' }),
-      item('zi', 'initiative', 'i', { path: 'p/i/zebra' }),
-      item('t1', 'thread', 'i', { path: 'p/i/a-thread' }),
-      item('ai', 'initiative', 'i', { path: 'p/i/apple' }),
-    ];
-    expect(folderChildren([...items, ...kids], 'i').map((k) => k.id)).toEqual(['ai', 'zi', 't', 't2', 't1']);
+  it('lists initiatives and threads in the order they stand, not by kind', () => {
+    const kids = [item('t2', 'thread', 'i'), item('zi', 'initiative', 'i'), item('t1', 'thread', 'i'), item('ai', 'initiative', 'i'), item('task', 'task', 'i')];
+    expect(folderChildren([...items, ...kids], 'i').map((k) => k.id)).toEqual(['t', 't2', 'zi', 't1', 'ai']);
   });
 });

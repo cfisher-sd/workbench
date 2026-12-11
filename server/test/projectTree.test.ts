@@ -32,7 +32,9 @@ describe('projects folder', () => {
     const thread = await store.add({ kind: 'thread', title: 'Pick UI', parentId: init.id, links: [{ type: 'jira', key: 'SNAP-9' }] });
     const task = await store.add({ kind: 'task', title: 'Ask design', parentId: thread.id });
     expect(thread.path).toBe(path.join('Snap', 'Draft-swap', 'Pick-UI'));
-    expect(read('Snap', 'Draft-swap', 'Pick-UI', 'thread.md')).toContain('jira: SNAP-9');
+    expect(read('Snap', 'Draft-swap', 'Pick-UI', 'about.md')).toContain('jira: SNAP-9');
+    // Each folder item's file is about.md, whatever it is: nothing records its kind.
+    expect(read('Snap', 'Draft-swap', 'about.md')).not.toMatch(/kind|initiative/);
     expect(db.all('SELECT id FROM items')).toHaveLength(1);
 
     const again = await load();
@@ -47,11 +49,14 @@ describe('projects folder', () => {
     expect(again.get(task.id).parentId).toBe(thread.id);
   });
 
-  it('refuses what can’t go where', async () => {
+  it('refuses what can’t go where, and settles a folder’s kind from where it goes', async () => {
     const store = await load();
     const proj = await store.add({ kind: 'project', title: 'P' });
-    await expect(store.add({ kind: 'thread', title: 'E' })).rejects.toThrow('can’t be at the top level');
-    await expect(store.add({ kind: 'task', title: 'T', parentId: proj.id })).rejects.toThrow('A project can’t hold a task');
+    // Asked for at the top, a folder is a project; inside something, a thread.
+    expect((await store.add({ kind: 'thread', title: 'E' })).kind).toBe('project');
+    expect((await store.add({ kind: 'initiative', title: 'I', parentId: proj.id })).kind).toBe('thread');
+    const task = await store.add({ kind: 'task', title: 'T', parentId: proj.id });
+    await expect(store.add({ kind: 'task', title: 'U', parentId: task.id })).rejects.toThrow('A task can’t hold a task');
     await expect(store.update(proj.id, { importance: 3 })).rejects.toThrow('no importance');
     await expect(store.update(proj.id, { due: '2026-12-20' })).rejects.toThrow('Only a tracked task has a due date');
   });
@@ -85,8 +90,8 @@ describe('projects folder', () => {
 
   it('names folders without spaces, and renames an old one that has them', async () => {
     mkdirSync(path.join(root, 'P', 'Home cooking'), { recursive: true });
-    writeFileSync(path.join(root, 'P', 'project.md'), '---\nid: p1\ntitle: P\nstatus: open\n---\n');
-    writeFileSync(path.join(root, 'P', 'Home cooking', 'initiative.md'), '---\nid: i1\ntitle: Home cooking\nstatus: open\n---\n');
+    writeFileSync(path.join(root, 'P', 'about.md'), '---\nid: p1\ntitle: P\nstatus: open\n---\n');
+    writeFileSync(path.join(root, 'P', 'Home cooking', 'about.md'), '---\nid: i1\ntitle: Home cooking\nstatus: open\n---\n');
     const store = await load();
     const t = await store.add({ kind: 'thread', title: 'Equipping a small kitchen', parentId: 'i1' });
     expect(t.path).toBe(path.join('P', 'Home-cooking', 'Equipping-a-small-kitchen'));
@@ -102,17 +107,19 @@ describe('projects folder', () => {
     expect(store.reload()).toBe(false);
     expect(store.get(thread.id).files).toEqual([]);
 
-    // A bare folder at the top is a project; one inside an initiative a thread.
+    // A folder with an about.md is an item (a thread here); a bare one isn't, wherever it is.
     mkdirSync(path.join(root, 'From Finder'));
     mkdirSync(path.join(root, 'P', 'I', 'New idea'));
+    writeFileSync(path.join(root, 'P', 'I', 'New idea', 'about.md'), '---\ntitle: New idea\n---\n');
+    mkdirSync(path.join(root, 'P', 'I', 'E', 'research'));
     writeFileSync(path.join(root, 'P', 'I', 'E', 'notes.md'), 'thinking');
-    const file = path.join(root, 'P', 'I', 'initiative.md');
-    writeFileSync(file, read('P', 'I', 'initiative.md').replace('title: I', 'title: Renamed by hand'));
+    const file = path.join(root, 'P', 'I', 'about.md');
+    writeFileSync(file, read('P', 'I', 'about.md').replace('title: I', 'title: Renamed by hand'));
     expect(store.reload()).toBe(true);
 
     const list = store.list();
-    expect(list.find((i) => i.title === 'From Finder')?.kind).toBe('project');
-    expect(existsSync(path.join(root, 'From Finder', 'project.md'))).toBe(true);
+    expect(list.some((i) => i.title === 'From Finder' || i.title === 'research')).toBe(false);
+    expect(existsSync(path.join(root, 'From Finder', 'about.md'))).toBe(false);
     expect(list.find((i) => i.title === 'New idea')).toMatchObject({ kind: 'thread', parentId: init.id });
     expect(store.get(init.id).title).toBe('Renamed by hand');
     expect(store.get(thread.id).files).toEqual(['notes.md']);
@@ -169,33 +176,62 @@ describe('projects folder', () => {
     expect(store.get(thread.id).fileInfo['data.csv']).toMatchObject({ title: null });
   });
 
-  it('reads a folder’s old entry.md as its thread.md', async () => {
+  it('reads the old per-kind files (and entry.md) as about.md, and works kinds out from the folders', async () => {
     mkdirSync(path.join(root, 'P', 'I', 'E'), { recursive: true });
+    writeFileSync(path.join(root, 'P', 'project.md'), '---\nid: p-1\ntitle: P\nstatus: open\n---\n');
+    writeFileSync(path.join(root, 'P', 'I', 'initiative.md'), '---\nid: i-1\ntitle: I\nstatus: open\n---\n');
     writeFileSync(path.join(root, 'P', 'I', 'E', 'entry.md'), '---\nid: old-1\ntitle: Old entry\nstatus: open\n---\nNotes');
     const store = await load();
     expect(store.get('old-1')).toMatchObject({ kind: 'thread', title: 'Old entry', notes: 'Notes' });
-    expect(existsSync(path.join(root, 'P', 'I', 'E', 'thread.md'))).toBe(true);
+    expect(store.get('i-1').kind).toBe('initiative');
+    expect(store.get('p-1').kind).toBe('project');
+    for (const dir of [['P'], ['P', 'I'], ['P', 'I', 'E']]) expect(existsSync(path.join(root, ...dir, 'about.md'))).toBe(true);
     expect(existsSync(path.join(root, 'P', 'I', 'E', 'entry.md'))).toBe(false);
+    expect(existsSync(path.join(root, 'P', 'project.md'))).toBe(false);
+  });
+
+  it('makes a thread an initiative once something is put in it, and a thread again once that’s gone', async () => {
+    const store = await load();
+    const proj = await store.add({ kind: 'project', title: 'P' });
+    const t = await store.add({ kind: 'thread', title: 'T', parentId: proj.id });
+    const u = await store.add({ kind: 'thread', title: 'U', parentId: proj.id });
+    writeFileSync(path.join(root, 'P', 'T', 'notes.md'), 'kept');
+    store.reload();
+    const inner = await store.add({ kind: 'thread', title: 'Inner', parentId: t.id });
+    expect(store.get(t.id).kind).toBe('initiative');
+    // Its own notes stay its files; what's inside isn't one of them.
+    expect(store.get(t.id).files).toEqual(['notes.md']);
+    await store.update(u.id, { parentId: t.id });
+    await store.update(inner.id, { parentId: proj.id });
+    await store.update(u.id, { parentId: proj.id });
+    expect(store.get(t.id).kind).toBe('thread');
+    expect(readdirSync(path.join(root, 'P', 'T')).sort()).toEqual(['about.md', 'notes.md']);
+    expect((await load()).get(t.id).kind).toBe('thread');
   });
 
   it('keeps threads in the order you put them, and moves a folder placed beside one elsewhere', async () => {
     const store = await load();
-    const a = await store.add({ kind: 'initiative', title: 'A' });
-    const b = await store.add({ kind: 'initiative', title: 'B' });
+    const a = await store.add({ kind: 'project', title: 'A' });
+    const b = await store.add({ kind: 'project', title: 'B' });
     const [x, y, z] = [await store.add({ kind: 'thread', title: 'x', parentId: a.id }), await store.add({ kind: 'thread', title: 'y', parentId: a.id }), await store.add({ kind: 'thread', title: 'z', parentId: a.id })];
     const w = await store.add({ kind: 'thread', title: 'w', parentId: b.id });
     await store.place(z.id, x.id, false);
     await store.place(w.id, y.id, true);
     const titles = (s: ItemStore, pid: string) => s.list().filter((i) => i.parentId === pid).map((i) => i.title);
     expect(titles(store, a.id)).toEqual(['z', 'x', 'y', 'w']);
-    expect(existsSync(path.join(root, 'A', 'w', 'thread.md'))).toBe(true);
+    expect(existsSync(path.join(root, 'A', 'w', 'about.md'))).toBe(true);
     expect(titles(await load(), a.id)).toEqual(['z', 'x', 'y', 'w']);
-    await expect(store.place(x.id, a.id, true)).rejects.toThrow('beside another');
+    await expect(store.place(x.id, a.id, true)).rejects.toThrow('beside an initiative or thread');
+    // Anything inside a project can sit beside anything else there, a thread beside an initiative too.
+    await store.add({ kind: 'thread', title: 'inner', parentId: y.id });
+    await store.place(z.id, y.id, true);
+    expect(titles(store, a.id)).toEqual(['x', 'y', 'z', 'w']);
+    await expect(store.place(y.id, z.id, true)).resolves.toBeUndefined();
   });
 
   it('puts the folders back when a batch fails', async () => {
     const store = await load();
-    const init = await store.add({ kind: 'initiative', title: 'I' });
+    const init = await store.add({ kind: 'project', title: 'I' });
     await expect(
       store.batch(async () => {
         await store.add({ kind: 'thread', title: 'Doomed', parentId: init.id });
