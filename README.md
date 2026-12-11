@@ -285,7 +285,7 @@ files, so it doesn't move a thread along.
     down within its bucket to put them in your order (a line shows where). Each card shows the summary,
     then key · status · assignee (and its PR), with a dot for what its agent is doing, and lifts when you
     point at it; × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
-    breadcrumbs end in its key; Escape goes back to the thread): its ticket, notes for its agent, and its
+    breadcrumbs end in its key; Escape goes back to the thread): its ticket, a note for the agent, and the
     agent's branch and PR. While the ticket is in review (a status naming review or PR, such as Ready For
     Review or In PR) or in QA, a panel under the ticket links its pull requests: found on GitHub with `gh`
     by the key in their title or branch (asked once per repo, kept two minutes; **Refresh** asks again),
@@ -301,7 +301,7 @@ files, so it doesn't move a thread along.
     as its agent runs `gh pr create`, when the PR check finds one, or when the ticket's PR panel does.
     Only that line is written; the rest of the description is left as it is, a PR the description already
     links isn't added, and each is added once, so one you take out by hand stays out. Closed PRs aren't
-    added. Its agent panel starts **its agent**: pick a repo and **Start** makes a Claude
+    added. The agent panel has **Start agent**: pick a repo and **Start** makes a Claude
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
     without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents

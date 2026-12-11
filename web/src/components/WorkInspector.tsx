@@ -43,7 +43,7 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
             <button type="button" className="link-btn inline" onClick={() => showItem(thread.id)}>
               {thread.title}
             </button>
-            ; its agent starts from what the {thread.kind} knows.
+            ; the agent starts from what the {thread.kind} knows.
           </p>
         )}
       </section>
@@ -53,13 +53,13 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
       <Clarifications ticketKey={key} />
 
       <section className="inspect-section">
-        <h3>Notes for its agent</h3>
-        <DescriptionField key={item.id} item={item} onError={onError} rows={3} bare placeholder="Anything its agent should know beyond the ticket and the thread" />
+        <h3>Note for agent</h3>
+        <DescriptionField key={item.id} item={item} onError={onError} rows={3} bare placeholder="Anything the agent should know beyond the ticket and the thread" />
       </section>
 
       {session && (
         <section className="inspect-section">
-          <h3>Its agent</h3>
+          <h3>Agent</h3>
           <p className="small">
             Branch <code>{session.branch}</code>
           </p>
@@ -146,7 +146,7 @@ function Clarifications({ ticketKey }: { ticketKey: string }) {
   return (
     <section className="inspect-section clarifications" aria-label="Clarifications">
       <h3>Clarifications</h3>
-      <p className="muted small">Questions its agent had to ask about what {ticketKey} wants. Each turn’s go to the ticket as one comment.</p>
+      <p className="muted small">Questions the agent had to ask about what {ticketKey} wants. Each turn’s go to the ticket as one comment.</p>
       <ul className="clarification-list">
         {rows.map((c) => (
           <li key={c.id}>
@@ -158,7 +158,7 @@ function Clarifications({ ticketKey }: { ticketKey: string }) {
               ) : c.error ? (
                 <span className="error-text">Not posted yet: {c.error} (tried again when its turn ends)</span>
               ) : (
-                <span className="warn-text">Goes to the ticket when its agent’s turn ends</span>
+                <span className="warn-text">Goes to the ticket when the agent’s turn ends</span>
               )}
             </p>
           </li>
@@ -253,7 +253,7 @@ function TestLocally({ session, repos, onError }: { session: Session; repos: rea
         <ConfirmDialog title="Test without its uncommitted changes?" yes="Test anyway" close={() => setAsk(null)} confirm={() => void go(ask.repo, true)}>
           <p>
             Its worktree has {ask.uncommitted} uncommitted change{ask.uncommitted === 1 ? '' : 's'}, which won’t come along: only what’s committed on <code>{session.branch}</code> does. Ask
-            its agent to commit first, or test what’s there.
+            the agent to commit first, or test what’s there.
           </p>
         </ConfirmDialog>
       )}

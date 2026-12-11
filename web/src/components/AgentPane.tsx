@@ -129,7 +129,7 @@ export function WorkAgentPane({ item, session, repos }: { item: Item; session: S
       <div className="pane agent-pane unexplored">
         <div className="explore-slot work-slot">
           <WorkIcon />
-          <span className="explore-label">{busy ? 'Starting Claude…' : 'Start its agent'}</span>
+          <span className="explore-label">{busy ? 'Starting Claude…' : 'Start agent'}</span>
           {hosts.length === 0 ? (
             <span className="muted small explore-hint">None of your repos makes worktrees. Turn it on for one in Settings → Agents.</span>
           ) : (

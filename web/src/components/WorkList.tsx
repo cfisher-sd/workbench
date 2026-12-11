@@ -10,11 +10,11 @@ import { reportTo } from '../useAction.ts';
 import { ConfirmDialog } from './ItemDialogs.tsx';
 
 const AGENT_LABEL: Record<ChatLight, string> = {
-  'needs-you': 'Its agent needs you',
-  idle: 'Its agent finished its turn: your move',
-  working: 'Its agent is working',
-  waiting: 'Its agent is at the prompt',
-  off: 'Its agent isn’t running',
+  'needs-you': 'The agent needs you',
+  idle: 'The agent finished its turn: your move',
+  working: 'The agent is working',
+  waiting: 'The agent is at the prompt',
+  off: 'The agent isn’t running',
 };
 
 /**
@@ -89,7 +89,7 @@ export function WorkList({ item, items, sessions, onError }: { item: Item; items
       })}
       {removing && (
         <ConfirmDialog title={`Take ${keyOf(removing)} off “${item.title}”?`} yes="Take it off" close={() => setRemoving(null)} confirm={() => reportTo(onError)(api.deleteItem(removing.id))}>
-          <p className="muted small">The ticket stays in Jira; its agent session, if it has one, stays on the Agents tab.</p>
+          <p className="muted small">The ticket stays in Jira; the agent session, if it has one, stays on the Agents tab.</p>
         </ConfirmDialog>
       )}
     </div>
@@ -141,7 +141,7 @@ function WorkCard({
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
-      <button type="button" className="work-open" onClick={() => showItem(w.id)} title="Open it, with its agent">
+      <button type="button" className="work-open" onClick={() => showItem(w.id)} title="Open it, with the agent">
         <span className="work-title">{known?.summary ?? w.title}</span>
         <span className="artifact-where">{where}</span>
       </button>
