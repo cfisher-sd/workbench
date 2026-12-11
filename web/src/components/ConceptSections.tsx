@@ -7,8 +7,9 @@ import { ConfirmDialog, NameDialog } from './ItemDialogs.tsx';
 
 /**
  * A thread's or initiative's concept: its description as a list of sections (see shared/sections.ts).
- * The first has no name and can't be removed; each other one has a header that, when you point at it,
- * shows ✎ to rename it in place and a bin to remove it (after asking). Text is saved when you leave a box.
+ * The first has no name and can't be removed; each other one has a header that folds and unfolds it when
+ * pressed (remembered per item), and that, when you point at it, shows ✎ to rename it in place and a bin
+ * to remove it (after asking). Text is saved when you leave a box.
  * `adding`: the Concept header's + was pressed, so ask for a new section's name.
  */
 export function ConceptSections({ item, onError, adding, doneAdding }: { item: Item; onError: (m: string | null) => void; adding: boolean; doneAdding: () => void }) {
@@ -17,6 +18,25 @@ export function ConceptSections({ item, onError, adding, doneAdding }: { item: I
   const [removing, setRemoving] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
   const focused = useRef(false);
+  // Sections you've folded, by name, kept per item across visits.
+  const foldKey = `workbench.foldedSections.${item.id}`;
+  const [folded, setFolded] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(foldKey) ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const keepFolded = (next: Set<string>) => {
+    setFolded(next);
+    if (next.size) localStorage.setItem(foldKey, JSON.stringify([...next]));
+    else localStorage.removeItem(foldKey);
+  };
+  const flip = (title: string) => {
+    const next = new Set(folded);
+    if (!next.delete(title)) next.add(title);
+    keepFolded(next);
+  };
 
   // The file changed underneath (a chat, an edit by hand): take it, unless you're typing.
   useEffect(() => {
@@ -42,13 +62,31 @@ export function ConceptSections({ item, onError, adding, doneAdding }: { item: I
                 done={(title) => {
                   setEditing(null);
                   const t = title === null ? '' : cleanSectionTitle(title);
-                  if (t && t !== s.title) void report(save(sections.map((x, j) => (j === i ? { ...x, title: t } : x))));
+                  if (t && t !== s.title) {
+                    // A folded section stays folded under its new name.
+                    if (folded.has(s.title!)) keepFolded(new Set([...folded].map((f) => (f === s.title ? t : f))));
+                    void report(save(sections.map((x, j) => (j === i ? { ...x, title: t } : x))));
+                  }
                 }}
               />
             ) : (
-              <div className="concept-head">
+              <div
+                className="concept-head"
+                role="button"
+                tabIndex={0}
+                aria-expanded={!folded.has(s.title!)}
+                title={folded.has(s.title!) ? 'Unfold' : 'Fold'}
+                onClick={() => flip(s.title!)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    flip(s.title!);
+                  }
+                }}
+              >
+                <span className={`chevron${folded.has(s.title!) ? '' : ' open'}`} aria-hidden="true" />
                 <h4>{s.title}</h4>
-                <span className="concept-actions">
+                <span className="concept-actions" onClick={(e) => e.stopPropagation()}>
                   <button type="button" className="sec-btn" aria-label={`Rename ${s.title}`} title="Rename" onClick={() => setEditing(i)}>
                     <PencilIcon />
                   </button>
@@ -58,20 +96,22 @@ export function ConceptSections({ item, onError, adding, doneAdding }: { item: I
                 </span>
               </div>
             ))}
-          <textarea
-            aria-label={s.title ?? 'Description'}
-            className="grow"
-            rows={i === 0 ? 6 : 3}
-            value={s.body}
-            autoFocus={fresh === i}
-            placeholder={i === 0 ? 'What it is, and why' : 'Write here'}
-            onFocus={() => (focused.current = true)}
-            onChange={(e) => setBody(i, e.target.value)}
-            onBlur={() => {
-              focused.current = false;
-              void report(save(sections));
-            }}
-          />
+          {!(i > 0 && folded.has(s.title!) && editing !== i) && (
+            <textarea
+              aria-label={s.title ?? 'Description'}
+              className="grow"
+              rows={i === 0 ? 6 : 3}
+              value={s.body}
+              autoFocus={fresh === i}
+              placeholder={i === 0 ? 'What it is, and why' : 'Write here'}
+              onFocus={() => (focused.current = true)}
+              onChange={(e) => setBody(i, e.target.value)}
+              onBlur={() => {
+                focused.current = false;
+                void report(save(sections));
+              }}
+            />
+          )}
         </div>
       ))}
 
@@ -92,7 +132,11 @@ export function ConceptSections({ item, onError, adding, doneAdding }: { item: I
         <ConfirmDialog
           title={`Delete “${sections[removing].title}”?`}
           close={() => setRemoving(null)}
-          confirm={() => save(sections.filter((_, j) => j !== removing))}
+          confirm={() => {
+            const title = sections[removing]!.title!;
+            if (folded.has(title)) keepFolded(new Set([...folded].filter((f) => f !== title)));
+            return save(sections.filter((_, j) => j !== removing));
+          }}
         >
           <p className="muted small">The section and its text go from the description.</p>
         </ConfirmDialog>

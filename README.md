@@ -255,7 +255,8 @@ files, so it doesn't move a thread along.
     stages, each folded to its name and a count except the stage it's in now, which is open and in its
     colour. **Concept** holds its description, in sections: the first has no name; pointing at Concept's
     header shows **+**, which asks for a name and adds a section (a header and its own text) at the
-    end. Pointing at a section's header shows ✎ to rename it in place (Enter keeps it, Escape doesn't)
+    end. Pressing a section's header (anywhere but its buttons) folds or unfolds it on its own, and
+    Workbench remembers which you folded on each item. Pointing at the header shows ✎ to rename it in place (Enter keeps it, Escape doesn't)
     and a bin to delete it, after asking. In `about.md` each section is a `## Name` heading in the body,
     and the first is the text before any; a chat's `##` headings show up as sections too. Text is saved
     when you leave its box. An initiative's **Children** come next (always unfolded,

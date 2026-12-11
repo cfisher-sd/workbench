@@ -922,3 +922,7 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .sec-btn:hover { background: var(--panel-2); color: var(--text); }
 .sec-btn.danger:hover { color: var(--red); }
 .concept-title-input { font: inherit; font-size: 14px; font-weight: 600; padding: 3px 6px; border-radius: 6px; }
+.concept-head { cursor: pointer; user-select: none; border-radius: 6px; margin: 0 -6px; padding: 0 6px; }
+.concept-head:hover { background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+.concept-head:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+.concept-head .chevron { flex: none; color: var(--muted); margin: 0 4px 0 2px; }
