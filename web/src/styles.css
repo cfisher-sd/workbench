@@ -884,8 +884,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .node { padding-right: 10px; }
 
 /* The task list's header: its name, and done/total on the right. */
-.inspect-section.task-list { border-top: 0; }
-.task-list-head { display: flex; align-items: baseline; justify-content: space-between; }
+.stage-section.stage-tasks { --c: var(--muted); border-top: 1px solid var(--line); margin-top: 12px; }
+.stage-tasks > .stage-body.task-body { padding-left: 16px; display: block; }
+.stage-tasks + .stages { margin-top: 0; border-top: 0; }
 .task-tally { font-family: var(--mono); font-size: 12px; letter-spacing: 0; text-transform: none; }
 .node-add svg { display: block; }
 

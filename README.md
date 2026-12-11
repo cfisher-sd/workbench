@@ -213,7 +213,7 @@ one sends its record to `.trash` in the projects folder.
 **Simple tasks** (reminders, to-dos) are a folder's `tasks.md`: one per line, `- [ ] text`, ticked as
 `- [x] text`, nothing else on the line (no dates, links or Jira). A project, initiative or thread lists
 them in its inspector, in the file's order: tick one, double-click to reword it, × to remove it, or add
-one at the bottom with Enter. The header shows how many are done of how many. Anything else in the file (headings, prose) is left alone; Workbench changes only the
+one at the bottom with Enter. Its header, like a stage's, folds it and shows how many are done of how many. Anything else in the file (headings, prose) is left alone; Workbench changes only the
 line it means, and refuses (asking you to look again) if that line changed underneath it. Edit the file
 yourself or let a chat do it: it's told that's where its tasks go. `tasks.md` isn't one of a thread's
 files, so it doesn't move a thread along.

@@ -6,7 +6,8 @@ import { useAction } from '../useAction.ts';
 
 /**
  * A project's, initiative's or thread's simple tasks: the checkbox lines of its folder's tasks.md, in
- * the file's order. Tick one, double-click to reword it, × to remove it, or add one at the bottom.
+ * the file's order. Tick one, double-click to reword it, × to remove it, or add one at the bottom. It
+ * folds like a stage: its header shows done/total.
  */
 export function TaskList({ item, onError }: { item: Item; onError: (m: string | null) => void }) {
   const [text, setText] = useState('');
@@ -23,28 +24,32 @@ export function TaskList({ item, onError }: { item: Item; onError: (m: string | 
   };
 
   return (
-    <section className="inspect-section task-list">
-      <h3 className="task-list-head">
-        <span>Tasks</span>
-        {tasks.length > 0 && (
-          <span className="task-tally" aria-label={`${tasks.length - open} of ${tasks.length} done`}>
+    <details className="stage-section stage-tasks task-list" open>
+      <summary>
+        <span className="stage-name">Tasks</span>
+        {tasks.length > 0 ? (
+          <span className="count task-tally" aria-label={`${tasks.length - open} of ${tasks.length} done`}>
             {tasks.length - open}/{tasks.length}
           </span>
+        ) : (
+          <span className="count">0</span>
         )}
-      </h3>
-      {tasks.length > 0 && (
-        <ul className="checklist">
-          {tasks.map((t) => (
-            <Row key={`${t.line}:${t.text}`} t={t} busy={busy} editing={editing === t.line} setEditing={(on) => setEditing(on ? t.line : null)} run={run} />
-          ))}
-        </ul>
-      )}
-      {item.status === 'open' && (
-        <form className="checklist-add" onSubmit={add}>
-          <input value={text} maxLength={TASK_MAX} placeholder="Add a task, then Enter" aria-label="Add a task" onChange={(e) => setText(e.target.value)} />
-        </form>
-      )}
-    </section>
+      </summary>
+      <div className="stage-body task-body">
+        {tasks.length > 0 && (
+          <ul className="checklist">
+            {tasks.map((t) => (
+              <Row key={`${t.line}:${t.text}`} t={t} busy={busy} editing={editing === t.line} setEditing={(on) => setEditing(on ? t.line : null)} run={run} />
+            ))}
+          </ul>
+        )}
+        {item.status === 'open' && (
+          <form className="checklist-add" onSubmit={add}>
+            <input value={text} maxLength={TASK_MAX} placeholder="Add a task, then Enter" aria-label="Add a task" onChange={(e) => setText(e.target.value)} />
+          </form>
+        )}
+      </div>
+    </details>
   );
 }
 
