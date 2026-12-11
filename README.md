@@ -375,7 +375,7 @@ ticket only from a wrap-up step you press (a status move or a comment; see Assis
 - **Status:** each Jira chip shows the ticket's live status, coloured by category: To Do, In Progress
   or Done.
 
-- **Create in Jira:** a task or initiative's **Create in Jira** makes a ticket from it and links it, so
+- **Create ticket:** a task or initiative's **Create ticket** makes a ticket from it and links it, so
   the item follows the ticket from then on. It suggests where the ticket goes: under the nearest epic
   linked on the item or above it, in that epic's project (else the nearest linked ticket's project, else
   the project most of your tickets are in), as a Task, or an Epic for an initiative. The types offered

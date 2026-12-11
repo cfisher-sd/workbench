@@ -106,7 +106,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
           {work.length === 0 && <p className="muted small">The Jira tickets that carry it out, each with its own agent: + on this header adds one.</p>}
           {open && !creating && (
             <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
-              Create in Jira
+              Create ticket
             </button>
           )}
           {creating && <CreateTicket item={item} onCancel={() => setCreating(false)} onDone={() => setCreating(false)} />}

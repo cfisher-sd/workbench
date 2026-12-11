@@ -184,7 +184,7 @@ export function ItemDetail({
         )}
         {item.status === 'open' && !creating && !staged && (
           <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
-            Create in Jira
+            Create ticket
           </button>
         )}
         {!inspector && (

@@ -67,7 +67,7 @@ export function CreateTicket({ item, onDone, onCancel }: { item: Item; onDone: (
   const typeNames = types.length > 0 ? types.map((t) => t.name) : [issueType];
   return (
     <form className="card create-ticket" onSubmit={submit}>
-      <h3>Create in Jira</h3>
+      <h3>Create ticket</h3>
       <div className="form-grid">
         <label htmlFor="ct-project">Project</label>
         <input id="ct-project" value={project} onChange={(e) => setProject(e.target.value)} placeholder="SNAP" />
