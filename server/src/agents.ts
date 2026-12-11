@@ -389,7 +389,7 @@ export class AgentService {
   }
 
   /** A session's terminal ended (also one that ended while Workbench was stopped). */
-  private ended(id: string, code: number): void {
+  ended(id: string, code: number): void {
     this.tokens.delete(id);
     // While Workbench stops, the database may already be closed.
     if (!this.stopping && this.sessions.some((x) => x.id === id)) {
@@ -403,8 +403,9 @@ export class AgentService {
    * One whose session is gone is hung up.
    */
   adopt(): void {
-    this.deps.terms.onExit((id, code) => this.ended(id, code));
     for (const { id, meta } of this.deps.terms.live()) {
+      // The host also runs environments' servers; those aren't sessions.
+      if (id.startsWith('server:')) continue;
       if (!this.sessions.some((x) => x.id === id)) {
         this.deps.terms.hangup(id);
         continue;

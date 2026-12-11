@@ -33,6 +33,7 @@ import { TasksView } from './views/TasksView.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
 import { SettingsView } from './views/SettingsView.tsx';
 import { WorkshopView } from './views/WorkshopView.tsx';
+import { EnvironmentsView } from './views/EnvironmentsView.tsx';
 
 export function App() {
   const route = useRoute();
@@ -187,7 +188,8 @@ export function App() {
         {route.kind === 'tab' && route.tab === 'agents' && settings && <AgentsView sessions={sessions} settings={settings} items={items} workItems={workItems} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'assistant' && settings && <AssistantView sessions={sessions} reviews={reviews} settings={settings} items={items} proposals={proposals} plan={plan} wrapups={wrapups} prReviews={prReviews} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'slack' && settings && <SlackView slack={slack} settings={settings} />}
-        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'projects', 'agents', 'assistant', 'slack'].includes(route.tab) && <Placeholder tab={route.tab} />}
+        {route.kind === 'tab' && route.tab === 'environments' && <EnvironmentsView />}
+        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'projects', 'agents', 'assistant', 'slack', 'environments'].includes(route.tab) && <Placeholder tab={route.tab} />}
         {route.kind === 'settings' && (
           <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} jira={jira} />
         )}

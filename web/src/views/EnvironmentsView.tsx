@@ -1,0 +1,227 @@
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import type { EnvironmentInfo, ServerProcess, ServerRun } from '../../../shared/environments.ts';
+import { api } from '../api.ts';
+import { ConfirmDialog } from '../components/ItemDialogs.tsx';
+
+const TerminalPane = lazy(() => import('../components/TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
+
+/**
+ * Environments: your checkouts (cube, cube2) as places to run things. Each card says what it's on and
+ * whether Unity and the server are running (and who started the server), runs the server from Rider's
+ * run configurations, stops it whoever started it, and opens it in Rider or Unity. What's running
+ * outside Workbench is looked for every few seconds while the tab is open.
+ */
+export function EnvironmentsView() {
+  const [envs, setEnvs] = useState<EnvironmentInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(() => api.environments().then(setEnvs, (e: Error) => setError(e.message)), []);
+  useEffect(() => {
+    void refresh();
+    const t = setInterval(() => void refresh(), 3000);
+    return () => clearInterval(t);
+  }, [refresh]);
+  const act = async (p: Promise<unknown>) => {
+    setError(null);
+    try {
+      await p;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    await refresh();
+  };
+
+  return (
+    <section className="page environments-page">
+      <h1>Environments</h1>
+      <p className="muted lead">Your checkouts, as places to run the server and Unity. Set a checkout’s server solution and Unity project in Settings → Agents.</p>
+      {error && <p className="error">{error}</p>}
+      {envs === null ? (
+        <p className="muted">Looking…</p>
+      ) : envs.length === 0 ? (
+        <p className="muted">No environments yet: give a checkout a server solution or a Unity project in Settings → Agents.</p>
+      ) : (
+        <div className="env-cards">
+          {envs.map((e) => (
+            <EnvCard key={e.id} env={e} all={envs} act={act} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const BY: Record<ServerProcess['by'], string> = { workbench: 'started here', rider: 'started in Rider', other: 'started outside Workbench' };
+
+function since(iso: string): string {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+function EnvCard({ env, all, act }: { env: EnvironmentInfo; all: EnvironmentInfo[]; act: (p: Promise<unknown>) => Promise<void> }) {
+  const [config, setConfig] = useState(() => localStorage.getItem(`workbench.envConfig.${env.id}`) ?? '');
+  const chosen = env.configs.includes(config) ? config : (env.configs[0] ?? '');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [swap, setSwap] = useState<EnvironmentInfo | null>(null);
+  const live = env.runs.find((r) => r.live) ?? null;
+  const [showLog, setShowLog] = useState(true);
+  const [logOf, setLogOf] = useState<string | null>(null);
+  const shownRun = env.runs.find((r) => r.id === (logOf ?? live?.id)) ?? null;
+  const running = env.server !== null || live !== null;
+  const elsewhere = all.find((o) => o.id !== env.id && (o.server !== null || o.runs.some((r) => r.live))) ?? null;
+
+  const doing = async (what: string, p: () => Promise<unknown>) => {
+    setBusy(what);
+    await act(p());
+    setBusy(null);
+  };
+  const run = () => {
+    localStorage.setItem(`workbench.envConfig.${env.id}`, chosen);
+    if (elsewhere) return setSwap(elsewhere);
+    setLogOf(null);
+    setShowLog(true);
+    void doing('run', () => api.runServer(env.id, chosen));
+  };
+
+  return (
+    <article className={`env-card${running ? ' is-running' : ''}`}>
+      <header className="env-head">
+        <h2>{env.name}</h2>
+        <code className="path small">{env.path}</code>
+      </header>
+      <p className="env-line">
+        {env.branch ? (
+          <>
+            {env.detached ? 'At ' : 'On '}
+            <code>{env.branch}</code>
+            {env.detached && <span className="muted"> (detached)</span>}
+          </>
+        ) : (
+          <span className="muted">Git couldn’t say what it’s on.</span>
+        )}
+        {env.changes ? <span className="muted"> · {env.changes} changed file{env.changes === 1 ? '' : 's'}</span> : null}
+      </p>
+
+      {env.solution && (
+        <section className="env-section">
+          <h3>Server</h3>
+          <p className="env-status">
+            <span className={`env-dot${env.server ? ' on' : live ? ' starting' : ''}`} aria-hidden="true" />
+            {env.server ? (
+              <>
+                Running, {BY[env.server.by]} · up {since(env.server.since)} <span className="muted">· pid {env.server.pid}</span>
+              </>
+            ) : live ? (
+              <>Building and starting ({live.config})…</>
+            ) : (
+              'Not running'
+            )}
+          </p>
+          <div className="env-actions">
+            {running ? (
+              <button type="button" className="btn small danger-quiet" disabled={busy !== null} onClick={() => void doing('stop', () => api.stopServer(env.id))} title={env.server?.by === 'rider' ? 'Stops the server Rider is running, so you can run it here or again in Rider' : 'Stops the server'}>
+                {busy === 'stop' ? 'Stopping…' : 'Stop server'}
+              </button>
+            ) : (
+              <>
+                <select aria-label="Run configuration" value={chosen} onChange={(e) => setConfig(e.target.value)} disabled={busy !== null || env.configs.length === 0}>
+                  {env.configs.length === 0 && <option value="">No run configurations</option>}
+                  {env.configs.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn small primary" disabled={busy !== null || !chosen} onClick={run}>
+                  {busy === 'run' ? 'Starting…' : 'Run server'}
+                </button>
+              </>
+            )}
+            <button type="button" className="btn small" disabled={busy !== null} onClick={() => void doing('rider', () => api.openRider(env.id))} title={`Open ${env.solution} in Rider`}>
+              Open in Rider
+            </button>
+          </div>
+          {shownRun && (
+            <div className="env-log">
+              <button type="button" className="link-btn small" onClick={() => setShowLog(!showLog)}>
+                {showLog ? '▾' : '▸'} {shownRun.live ? 'Output' : `Output of the ${shownRun.config} run, ${shownRun.exitCode === null ? 'ended' : `exited ${shownRun.exitCode}`}`}
+              </button>
+              {showLog &&
+                (shownRun.live ? (
+                  <div className="env-terminal">
+                    <Suspense fallback={<div className="terminal-idle muted">Loading the terminal…</div>}>
+                      <TerminalPane key={shownRun.id} sessionId={shownRun.id} path={`/api/environments/runs/${encodeURIComponent(shownRun.id)}/term`} onEnded={() => undefined} />
+                    </Suspense>
+                  </div>
+                ) : (
+                  <p className="muted small">Its output went with it; only a running server’s is kept.</p>
+                ))}
+            </div>
+          )}
+          {env.runs.length > 0 && <RunList runs={env.runs} />}
+        </section>
+      )}
+
+      {env.unity && (
+        <section className="env-section">
+          <h3>Unity</h3>
+          <p className="env-status">
+            <span className={`env-dot${env.unity.open ? ' on' : ''}`} aria-hidden="true" />
+            {env.unity.open ? 'Open' : 'Not open'} <span className="muted">· {env.unity.project}</span>
+          </p>
+          <div className="env-actions">
+            <button type="button" className="btn small" disabled={busy !== null} onClick={() => void doing('unity', () => api.openEnvUnity(env.id))}>
+              {env.unity.open ? 'Bring Unity forward' : busy === 'unity' ? 'Opening…' : 'Open in Unity'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {swap && (
+        <ConfirmDialog
+          title={`Stop ${swap.name}’s server and run ${env.name}’s?`}
+          yes="Stop it and run here"
+          close={() => setSwap(null)}
+          confirm={async () => {
+            await api.stopServer(swap.id);
+            setLogOf(null);
+            setShowLog(true);
+            await act(api.runServer(env.id, chosen));
+          }}
+        >
+          <p>
+            Only one server runs at a time: they share ports. {swap.name}’s is {swap.server ? BY[swap.server.by] : 'starting'}.
+          </p>
+        </ConfirmDialog>
+      )}
+    </article>
+  );
+}
+
+function RunList({ runs }: { runs: ServerRun[] }) {
+  const past = runs.filter((r) => !r.live).slice(0, 5);
+  if (past.length === 0) return null;
+  const fmt = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return (
+    <details className="env-runs">
+      <summary className="small muted">Recent runs from here</summary>
+      <ul>
+        {past.map((r) => (
+          <li key={r.id} className="small">
+            {fmt(r.startedAt)} · {r.config}
+            {r.endedAt && <span className="muted"> · ran {dur(r.startedAt, r.endedAt)}</span>}
+            {r.exitCode !== null && r.exitCode !== 0 && r.exitCode !== 130 && <span className="error-text"> · exited {r.exitCode}</span>}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function dur(a: string, b: string): string {
+  const s = Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000));
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}

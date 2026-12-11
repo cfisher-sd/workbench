@@ -1,0 +1,115 @@
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Repo } from '../../shared/agents.ts';
+import { buildApp, type App } from '../src/app.ts';
+import { MemorySecrets } from '../src/secrets.ts';
+
+// Environments: a checkout runs its server from Rider's run configurations, and its server can be
+// stopped whoever started it. The "server" here is node idling (a copied system binary won't run), and
+// dotnet a stand-in that logs.
+
+const PORT = 4996;
+const HOST = `localhost:${PORT}`;
+const headers = { host: HOST, origin: `http://${HOST}` };
+let dir: string;
+let repoDir: string;
+let built: App;
+let opened: string[];
+let others: ChildProcess[];
+const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+const until = async (ok: () => boolean | Promise<boolean>, ms = 8000) => {
+  const end = Date.now() + ms;
+  while (!(await ok())) {
+    if (Date.now() > end) throw new Error('Timed out waiting');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+const env = async () => (await call('GET', '/api/environments')).json()[0];
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'wb-env-'));
+  repoDir = path.join(dir, 'cube');
+  const bin = path.join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, 'dotnet'), `#!/bin/sh\necho "built $*" >> ${JSON.stringify(path.join(dir, 'dotnet.log'))}\n`, { mode: 0o755 });
+  const out = path.join(repoDir, 'Backend', 'Services', 'App', 'bin');
+  mkdirSync(out, { recursive: true });
+  symlinkSync(process.execPath, path.join(out, 'App'));
+  writeFileSync(path.join(out, 'idle.js'), 'setInterval(() => {}, 1000);\n');
+  mkdirSync(path.join(repoDir, 'Backend', '.run'));
+  const conf = (name: string, extra = '') => `<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="${name}" type="DotNetProject" factoryName=".NET Project">
+    <option name="EXE_PATH" value="$PROJECT_DIR$/Services/App/bin/App" />
+    <option name="PROGRAM_PARAMETERS" value="idle.js" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/Services/App/bin" />
+    <option name="PASS_PARENT_ENVS" value="1" />
+    <envs><env name="PATH" value="${bin}:/usr/bin:/bin" /></envs>
+    ${extra}
+    <option name="PROJECT_PATH" value="$PROJECT_DIR$/Services/App/App.csproj" />
+  </configuration>
+</component>`;
+  writeFileSync(path.join(repoDir, 'Backend', '.run', 'App.run.xml'), conf('App'));
+  writeFileSync(path.join(repoDir, 'Backend', '.run', 'Shop.run.xml'), conf('App (Shop)', '<option name="ENV_FILE_PATHS" value="$PROJECT_DIR$/ShopServices/.env.local" />'));
+  writeFileSync(path.join(repoDir, 'Backend', 'App.sln'), '');
+  execFileSync('git', ['init', '-q', '-b', 'main', repoDir]);
+  opened = [];
+  others = [];
+  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, openSolution: async (f) => (opened.push(f), 'Rider') });
+  const repo: Repo = { id: 'cube', name: 'cube', path: repoDir, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: '', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: 'Backend/App.sln' };
+  const settings = (await call('GET', '/api/settings')).json();
+  await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo] } });
+});
+
+afterEach(async () => {
+  for (const p of others) p.kill('SIGKILL');
+  await built.app.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('environments', () => {
+  it('lists a checkout with its run configurations, runs its server, and stops it', async () => {
+    const e = await env();
+    expect(e).toMatchObject({ id: 'cube', name: 'cube', branch: 'main', solution: 'Backend/App.sln', configs: ['App', 'App (Shop)'], server: null, runs: [], unity: null });
+
+    const run = await call('POST', '/api/environments/cube/server', { config: 'App' });
+    expect(run.statusCode).toBe(200);
+    expect(run.json()).toMatchObject({ config: 'App', live: true, endedAt: null });
+    await until(async () => (await env()).server !== null);
+    const up = await env();
+    expect(up.server).toMatchObject({ by: 'workbench', exe: path.join(repoDir, 'Backend/Services/App/bin/App') });
+    // It was built first, as Rider does.
+    expect(execFileSync('cat', [path.join(dir, 'dotnet.log')], { encoding: 'utf8' })).toContain(`built build ${path.join(repoDir, 'Backend/Services/App/App.csproj')} -c Debug`);
+    // One server at a time: they share ports.
+    const again = await call('POST', '/api/environments/cube/server', { config: 'App' });
+    expect(again.statusCode).toBe(409);
+
+    expect((await call('POST', '/api/environments/cube/server/stop')).json()).toEqual({ ok: true });
+    await until(async () => (await env()).runs[0].live === false);
+    const down = await env();
+    expect(down.server).toBeNull();
+    expect(down.runs[0]).toMatchObject({ config: 'App', live: false });
+    expect(down.runs[0].endedAt).not.toBeNull();
+  });
+
+  it('stops a server something else started (Rider, say), and says what a configuration needs', async () => {
+    const exe = path.join(repoDir, 'Backend/Services/App/bin/App');
+    const p = spawn(exe, ['idle.js'], { stdio: 'ignore', cwd: path.dirname(exe) });
+    others.push(p);
+    await until(async () => (await env()).server !== null);
+    expect((await env()).server).toMatchObject({ by: 'other', pid: p.pid });
+    expect((await call('POST', '/api/environments/cube/server', { config: 'App' })).json().error).toMatch(/cube's server is running/);
+    await call('POST', '/api/environments/cube/server/stop');
+    await until(async () => (await env()).server === null);
+    expect(p.signalCode).toBe('SIGTERM');
+
+    const shop = await call('POST', '/api/environments/cube/server', { config: 'App (Shop)' });
+    expect(shop.statusCode).toBe(400);
+    expect(shop.json().error).toMatch(/run-local\.sh/);
+    expect((await call('POST', '/api/environments/cube/rider')).json()).toEqual({ app: 'Rider' });
+    expect(opened).toEqual([path.join(repoDir, 'Backend/App.sln')]);
+  });
+});

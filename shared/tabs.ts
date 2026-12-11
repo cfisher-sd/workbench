@@ -1,6 +1,6 @@
 import type { TabId } from './types.ts';
 
-export const ALL_TABS: readonly TabId[] = ['calendar', 'slack', 'projects', 'tasks', 'agents', 'assistant', 'workshop'];
+export const ALL_TABS: readonly TabId[] = ['calendar', 'slack', 'projects', 'tasks', 'agents', 'assistant', 'environments', 'workshop'];
 
 export const TAB_LABELS: Record<TabId, string> = {
   calendar: 'Calendar',
@@ -9,6 +9,7 @@ export const TAB_LABELS: Record<TabId, string> = {
   tasks: 'Tasks',
   agents: 'Agents',
   assistant: 'Assistant',
+  environments: 'Environments',
   workshop: 'Workshop',
 };
 

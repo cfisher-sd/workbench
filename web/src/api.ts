@@ -14,6 +14,7 @@ import type { WrapUp } from '../../shared/wrapup.ts';
 import type { PrReview, ReviewEvent } from '../../shared/prReview.ts';
 import type { JiraTransition } from '../../shared/jira.ts';
 import type { JiraState, JiraTicket, NewTicket } from '../../shared/jira.ts';
+import type { EnvironmentInfo, ServerRun } from '../../shared/environments.ts';
 
 export interface DataInfo {
   file: string;
@@ -100,10 +101,15 @@ export const api = {
   startClaude: (id: string, size?: { cols: number; rows: number }) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/start`, size ?? {}),
   interruptClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/interrupt`, {}),
   closeClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/close`, {}),
+  environments: () => request<EnvironmentInfo[]>('GET', '/api/environments'),
+  runServer: (id: string, config: string) => request<ServerRun>('POST', `/api/environments/${encodeURIComponent(id)}/server`, { config }),
+  stopServer: (id: string) => request<{ ok: true }>('POST', `/api/environments/${encodeURIComponent(id)}/server/stop`, {}),
+  openRider: (id: string) => request<{ app: string }>('POST', `/api/environments/${encodeURIComponent(id)}/rider`, {}),
+  openEnvUnity: (id: string) => request<{ version: string; already: boolean }>('POST', `/api/environments/${encodeURIComponent(id)}/unity`, {}),
   testSession: (id: string, repoId: string, force = false) =>
     request<
       | { uncommitted: number }
-      | { branch: string; target: string; previous: string; stashed: string | null; detached: boolean; unity: { version: string; already: boolean } | null; unityError: string | null }
+      | { branch: string; target: string; previous: string; stashed: string | null; detached: boolean; unity: { version: string; already: boolean } | null; unityError: string | null; server: { file: string; app: string | null; error: string | null } | null }
     >('POST', `/api/agents/sessions/${encodeURIComponent(id)}/test`, { repoId, force }),
   removeSession: (id: string, o: { worktree: boolean; branch: boolean }) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/remove`, o),
   slack: () => request<SlackState>('GET', '/api/slack'),

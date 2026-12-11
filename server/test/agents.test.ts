@@ -39,7 +39,7 @@ function makeRepos(): void {
   for (const k of ['user.name', 'user.email']) git(host, 'config', k, 't');
 }
 
-const repo = (extra: Partial<Repo> = {}) => ({ id: 'cube2', name: 'cube2', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: true, defaultDirs: ['Backend'], presets: [], unityProject: '', ...extra });
+const repo = (extra: Partial<Repo> = {}) => ({ id: 'cube2', name: 'cube2', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: true, defaultDirs: ['Backend'], presets: [], unityProject: '', serverProject: '', ...extra });
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'workbench-agents-'));

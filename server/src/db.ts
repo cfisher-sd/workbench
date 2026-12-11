@@ -160,6 +160,18 @@ const MIGRATIONS: string[] = [
   `,
   // 10: no more "keep open": an item closes when all its Jira tickets are done.
   `ALTER TABLE items DROP COLUMN pinned;`,
+  // 11: environments: the local server runs Workbench started in a checkout.
+  `
+  CREATE TABLE server_runs (
+    id TEXT PRIMARY KEY,
+    env_id TEXT NOT NULL,
+    config TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    exit_code INTEGER
+  );
+  CREATE INDEX server_runs_env ON server_runs(env_id, started_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -101,7 +101,7 @@ function TestLocally({ session, repos, onError }: { session: Session; repos: rea
     <div className="test-locally">
       <div className="test-buttons">
         {targets.map((r) => (
-          <button key={r.id} type="button" className="btn small" disabled={busy !== null} onClick={() => void go(r, false)} title={`Check out ${session.branch} in ${r.path} and open Unity`}>
+          <button key={r.id} type="button" className="btn small" disabled={busy !== null} onClick={() => void go(r, false)} title={`Check out ${session.branch} in ${r.path} and open Unity${r.serverProject ? ` and ${r.serverProject}` : ''}`}>
             {busy === r.id ? `Opening in ${r.name}…` : `Test in ${r.name}`}
           </button>
         ))}
@@ -111,6 +111,7 @@ function TestLocally({ session, repos, onError }: { session: Session; repos: rea
           {done.target} is on {done.detached ? <>its commit (detached, since {done.target} hosts the worktree)</> : <code>{done.branch}</code>}; it was on <code>{done.previous}</code>.
           {done.stashed && <> Its changes are stashed as “{done.stashed}”.</>}{' '}
           {done.unity ? (done.unity.already ? 'Unity was already open on it: switch to it and it picks up the change.' : `Opening Unity ${done.unity.version}.`) : <span className="error-text">Unity didn’t open: {done.unityError}</span>}
+          {done.server && (done.server.app ? <> Opening <code>{done.server.file}</code> in {done.server.app}.</> : <span className="error-text"> {done.server.file} didn’t open: {done.server.error}</span>)}
         </p>
       )}
       {ask && (

@@ -295,7 +295,7 @@ files, so it doesn't move a thread along.
     Hub; if Unity already has it open, it's brought forward and picks the change up). Only what's committed
     comes along, so if the worktree has uncommitted changes it asks first. The checkout's own changes are
     stashed (`workbench: before testing <branch>`; put back if the switch fails) and it says what branch it
-    was on. In a separate clone the branch is fetched from the worktree's repo and switched to (pressing
+    was on. If the checkout has a server solution, that opens in Rider too. In a separate clone the branch is fetched from the worktree's repo and switched to (pressing
     again after the agent commits more fast-forwards it; commits of your own there on that branch are never
     overwritten). The checkout hosting the worktree can't have the branch out twice, so it gets the
     branch's commit with a detached HEAD instead. A thread or initiative closes once all its work
@@ -404,7 +404,8 @@ session** on the Agents tab.
   sessions; one that doesn't is only listed on the Worktrees page. Per repo: the worktree folder
   (default `<checkout>-worktrees/`), base branch (`main`, so branches start from `origin/main`), branch
   prefix (`cfish/`), **sparse**: check out only some folders, with default folders and presets, and its
-  **Unity project** (like `CubeUnity`; empty if none), which makes it a place to test work items' branches.
+  **Unity project** (like `CubeUnity`; empty if none) and **server solution** (like `Backend/CubeBackend.sln`),
+  which make it an environment (below) and a place to test work items' branches.
 - **Making a session:** Workbench fetches `origin/<base>`, makes branch
   `<prefix><ticket>-<slug>` (lowercase; the ticket is the item's first Jira link) with no upstream, and a
   worktree at `<worktree folder>/<ticket>-<slug>`. A sparse one is made with
@@ -578,6 +579,29 @@ It can't edit, close or delete anything. A tool that asks always asks: Claude Co
 can't outrank it. Claude runs `server/src/mcpShim.ts` (from the session's
 `mcp.json`), which passes each message to `POST /api/mcp/<session>` with the session's token.
 Sessions started before this existed get it the next time you Resume them.
+
+## Environments
+
+The **Environments** tab shows your checkouts that have a server solution or a Unity project (Settings
+→ Agents), like cube and cube2, as places to run things. Each card says what it's on (branch, or the
+commit when detached, and how many files are changed), and:
+
+- **Server:** whether the local server is running from that checkout, and who started it (here, in
+  Rider, or elsewhere), with its pid and how long it's been up. **Run server** builds and runs it with
+  one of Rider's run configurations from the repo (`Backend/.run/*.run.xml`: CubeService.Local, Shop
+  RunLocal, AWS Debug), exactly as Rider would: `dotnet build` of its project, then its program in its
+  working folder, with its variables and env files (Shop RunLocal's `.env.local` is written by the shop
+  stack's `run-local.sh`; it says so if that hasn't run). It runs in the terminal host, so it keeps going
+  while Workbench restarts, and its output shows live in the card (Ctrl+C works there). **Stop server**
+  stops it whoever started it: Ctrl+C for one run here, SIGTERM for one from Rider or elsewhere (so you
+  can then run it in Rider), and a kill if it hasn't gone after a few seconds. The servers share ports,
+  so only one runs at a time: running one while another checkout's is up offers to stop that first.
+  **Open in Rider** opens the solution. Recent runs from here are listed with how long they ran.
+- **Unity:** whether the editor has the project open; **Open in Unity** opens it in the version it asks
+  for, or brings it forward.
+
+The tab looks again every few seconds while it's open, so a server started or stopped in Rider shows.
+Agent worktrees aren't environments yet.
 
 ## Workshop
 

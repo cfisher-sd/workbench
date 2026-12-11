@@ -11,7 +11,7 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
  * attaches to it (getting the screen as it is), sends what you type, and follows the page's size.
  * Leaving the page only detaches.
  */
-export function TerminalPane({ sessionId, onEnded }: { sessionId: string; onEnded: () => void }) {
+export function TerminalPane({ sessionId, onEnded, path }: { sessionId: string; onEnded: () => void; path?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'connecting' | 'live' | 'lost'>('connecting');
 
@@ -33,7 +33,7 @@ export function TerminalPane({ sessionId, onEnded }: { sessionId: string; onEnde
     term.open(el);
     fit.fit();
 
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/agents/sessions/${encodeURIComponent(sessionId)}/term`);
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path ?? `/api/agents/sessions/${encodeURIComponent(sessionId)}/term`}`);
     const send = (m: object) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
     };

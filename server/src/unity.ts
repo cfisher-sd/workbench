@@ -6,9 +6,20 @@ import { unityAppPath, unityVersionOf } from '../../shared/agents.ts';
 import { run } from './exec.ts';
 
 export type UnityOpener = (projectDir: string) => Promise<{ version: string; already: boolean }>;
+/** Opens a solution (the server's) in an IDE; answers which app. */
+export type SolutionOpener = (file: string) => Promise<string>;
+
+/** In Rider if it's installed (if that solution is already open there, its window comes forward), else the default app. */
+export const openSolution: SolutionOpener = async (file) => {
+  if (!existsSync(file)) throw new Error(`There's no ${file}.`);
+  const rider = '/Applications/Rider.app';
+  const r = await run('open', existsSync(rider) ? ['-a', rider, file] : [file], { timeoutMs: 15000 });
+  if (r.code !== 0) throw new Error(`Couldn't open ${path.basename(file)}: ${(r.stderr || r.stdout).trim()}`);
+  return existsSync(rider) ? 'Rider' : 'its default app';
+};
 
 /** The pid of the editor that has the project open, from `Library/EditorInstance.json`, if it's still running. */
-async function runningEditor(projectDir: string): Promise<number | null> {
+export async function runningEditor(projectDir: string): Promise<number | null> {
   let pid: number;
   try {
     pid = Number(JSON.parse(readFileSync(path.join(projectDir, 'Library', 'EditorInstance.json'), 'utf8')).process_id);

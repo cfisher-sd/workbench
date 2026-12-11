@@ -1,0 +1,127 @@
+// Environments: your checkouts (cube, cube2) as places to run things: the local server, from the run
+// configurations Rider keeps in the repo, and Unity. Pure parts: reading those run configurations and
+// the env files they name, and what the Environments tab shows.
+
+/** A Rider .NET project run configuration (`Backend/.run/*.run.xml`), with $PROJECT_DIR$ filled in. */
+export interface RunConfig {
+  name: string;
+  /** The .csproj to build first. */
+  project: string;
+  /** What runs, and where. */
+  exe: string;
+  workDir: string;
+  args: string;
+  /** Variables set in the configuration itself. */
+  envs: Record<string, string>;
+  /** Env files it reads (absolute), in order. */
+  envFiles: string[];
+  /** Whether it inherits Workbench's environment (Rider's "include system environment variables"). */
+  passParentEnvs: boolean;
+}
+
+const ENTITIES: Record<string, string> = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'" };
+const unxml = (s: string) => s.replace(/&(quot|amp|lt|gt|apos|#\d+);/g, (_m, e: string) => (e.startsWith('#') ? String.fromCharCode(Number(e.slice(1))) : ENTITIES[e]!));
+const attr = (tag: string, name: string) => {
+  const m = new RegExp(`\\b${name}="([^"]*)"`).exec(tag);
+  return m ? unxml(m[1]!) : null;
+};
+
+/** Reads a run configuration; null unless it's a .NET project one with a project and an exe. */
+export function parseRunConfig(xml: string, projectDir: string): RunConfig | null {
+  const text = xml.replace(/<!--[\s\S]*?-->/g, '');
+  const conf = /<configuration\b[^>]*>/.exec(text)?.[0];
+  if (!conf || attr(conf, 'type') !== 'DotNetProject') return null;
+  const name = attr(conf, 'name');
+  const opt: Record<string, string> = {};
+  for (const m of text.matchAll(/<option\b[^>]*\/>/g)) {
+    const n = attr(m[0], 'name');
+    const v = attr(m[0], 'value');
+    if (n && v !== null) opt[n] = v;
+  }
+  const dir = (s: string) => s.replaceAll('$PROJECT_DIR$', projectDir.replace(/\/+$/, ''));
+  const envs: Record<string, string> = {};
+  for (const m of text.matchAll(/<env\b[^>]*\/>/g)) {
+    const n = attr(m[0], 'name');
+    const v = attr(m[0], 'value');
+    if (n) envs[n] = dir(v ?? '');
+  }
+  if (!name || !opt.PROJECT_PATH || !opt.EXE_PATH) return null;
+  return {
+    name,
+    project: dir(opt.PROJECT_PATH),
+    exe: dir(opt.EXE_PATH),
+    workDir: dir(opt.WORKING_DIRECTORY || opt.EXE_PATH.replace(/\/[^/]*$/, '')),
+    args: opt.PROGRAM_PARAMETERS ?? '',
+    envs,
+    envFiles: (opt.ENV_FILE_PATHS ?? '')
+      .split(';')
+      .map((f) => dir(f.trim()))
+      .filter(Boolean),
+    passParentEnvs: opt.PASS_PARENT_ENVS !== '0',
+  };
+}
+
+/** A dotenv file: KEY=VALUE lines (`export ` allowed, quotes taken off), comments and blanks skipped. */
+export function parseEnvFile(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let v = m[2]!;
+    const q = /^(["'])(.*)\1$/.exec(v);
+    if (q) v = q[1] === '"' ? q[2]!.replace(/\\n/g, '\n').replace(/\\(["\\])/g, '$1') : q[2]!;
+    else v = v.replace(/\s+#.*$/, '');
+    out[m[1]!] = v;
+  }
+  return out;
+}
+
+/** `ps`'s elapsed time ([[dd-]hh:]mm:ss) in seconds. */
+export function elapsedSeconds(etime: string): number | null {
+  const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(etime.trim());
+  if (!m) return null;
+  return Number(m[1] ?? 0) * 86400 + Number(m[2] ?? 0) * 3600 + Number(m[3]) * 60 + Number(m[4]);
+}
+
+/** One run of an environment's server that Workbench started. */
+export interface ServerRun {
+  id: string;
+  envId: string;
+  config: string;
+  startedAt: string;
+  endedAt: string | null;
+  exitCode: number | null;
+  /** Its terminal is still open (building or running). */
+  live: boolean;
+}
+
+/** A server process running from an environment's checkout, whoever started it. */
+export interface ServerProcess {
+  pid: number;
+  by: 'workbench' | 'rider' | 'other';
+  /** When it started. */
+  since: string;
+  /** Which run configuration's program it is. */
+  exe: string;
+}
+
+export interface EnvironmentInfo {
+  id: string;
+  name: string;
+  path: string;
+  /** The branch it's on, or the commit if it's detached; null if git couldn't say. */
+  branch: string | null;
+  detached: boolean;
+  /** Files changed (tracked only). */
+  changes: number | null;
+  unity: { project: string; open: boolean } | null;
+  /** The server's solution, relative, if it has one. */
+  solution: string | null;
+  /** Rider's run configurations for the server, by name. */
+  configs: string[];
+  server: ServerProcess | null;
+  /** Workbench's runs, newest first; a live one is building or running in its terminal. */
+  runs: ServerRun[];
+}

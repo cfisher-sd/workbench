@@ -123,7 +123,7 @@ describe('POST /api/agents/sessions/:id/test', () => {
   let built: App;
   let opened: string[];
   const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
-  const repo = (id: string, p: string, extra: Partial<Repo> = {}): Repo => ({ id, name: id, path: p, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: false, defaultDirs: [], presets: [], unityProject: '', ...extra });
+  const repo = (id: string, p: string, extra: Partial<Repo> = {}): Repo => ({ id, name: id, path: p, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', ...extra });
 
   beforeEach(async () => {
     opened = [];
@@ -136,9 +136,10 @@ describe('POST /api/agents/sessions/:id/test', () => {
       claudeBin: '/usr/bin/true',
       claudeProjects: path.join(dir, 'claude-projects'),
       openUnity: async (p) => (opened.push(p), { version: '6000.0.84f1', already: false }),
+      openSolution: async (f) => (opened.push(f), 'Rider'),
     });
     const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo('cube2', host, { hostsWorktrees: true }), repo('cube', other, { unityProject: 'Unity' })] } });
+    await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo('cube2', host, { hostsWorktrees: true }), repo('cube', other, { unityProject: 'Unity', serverProject: 'Backend/App.sln' })] } });
   });
   afterEach(async () => {
     await built.agents.settled();
@@ -159,9 +160,9 @@ describe('POST /api/agents/sessions/:id/test', () => {
 
     const done = await call('POST', `/api/agents/sessions/${s.id}/test`, { repoId: 'cube', force: true });
     expect(done.statusCode).toBe(200);
-    expect(done.json()).toMatchObject({ branch: s.branch, target: 'cube', previous: 'main', detached: false, unity: { version: '6000.0.84f1', already: false }, unityError: null });
+    expect(done.json()).toMatchObject({ branch: s.branch, target: 'cube', previous: 'main', detached: false, unity: { version: '6000.0.84f1', already: false }, unityError: null, server: { file: 'Backend/App.sln', app: 'Rider', error: null } });
     expect(git(other, 'branch', '--show-current')).toBe(s.branch);
-    expect(opened).toEqual([path.join(other, 'Unity')]);
+    expect(opened.sort()).toEqual([path.join(other, 'Backend/App.sln'), path.join(other, 'Unity')]);
 
     // A checkout without a Unity project isn't a place to test.
     expect((await call('POST', `/api/agents/sessions/${s.id}/test`, { repoId: 'cube2' })).statusCode).toBe(400);

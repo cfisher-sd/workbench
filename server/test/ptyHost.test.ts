@@ -115,7 +115,7 @@ describe('Workbench restarting with an agent running', () => {
     writeFileSync(fakeClaude, '#!/bin/sh\necho "FAKE $*"\nwhile read line; do echo "got:$line"; done\n', { mode: 0o755 });
     built = await start();
     const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { repos: [{ id: 'app', name: 'app', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [], unityProject: '' }] } });
+    await call('PUT', '/api/settings', { ...settings, agents: { repos: [{ id: 'app', name: 'app', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '' }] } });
   });
 
   it('keeps the agent running, and the next Workbench takes it back', async () => {

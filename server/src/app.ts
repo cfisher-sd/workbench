@@ -19,8 +19,9 @@ import { WrapUpError, WrapUpService } from './wrapups.ts';
 import { PrReviewError, PrReviewService } from './prReview.ts';
 import { BackupService } from './backup.ts';
 import { run } from './exec.ts';
-import { Git, realPath } from './git.ts';
-import { openUnity, type UnityOpener } from './unity.ts';
+import { Git, GitError, realPath } from './git.ts';
+import { EnvError, EnvironmentService } from './environments.ts';
+import { openSolution, openUnity, type SolutionOpener, type UnityOpener } from './unity.ts';
 import { GitHub } from './github.ts';
 import { ReviewService } from './reviews.ts';
 import { ClaudeBridge } from './claudeBridge.ts';
@@ -30,7 +31,7 @@ import { briefingPrompt, dailyDue, dayTitle } from '../../shared/assistant.ts';
 import { repoSlug, reviewPrompt } from '../../shared/reviews.ts';
 import { LocalTerminals } from './pty.ts';
 import { HostTerminals } from './ptyClient.ts';
-import type { Terminals } from './term.ts';
+import type { Listener, Terminals } from './term.ts';
 import fastifyWebsocket from '@fastify/websocket';
 import { CalendarService, calendarGreen } from './calendar.ts';
 import { Db } from './db.ts';
@@ -71,6 +72,8 @@ export interface AppOptions {
   ptyHost?: { socket: string; log?: string };
   /** Opens a Unity project in its editor. Tests pass a fake. */
   openUnity?: UnityOpener;
+  /** Opens the server's solution in an IDE. Tests pass a fake. */
+  openSolution?: SolutionOpener;
   /** Sends a macOS notification. Tests pass a fake. */
   notify?: Notifier;
   /** Plays an alert sound. Tests pass a fake. */
@@ -104,6 +107,7 @@ export interface App {
   db: Db;
   backups: BackupService;
   agents: AgentService;
+  environments: EnvironmentService;
 }
 
 /** Test lights' keys and reason, so clearing them leaves real sources' alone. */
@@ -323,8 +327,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   app.addHook('onClose', async () => hub.closeAll());
   // Claude's terminals end (each saves its conversation), then the database closes: nothing writes after.
+  // Environments: cube, cube2 and the like, running their server (in the terminal host too).
+  const environments = new EnvironmentService({ db, git, terms, repos: () => settings.get().agents.repos });
+  // One handler for every terminal's end: a server run's, or a session's.
+  terms.onExit((id, code) => (EnvironmentService.isTerm(id) ? environments.ended(id, code) : agents.ended(id, code)));
   // Terminals still running in the terminal host from before a restart are this Workbench's again.
   agents.adopt();
+  environments.adopt();
   app.addHook('onClose', async () => agents.shutdown());
   app.addHook('onClose', async () => db.close());
 
@@ -385,7 +394,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // Workshop: work items for improving Workbench itself.
   app.setErrorHandler(async (err, _req, reply) => {
-    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError || err instanceof PlanError) {
+    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError || err instanceof PlanError || err instanceof EnvError || err instanceof GitError) {
       return reply.code(err.status).send({ error: err.message });
     }
     const e = err as { statusCode?: number; message?: string };
@@ -841,20 +850,19 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     agents.hook(req.params.id, req.params.event, typeof token === 'string' ? token : '', req.body);
     return { ok: true };
   });
-  // The session's terminal: the screen as it is, then live output; keystrokes and resizes back.
-  app.get<{ Params: { id: string } }>('/api/agents/sessions/:id/term', { websocket: true }, (socket, req) => {
-    const id = req.params.id;
+  /** A terminal over a WebSocket: the screen as it is, then live output; keystrokes and resizes back. */
+  type TermSocket = { readyState: number; OPEN: number; send: (d: string) => void; close: (code?: number, reason?: string) => void; on: (ev: string, fn: (...a: never[]) => void) => void };
+  function serveTerminal(socket: TermSocket, t: { attach: (l: Listener) => Promise<{ snapshot: string; detach: () => void } | null>; type: (d: string) => void; resize: (c: number, r: number) => void }): void {
     const send = (m: object) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(m));
     };
-    let attached: Awaited<ReturnType<AgentService['attach']>> = null;
+    let attached: { detach: () => void } | null = null;
     let gone = false;
     socket.on('close', () => {
       gone = true;
       attached?.detach();
     });
-    const ready = agents
-      .attach(id, (e) => send(e.type === 'data' ? { t: 'data', d: e.data } : { t: 'exit', code: e.code }))
+    t.attach((e) => send(e.type === 'data' ? { t: 'data', d: e.data } : { t: 'exit', code: e.code }))
       .then((a) => {
         attached = a;
         if (gone) return a?.detach();
@@ -865,8 +873,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
         }
         send({ t: 'snapshot', d: a.snapshot });
       })
-      .catch(() => socket.close(4404, 'No such session'));
-    void ready;
+      .catch(() => socket.close(4404, 'Not found'));
     socket.on('message', (raw: Buffer) => {
       let m: { t?: unknown; d?: unknown; cols?: unknown; rows?: unknown };
       try {
@@ -874,14 +881,36 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       } catch {
         return;
       }
-      if (m.t === 'in' && typeof m.d === 'string' && m.d.length <= 65536) agents.type(id, m.d);
-      if (m.t === 'resize' && typeof m.cols === 'number' && typeof m.rows === 'number') agents.resize(id, m.cols, m.rows);
+      if (m.t === 'in' && typeof m.d === 'string' && m.d.length <= 65536) t.type(m.d);
+      if (m.t === 'resize' && typeof m.cols === 'number' && typeof m.rows === 'number') t.resize(m.cols, m.rows);
     });
+  }
+  // The session's terminal.
+  app.get<{ Params: { id: string } }>('/api/agents/sessions/:id/term', { websocket: true }, (socket, req) => {
+    const id = req.params.id;
+    serveTerminal(socket as unknown as TermSocket, { attach: (l) => agents.attach(id, l), type: (d) => agents.type(id, d), resize: (c, r) => agents.resize(id, c, r) });
   });
   app.post<{ Params: { id: string }; Body: { worktree?: unknown; branch?: unknown } }>('/api/agents/sessions/:id/remove', async (req) => {
     const { note } = await agents.remove(req.params.id, { worktree: req.body?.worktree === true, branch: req.body?.branch === true });
     await unlinkSession(req.params.id);
     return { ok: true, note };
+  });
+  // ---------- Environments: checkouts that run the server and Unity ----------
+  app.get('/api/environments', async () => environments.list());
+  app.post<{ Params: { id: string }; Body: { config?: unknown } }>('/api/environments/:id/server', async (req, reply) => {
+    if (typeof req.body?.config !== 'string') return reply.code(400).send({ error: 'Which run configuration?' });
+    return environments.start(req.params.id, req.body.config);
+  });
+  app.post<{ Params: { id: string } }>('/api/environments/:id/server/stop', async (req) => {
+    await environments.stop(req.params.id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>('/api/environments/:id/rider', async (req) => ({ app: await (opts.openSolution ?? openSolution)(environments.solutionPath(req.params.id)) }));
+  app.post<{ Params: { id: string } }>('/api/environments/:id/unity', async (req) => (opts.openUnity ?? openUnity)(environments.unityPath(req.params.id)));
+  // A server run's output.
+  app.get<{ Params: { id: string } }>('/api/environments/runs/:id/term', { websocket: true }, (socket, req) => {
+    const id = req.params.id;
+    serveTerminal(socket as unknown as TermSocket, { attach: (l) => environments.attach(id, l), type: (d) => environments.type(id, d), resize: (c, r) => environments.resize(id, c, r) });
   });
   // ---------- Wrap-ups: follow-ups in Jira and Slack once work is done ----------
   /** The newest agent session linked from an item, for its pull request. */
@@ -1245,13 +1274,22 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const left = await git.uncommitted(s.worktree);
     if (left > 0 && req.body?.force !== true) return { uncommitted: left };
     const done = await git.checkoutForTest(host.path, s.branch, target.path, () => undefined);
-    try {
-      const unity = await (opts.openUnity ?? openUnity)(path.join(target.path, target.unityProject));
-      return { ...done, branch: s.branch, target: target.name, unity, unityError: null };
-    } catch (err) {
-      // The checkout happened; say why Unity didn't open rather than failing the whole thing.
-      return { ...done, branch: s.branch, target: target.name, unity: null, unityError: err instanceof Error ? err.message : String(err) };
-    }
+    // The checkout happened; if Unity or the server's solution doesn't open, say why rather than failing the whole thing.
+    const why = (err: unknown) => (err instanceof Error ? err.message : String(err));
+    const [unity, server] = await Promise.all([
+      (opts.openUnity ?? openUnity)(path.join(target.path, target.unityProject)).then((u) => ({ u, e: null }), (e: unknown) => ({ u: null, e: why(e) })),
+      target.serverProject
+        ? (opts.openSolution ?? openSolution)(path.join(target.path, target.serverProject)).then((a) => ({ a, e: null }), (e: unknown) => ({ a: null, e: why(e) }))
+        : Promise.resolve(null),
+    ]);
+    return {
+      ...done,
+      branch: s.branch,
+      target: target.name,
+      unity: unity.u,
+      unityError: unity.e,
+      server: server ? { file: target.serverProject, app: server.a, error: server.e } : null,
+    };
   });
   app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/push', async (req) => {
     await agents.push(req.params.id);
@@ -1357,7 +1395,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return reply.code(404).send({ error: `Not found: ${req.method} ${req.url}` });
   });
 
-  return { app, lights, hub, workItems, items, jira: jiraSvc, calendar, watcher, google, db, backups, agents };
+  return { app, lights, hub, workItems, items, jira: jiraSvc, calendar, watcher, google, db, backups, agents, environments };
 }
 
 function escapeHtml(s: string): string {

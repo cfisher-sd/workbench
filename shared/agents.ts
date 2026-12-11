@@ -36,6 +36,8 @@ export interface Repo {
    * is a place to test a work item's branch: "Test in <name>" checks the branch out there and opens Unity.
    */
   unityProject: string;
+  /** The server's solution inside the checkout, like `Backend/CubeBackend.sln`, opened in Rider beside Unity when testing; empty for none. */
+  serverProject: string;
 }
 
 export interface AgentSettings {
@@ -260,6 +262,7 @@ function normalizeRepo(raw: unknown): Repo | null {
     defaultDirs: cleanDirs(r.defaultDirs),
     presets,
     unityProject: cleanDirs([r.unityProject])[0] ?? '',
+    serverProject: cleanDirs([r.serverProject])[0] ?? '',
   };
 }
 
