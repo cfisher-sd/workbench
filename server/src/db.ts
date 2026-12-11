@@ -172,6 +172,27 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX server_runs_env ON server_runs(env_id, started_at);
   `,
+  // 12: what Workbench writes into work items' tickets: clarifications (a comment a turn) and PR links.
+  `
+  CREATE TABLE clarifications (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    ticket TEXT NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    posted_at TEXT,
+    error TEXT
+  );
+  CREATE INDEX clarifications_ticket ON clarifications(ticket, created_at);
+  CREATE INDEX clarifications_waiting ON clarifications(session_id) WHERE posted_at IS NULL;
+  CREATE TABLE ticket_prs (
+    ticket TEXT NOT NULL,
+    url TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (ticket, url)
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

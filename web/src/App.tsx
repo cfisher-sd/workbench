@@ -20,7 +20,7 @@ import { AssistantView } from './views/AssistantView.tsx';
 import { JiraTickets } from './jiraContext.ts';
 import type { WorkItem } from '../../shared/workItems.ts';
 import { TAB_LABELS, visibleTabs } from '../../shared/tabs.ts';
-import { api, subscribe } from './api.ts';
+import { api, CLARIFICATIONS_EVENT, subscribe } from './api.ts';
 import { QuickAdd } from './components/QuickAdd.tsx';
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -97,6 +97,8 @@ export function App() {
       if (e.type === 'prReviews') setPrReviews(e.reviews);
       if (e.type === 'calendar') setCalendar(e.calendar);
       if (e.type === 'alerts') setAlerts(e.alerts);
+      // Passed on to whichever inspector shows that ticket.
+      if (e.type === 'clarifications') window.dispatchEvent(new CustomEvent(CLARIFICATIONS_EVENT, { detail: e.ticket }));
       if (e.type === 'meetingWarning') {
         const m = e.warning.meeting;
         setPushed((p) => [...p.filter((x) => occurrenceKey(x) !== occurrenceKey(m) && Date.parse(x.end) > Date.now()), m]);

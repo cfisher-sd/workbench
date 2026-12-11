@@ -289,7 +289,19 @@ files, so it doesn't move a thread along.
     agent's branch and PR. While the ticket is in review (a status naming review or PR, such as Ready For
     Review or In PR) or in QA, a panel under the ticket links its pull requests: found on GitHub with `gh`
     by the key in their title or branch (asked once per repo, kept two minutes; **Refresh** asks again),
-    plus its agent's own, open ones first, each with its state. Its agent panel starts **its agent**: pick a repo and **Start** makes a Claude
+    plus its agent's own, open ones first, each with its state. Workbench also writes two things into a work
+    item's ticket by itself, without asking: **clarifications** and **pull requests**. When its agent has
+    to ask what the ticket wants (its requirements or acceptance criteria, not how to build it), it records
+    the question and your answer with the connector's `record_clarification` tool (its first prompt asks it
+    to); when its turn ends, that turn's go to the ticket as one comment ("Clarified while building", each
+    as Q and A), since they show where the ticket wasn't clear. They're listed under **Clarifications** in
+    the inspector, with whether each is on the ticket yet (one that fails is tried again at the next turn's
+    end, and anything left posts when Workbench starts). Its pull requests go at the top of the ticket's
+    description, in a `Pull requests:` line Workbench keeps (a second is added to the same line): as soon
+    as its agent runs `gh pr create`, when the PR check finds one, or when the ticket's PR panel does.
+    Only that line is written; the rest of the description is left as it is, a PR the description already
+    links isn't added, and each is added once, so one you take out by hand stays out. Closed PRs aren't
+    added. Its agent panel starts **its agent**: pick a repo and **Start** makes a Claude
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
     without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents

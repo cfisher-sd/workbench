@@ -315,6 +315,9 @@ export function sessionPrompt(opts: {
       }
     }
     if (opts.tickets.some((t) => !details.has(t.key))) lines.push('Read the ones without a description here with the Atlassian tools if you can.');
+    lines.push(
+      'When you have to ask me what the ticket wants (its requirements or acceptance criteria, not how to build it), then once I answer, record the question and my answer with the Workbench record_clarification tool: they go on the ticket as a comment, since they show where it wasn’t clear.',
+    );
   }
   const kinds = { slack: [] as string[], confluence: [] as string[], pr: [] as string[], other: [] as string[] };
   for (const l of opts.links) {

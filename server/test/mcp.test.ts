@@ -65,7 +65,7 @@ describe('Workbench connector', () => {
     expect(server.env.WORKBENCH_PORT).toBe(String(PORT));
     expect(readFileSync(path.join(sessionDir, 'open.sh'), 'utf8')).toContain(`--mcp-config '${path.join(sessionDir, 'mcp.json')}'`);
     const perms = JSON.parse(readFileSync(path.join(sessionDir, 'claude-settings.json'), 'utf8')).permissions;
-    expect(perms).toEqual({ allow: ['mcp__workbench__find_items', 'mcp__workbench__propose_tasks', 'mcp__workbench__add_item'], ask: ['mcp__workbench__start_agent'] });
+    expect(perms).toEqual({ allow: ['mcp__workbench__find_items', 'mcp__workbench__propose_tasks', 'mcp__workbench__add_item', 'mcp__workbench__record_clarification'], ask: ['mcp__workbench__start_agent'] });
   });
 
   it('speaks MCP, only with the session’s token', async () => {

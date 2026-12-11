@@ -9,10 +9,11 @@
 
 import type { Session } from '../../shared/agents.ts';
 import { findItems, type Proposal } from '../../shared/proposals.ts';
+import { cleanClarification } from '../../shared/ticketNotes.ts';
 
 export const SERVER_NAME = 'workbench';
 /** Run without asking. */
-export const READ_TOOLS = ['find_items', 'propose_tasks', 'add_item'] as const;
+export const READ_TOOLS = ['find_items', 'propose_tasks', 'add_item', 'record_clarification'] as const;
 /** Always asked about, every time. */
 export const ASK_TOOLS = ['start_agent'] as const;
 export const toolId = (name: string) => `mcp__${SERVER_NAME}__${name}`;
@@ -23,6 +24,8 @@ export interface McpDeps {
   repos: () => { id: string; name: string }[];
   startAgent: (input: { repoId: string; itemId: string | null; title: string; instructions: string; fromSessionId: string }) => Promise<Session>;
   addItem: (input: { title: string; parentId: string; notes: string }) => Promise<{ id: string; title: string; path: string | null }>;
+  /** A question an agent asked about its ticket's requirements, and the answer: posted to the ticket when its turn ends. */
+  recordClarification: (session: Session, q: { question: string; answer: string }) => void;
   /** Whether the session is a chat about a project, initiative or thread, run in its folder. */
   inFolder: (session: Session) => boolean;
 }
@@ -31,7 +34,8 @@ const INSTRUCTIONS = `Workbench is the user's local work console. These tools se
 - Before proposing tasks, call find_items to see what already exists, so new work goes under the right initiative or thread (parentId) or adds to an existing task (addToId) instead of duplicating it. In a chat about a thread, its tasks go on that thread, not the initiative above it.
 - propose_tasks doesn't add anything: the user reviews the list on the Assistant tab and adds what they want. Propose in one batch, not one call per task. It's for tracked tasks (dates, Jira, links); simple to-dos for a project, initiative or thread go in the tasks.md in its folder instead, one \`- [ ] text\` line each.
 - add_item makes a new thread (one line of work to explore) or sub-initiative (a bigger area holding threads) under an initiative, as a folder in the projects folder. Tell the user what you made.
-- start_agent starts a Claude Code session in its own git worktree; the user confirms it first.`;
+- start_agent starts a Claude Code session in its own git worktree; the user confirms it first.
+- record_clarification (agents working on a Jira ticket): after the user answers a question you asked about what the ticket wants (its requirements or acceptance criteria, not how to build it), record the question and their answer. When your turn ends they're posted to the ticket as one comment, since they show where it wasn't clear.`;
 
 interface Tool {
   name: string;
@@ -104,6 +108,20 @@ export function toolsFor(session: Session, repos: { name: string }[], inFolder =
       },
     },
   ];
+  if (session.kind === 'agent' && session.ticket) {
+    tools.push({
+      name: 'record_clarification',
+      description: `Record a question you asked the user about what ${session.ticket} wants (its requirements or acceptance criteria) and their answer, once they've answered. When your turn ends, everything recorded in it is posted to ${session.ticket} in Jira as one comment, under the user's name. Not for questions about how to build it (which file, which approach), nor ones the ticket already answers.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          question: { type: 'string', description: 'the question, as a reader of the ticket would understand it without this conversation' },
+          answer: { type: 'string', description: 'the user’s answer, in a sentence or two' },
+        },
+        required: ['question', 'answer'],
+      },
+    });
+  }
   if (inFolder) tools.splice(tools.findIndex((t) => t.name === 'propose_tasks'), 1);
   if (session.kind === 'chat' && repos.length > 0) {
     tools.push({
@@ -201,6 +219,13 @@ async function callTool(name: string, args: Record<string, unknown>, session: Se
         fromSessionId: session.id,
       });
       return text(`Started “${s.title}” on branch ${s.branch} in ${repo.name}. It’s on the Workbench Agents tab; its worktree is being made and Claude starts on its own.`);
+    }
+    case 'record_clarification': {
+      if (session.kind !== 'agent' || !session.ticket) throw new Error('Only an agent working on a Jira ticket records clarifications.');
+      const q = cleanClarification(args);
+      if (!q) throw new Error('Give both the question and the user’s answer.');
+      deps.recordClarification(session, q);
+      return text(`Recorded. It goes to ${session.ticket} as a comment when this turn ends.`);
     }
     default:
       throw new Error(`No tool called ${name}.`);

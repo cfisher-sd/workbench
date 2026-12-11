@@ -84,7 +84,7 @@ export class JiraClient {
     this.fetchImpl = fetchImpl;
   }
 
-  private async call(method: 'GET' | 'POST', pathname: string, body?: unknown): Promise<Response> {
+  private async call(method: 'GET' | 'POST' | 'PUT', pathname: string, body?: unknown): Promise<Response> {
     return this.fetchImpl(`${this.site}${pathname}`, {
       method,
       headers: { Authorization: this.auth, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -204,7 +204,24 @@ export class JiraClient {
   }
 
   async comment(key: string, text: string): Promise<void> {
-    const res = await this.call('POST', `/rest/api/3/issue/${encodeURIComponent(key)}/comment`, { body: adf(text) });
+    await this.commentDoc(key, adf(text));
+  }
+
+  /** A comment already in Atlassian Document Format. */
+  async commentDoc(key: string, body: object): Promise<void> {
+    const res = await this.call('POST', `/rest/api/3/issue/${encodeURIComponent(key)}/comment`, { body });
+    if (!res.ok) await this.fail(res);
+  }
+
+  /** The description as Jira keeps it (an ADF document), or null when it has none. */
+  async description(key: string): Promise<unknown> {
+    const res = await this.call('GET', `/rest/api/3/issue/${encodeURIComponent(key)}?fields=description`);
+    if (!res.ok) await this.fail(res);
+    return ((await res.json()) as { fields?: { description?: unknown } }).fields?.description ?? null;
+  }
+
+  async setDescription(key: string, doc: object): Promise<void> {
+    const res = await this.call('PUT', `/rest/api/3/issue/${encodeURIComponent(key)}?notifyUsers=false`, { fields: { description: doc } });
     if (!res.ok) await this.fail(res);
   }
 
@@ -411,6 +428,18 @@ export class JiraService {
 
   async comment(key: string, text: string): Promise<void> {
     await (await this.client()).comment(key, text);
+  }
+
+  async commentDoc(key: string, body: object): Promise<void> {
+    await (await this.client()).commentDoc(key, body);
+  }
+
+  async description(key: string): Promise<unknown> {
+    return (await this.client()).description(key);
+  }
+
+  async setDescription(key: string, doc: object): Promise<void> {
+    await (await this.client()).setDescription(key, doc);
   }
 
   /** Items changed (a link added or removed): the inbox may change without asking Jira. */

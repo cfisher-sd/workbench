@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { PullRequest, Repo, Session } from '../../../shared/agents.ts';
 import { ticketStage } from '../../../shared/work.ts';
-import { api } from '../api.ts';
+import { api, CLARIFICATIONS_EVENT } from '../api.ts';
+import type { Clarification } from '../../../shared/ticketNotes.ts';
 import { ConfirmDialog } from './ItemDialogs.tsx';
 import type { Item } from '../../../shared/items.ts';
 import { useTicket } from '../jiraContext.ts';
@@ -11,7 +12,7 @@ import { keyOf } from './WorkList.tsx';
 
 /**
  * A work item in the inspector: its Jira ticket (summary, status, assignee, opening Jira), its pull
- * requests once the ticket is in review or QA, notes for its agent, and what its agent made (branch, PR).
+ * requests once the ticket is in review or QA, what its agent had to ask about it, notes for its agent, and what its agent made (branch, PR).
  * Its agent is the panel beside it.
  */
 export function WorkInspector({ item, thread, session, repos, onError }: { item: Item; thread: Item | null; session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void }) {
@@ -47,6 +48,8 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
       </section>
 
       {stage && <TicketPrs ticketKey={key} stage={stage} status={ticket!.status} />}
+
+      <Clarifications ticketKey={key} />
 
       <section className="inspect-section">
         <h3>Notes for its agent</h3>
@@ -119,6 +122,47 @@ function TicketPrs({ ticketKey, stage, status }: { ticketKey: string; stage: 're
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/**
+ * What its agent had to ask about what the ticket wants, and your answers: each turn's go to the ticket
+ * as one comment when the turn ends. Shown only once there are some.
+ */
+function Clarifications({ ticketKey }: { ticketKey: string }) {
+  const [rows, setRows] = useState<Clarification[]>([]);
+  useEffect(() => {
+    const load = () => void api.clarifications(ticketKey).then(setRows, () => undefined);
+    load();
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === ticketKey) load();
+    };
+    window.addEventListener(CLARIFICATIONS_EVENT, on);
+    return () => window.removeEventListener(CLARIFICATIONS_EVENT, on);
+  }, [ticketKey]);
+  if (rows.length === 0) return null;
+  return (
+    <section className="inspect-section clarifications" aria-label="Clarifications">
+      <h3>Clarifications</h3>
+      <p className="muted small">Questions its agent had to ask about what {ticketKey} wants. Each turn’s go to the ticket as one comment.</p>
+      <ul className="clarification-list">
+        {rows.map((c) => (
+          <li key={c.id}>
+            <p className="clarification-q">{c.question}</p>
+            <p className="clarification-a">{c.answer}</p>
+            <p className="small">
+              {c.postedAt ? (
+                <span className="muted">On the ticket</span>
+              ) : c.error ? (
+                <span className="error-text">Not posted yet: {c.error} (tried again when its turn ends)</span>
+              ) : (
+                <span className="warn-text">Goes to the ticket when its agent’s turn ends</span>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

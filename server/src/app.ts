@@ -13,6 +13,7 @@ import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, ownCha
 import { jiraKeyOf, publishedArtifact } from '../../shared/artifacts.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
+import { TicketNotes } from './ticketNotes.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
 import { PlanError, PlanService } from './plan.ts';
 import { WrapUpError, WrapUpService } from './wrapups.ts';
@@ -234,6 +235,22 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       setAgentLights(agents.list());
     },
   });
+  // What Workbench writes into work items' tickets on its own: clarifications and pull requests.
+  const ticketNotes = new TicketNotes({
+    db,
+    jira: {
+      configured: () => jiraSvc.configured(),
+      commentDoc: (k, b) => jiraSvc.commentDoc(k, b),
+      description: (k) => jiraSvc.description(k),
+      setDescription: (k, d) => jiraSvc.setDescription(k, d),
+    },
+    onChange: (ticket) => hub.publish({ type: 'clarifications', ticket }),
+    log: (msg, err) => app.log.warn({ err: (err as Error).message }, msg),
+  });
+  // A work item's pull request goes into its ticket's description (closed ones don't).
+  const prsToTickets = (sessions: readonly Session[]) => {
+    for (const s of sessions) if (s.kind === 'agent' && s.ticket && s.pr && s.pr.state !== 'CLOSED') void ticketNotes.addPr(s.ticket, s.pr);
+  };
   let terms: Terminals = new LocalTerminals();
   if (opts.ptyHost) {
     const host = new HostTerminals(opts.ptyHost.socket, opts.ptyHost.log ?? null);
@@ -261,6 +278,11 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     },
     // An artifact published from a chat about a thread or initiative is recorded in its folder.
     toolUsed: (s, b) => {
+      // Its Claude opened a pull request: look it up now, so it reaches the ticket without waiting.
+      const command = (b.tool_input as { command?: unknown } | undefined)?.command;
+      if (b.tool_name === 'Bash' && typeof command === 'string' && /\bgh\s+pr\s+create\b/.test(command) && s.kind === 'agent') {
+        void agents.refreshPr(s.id).catch(() => undefined);
+      }
       const found = publishedArtifact(b.tool_name, b.tool_response);
       const item = found && chatInFolder(s);
       if (found && item) {
@@ -276,7 +298,10 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       hub.publish({ type: 'agents', sessions });
       setAgentLights(sessions);
       wrapMerged(sessions);
+      prsToTickets(sessions);
     },
+    // A turn's clarifications go to its ticket as one comment.
+    turnEnded: (s) => void ticketNotes.post(s.id),
   });
   agents.load();
   // Sessions whose pull request was already merged: only a merge seen from now on makes a wrap-up.
@@ -290,6 +315,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
   }
   setAgentLights(agents.list());
+  // Anything left from before a restart: clarifications still to post, pull requests not on their ticket.
+  void ticketNotes.post();
+  prsToTickets(agents.list());
   let lightTimer: NodeJS.Timeout | null = null;
   let prTimer: NodeJS.Timeout | null = null;
   let dailyTimer: NodeJS.Timeout | null = null;
@@ -987,7 +1015,16 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const rank = (p: PullRequest) => (p.state === 'OPEN' ? 0 : p.state === 'MERGED' ? 1 : 2);
     const prs = [...found.values()].sort((a, b) => rank(a) - rank(b) || b.number - a.number);
     if (!error) ticketPrs.set(key, { at: Date.now(), prs });
+    // A work item's ticket: its pull requests go into its description.
+    if (items.list().some((i) => i.kind === 'task' && i.links.some((l) => l.type === 'jira' && l.key === key))) {
+      for (const pr of prs) if (pr.state !== 'CLOSED') void ticketNotes.addPr(key, pr);
+    }
     return { prs, error };
+  });
+  app.get<{ Querystring: { key?: string } }>('/api/jira/clarifications', async (req, reply) => {
+    const key = req.query.key ?? '';
+    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return reply.code(400).send({ error: 'That isn’t a Jira key.' });
+    return ticketNotes.list(key);
   });
   app.get<{ Querystring: { key?: string } }>('/api/jira/transitions', async (req, reply) => {
     const key = req.query.key ?? '';
@@ -1125,6 +1162,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       repos: () => settings.get().agents.repos.filter((r) => r.hostsWorktrees).map((r) => ({ id: r.id, name: r.name })),
       startAgent: (i) => startAgentSession({ repoId: i.repoId, itemId: i.itemId ?? undefined, title: i.title || undefined, notes: i.instructions }),
       addItem: (i) => items.add({ kind: 'thread', title: i.title, parentId: i.parentId, notes: i.notes }),
+      recordClarification: (s, q) => void ticketNotes.record(s.id, s.ticket!, q),
       inFolder: (s) => chatInFolder(s) !== null,
     });
     return answer ? answer : reply.code(204).send();

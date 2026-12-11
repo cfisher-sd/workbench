@@ -6,6 +6,7 @@ import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
 import type { TaskEdit } from '../../shared/taskList.ts';
 import type { BranchChanges, PullRequest, Session, WorktreeInfo } from '../../shared/agents.ts';
+import type { Clarification } from '../../shared/ticketNotes.ts';
 import type { ReviewState } from '../../shared/reviews.ts';
 import type { SlackState } from '../../shared/slack.ts';
 import type { Proposal } from '../../shared/proposals.ts';
@@ -130,6 +131,7 @@ export const api = {
   wrapups: () => request<WrapUp[]>('GET', '/api/wrapups'),
   startWrapUp: (b: { itemId?: string; sessionId?: string }) => request<WrapUp>('POST', '/api/wrapups', b),
   ticketPrs: (key: string, fresh = false) => request<{ prs: PullRequest[]; error: string | null }>('GET', `/api/jira/prs?key=${encodeURIComponent(key)}${fresh ? '&fresh=1' : ''}`),
+  clarifications: (key: string) => request<Clarification[]>('GET', `/api/jira/clarifications?key=${encodeURIComponent(key)}`),
   startTicket: (key: string) => request<{ moved: boolean; ticket: JiraTicket | null }>('POST', '/api/jira/start', { key }),
   jiraTransitions: (key: string) => request<JiraTransition[]>('GET', `/api/jira/transitions?key=${encodeURIComponent(key)}`),
   wrapUpJira: (id: string, b: { key: string; transitionId: string | null; transitionName: string | null; comment: string }) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/jira`, b),
@@ -161,6 +163,9 @@ export const api = {
   checkRepo: (path: string) => request<{ ok: boolean; message: string }>('POST', '/api/agents/check-repo', { path }),
   restart: () => request<{ ok: true }>('POST', '/api/restart', {}),
 };
+
+/** A window event the page fires when a ticket's clarifications change; its detail is the ticket's key. */
+export const CLARIFICATIONS_EVENT = 'workbench:clarifications';
 
 /** Follows /api/events; EventSource reconnects by itself after a restart. */
 export function subscribe(onEvent: (e: LiveEvent) => void): () => void {

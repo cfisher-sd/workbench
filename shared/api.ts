@@ -42,5 +42,7 @@ export type LiveEvent =
   | { type: 'prReviews'; reviews: PrReview[] }
   | { type: 'calendar'; calendar: CalendarState }
   | { type: 'alerts'; alerts: AlertState }
+  /** A ticket's clarifications changed (one recorded, or posted to Jira): read them again. */
+  | { type: 'clarifications'; ticket: string }
   /** A warning just fired (or a test): pages show its banner even if their clock disagrees. */
   | { type: 'meetingWarning'; warning: MeetingWarning };

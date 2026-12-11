@@ -118,7 +118,9 @@ export class AgentService {
     /** Standing rules for a session, given to Claude as an extra system prompt each time it starts. */
     standing?: (session: Session) => string | null;
     /** Each tool call a session's Claude finished: its PostToolUse hook's body (tool_name, tool_input, tool_response). */
-    toolUsed?: (session: Session, body: { tool_name?: unknown; tool_response?: unknown }) => void;
+    toolUsed?: (session: Session, body: { tool_name?: unknown; tool_input?: unknown; tool_response?: unknown }) => void;
+    /** Its Claude finished a turn (Stop), or ended (SessionEnd). */
+    turnEnded?: (session: Session) => void;
     now?: () => Date;
   };
 
@@ -358,7 +360,7 @@ export class AgentService {
     };
     switch (event as HookEvent) {
       case 'PostToolUse':
-        this.deps.toolUsed?.(this.get(id), (body ?? {}) as { tool_name?: unknown; tool_response?: unknown });
+        this.deps.toolUsed?.(this.get(id), (body ?? {}) as { tool_name?: unknown; tool_input?: unknown; tool_response?: unknown });
         return set('working', null);
       case 'UserPromptSubmit':
         return set('working', null);
@@ -368,9 +370,11 @@ export class AgentService {
         return idle ? set('idle', null) : set('needs-you', message ?? 'Claude needs you');
       }
       case 'Stop':
-        return set('idle', null);
+        set('idle', null);
+        return this.deps.turnEnded?.(this.get(id));
       case 'SessionEnd':
-        return set(null, null);
+        set(null, null);
+        return this.deps.turnEnded?.(this.get(id));
     }
   }
 

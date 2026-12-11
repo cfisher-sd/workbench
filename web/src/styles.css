@@ -950,6 +950,11 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .pr-state { flex: none; font-size: 11px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
 .pr-state.pr-open, .pr-state.pr-draft { border-color: var(--brass-dim); color: var(--brass); }
 .pr-state.pr-merged { border-color: #2f6b47; color: var(--green); }
+.clarification-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.clarification-list li { border-left: 2px solid var(--line); padding-left: 10px; }
+.clarification-list p { margin: 0; }
+.clarification-q { font-weight: 600; }
+.clarification-a { color: var(--muted); white-space: pre-wrap; }
 
 .tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: color-mix(in srgb, var(--text) 55%, var(--panel)); }
 .item-icon { flex: none; color: color-mix(in srgb, var(--text) 82%, var(--panel)); }
