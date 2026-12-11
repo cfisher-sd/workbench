@@ -56,7 +56,9 @@ export class HostTerminals implements Terminals {
 
   private launch(): void {
     const out = this.log ? openSync(this.log, 'a') : 'ignore';
-    const child = spawn(process.execPath, [HOST_SCRIPT, this.sock], { detached: true, stdio: ['ignore', out, out], cwd: path.dirname(HOST_SCRIPT) });
+    // Through a shell that backgrounds it and exits, so the host isn't the server's child: whatever stops
+    // the server by its process tree (a supervisor, a task runner) leaves the host and its terminals running.
+    const child = spawn('/bin/sh', ['-c', '"$0" "$@" &', process.execPath, HOST_SCRIPT, this.sock], { detached: true, stdio: ['ignore', out, out], cwd: path.dirname(HOST_SCRIPT) });
     child.unref();
   }
 
