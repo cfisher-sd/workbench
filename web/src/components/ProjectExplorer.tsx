@@ -370,12 +370,17 @@ function ChatDot({ light, inside }: { light: ChatLight; inside?: boolean }) {
 
 /**
  * A row's buttons, shown on hover over its right end (so its lights line up whether it has them or not):
- * 📂 opens its folder in Finder; + adds a child in a dialog (not for what can't hold one, or is finished).
+ * + adds a child in a dialog (not for what can't hold one, or is finished); 📂 opens its folder in Finder.
  */
 function RowActions({ item, onAdd, onError }: { item: Item; onAdd: (item: Item) => void; onError: (m: string | null) => void }) {
   const canAdd = item.status === 'open' && (['initiative', 'thread'] as const).some((k) => canHold(item.kind, k));
   return (
     <span className="node-actions">
+      {canAdd && (
+        <button type="button" className="node-add" aria-label={`Add to ${item.title}`} title={`Add to ${item.title}`} onClick={() => onAdd(item)}>
+          +
+        </button>
+      )}
       {item.path && (
         <button
           type="button"
@@ -385,11 +390,6 @@ function RowActions({ item, onAdd, onError }: { item: Item; onAdd: (item: Item) 
           onClick={() => api.revealItem(item.id).then(() => onError(null), (e: Error) => onError(e.message))}
         >
           <span className="node-add-icon">📂</span>
-        </button>
-      )}
-      {canAdd && (
-        <button type="button" className="node-add" aria-label={`Add to ${item.title}`} title={`Add to ${item.title}`} onClick={() => onAdd(item)}>
-          +
         </button>
       )}
     </span>

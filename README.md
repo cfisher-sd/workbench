@@ -213,10 +213,9 @@ files, so it doesn't move a thread along.
     in their colour; a needle and thread for a thread, in its stage's colour (grey concept, blue
     exploration, green execution), the stage named only when you point at it. The icons show in the inspector and
     breadcrumbs too.
-    Pointing at a row highlights it and shows, over its right end, **📂** (its folder in Finder) and
-    **+**, which opens a dialog to add something under it,
-    picking what when there's a choice (an initiative in a project; a thread or sub-initiative in an
-    initiative). What you add is selected.
+    Pointing at a row highlights it and shows, over its right end, **+** and **📂**. **+** opens a
+    dialog to add something under it, picking what when there's a choice (an initiative in a project; a
+    thread or sub-initiative in an initiative); what you add is selected. **📂** opens its folder in Finder.
     **Drag** an initiative or thread onto the project or an initiative to move it there (its folder
     moves too); only rows that can take it light up, and the one that took it unfolds. Drag a thread
     onto the top or bottom half of another thread to put it just before or after it (a line shows
