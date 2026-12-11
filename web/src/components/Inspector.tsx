@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
-import { lifecycleOf, LIFECYCLES, type Item } from '../../../shared/items.ts';
+import { stageOf, STAGE_TITLES, type Item } from '../../../shared/items.ts';
 import { folderChildren } from '../../../shared/projects.ts';
 import { api } from '../api.ts';
 import { showItem } from '../route.ts';
-import { reportTo } from '../useAction.ts';
 import { AddChild } from './AddChild.tsx';
-import { ArtifactList } from './ArtifactList.tsx';
-import { FileRows } from './FileRows.tsx';
 import { FlagNote } from './FlagNote.tsx';
 import { DescriptionField, ItemDetail } from './ItemDetail.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
@@ -15,8 +12,8 @@ import { TaskList } from './TaskList.tsx';
 import { ThreadStages } from './ThreadStages.tsx';
 
 /**
- * The inspector for one project, initiative or thread: its tasks, its description (a thread's in its
- * concept stage, beside its exploration and execution), what's under it, and its details.
+ * The inspector for one project, initiative or thread. A project: its description, tasks and children.
+ * A thread or initiative: its tasks, then its stages (an initiative's children above them), then details.
  */
 export function Inspector({ item, items, onError, openFile }: { item: Item; items: Item[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
   const under = folderChildren(items, item.id);
@@ -28,60 +25,43 @@ export function Inspector({ item, items, onError, openFile }: { item: Item; item
         <FlagNote item={item} />
       </div>
 
-      {item.kind === 'thread' ? (
-        <>
-          {/* Tasks first: reminders belong to no one stage. */}
-          <TaskList item={item} onError={onError} />
-          <ThreadStages item={item} onError={onError} openFile={openFile} />
-        </>
-      ) : (
+      {item.kind === 'project' ? (
         <>
           <section className="inspect-section">
             <DescriptionField item={item} onError={onError} rows={6} />
           </section>
           <TaskList item={item} onError={onError} />
-          {item.artifacts.length > 0 && (
+          {under.length > 0 && (
             <section className="inspect-section">
-              <h3>
-                Artifacts <span className="count">{item.artifacts.length}</span>
-              </h3>
-              <ArtifactList artifacts={item.artifacts} onRemove={(file) => void reportTo(onError)(api.removeArtifact(item.id, file))} />
+              <h3>Children</h3>
+              <ul className="inspect-list">
+                {under.map((k) => {
+                  const s = k.kind === 'task' ? null : stageOf(k);
+                  return (
+                    <li key={k.id}>
+                      <button type="button" className={`inspect-child${k.status !== 'open' ? ' is-done' : ''}`} onClick={() => showItem(k.id)}>
+                        <ItemIcon item={k} />
+                        <span className="node-title">{k.title}</span>
+                        {s && <span className={`node-stage stage-${s}`}>{STAGE_TITLES[s]}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
           )}
-          {item.files.length > 0 && (
-            <section className="inspect-section">
-              <h3>
-                Files <span className="count">{item.files.length}</span>
-              </h3>
-              <FileRows item={item} openFile={openFile} />
-            </section>
+          {item.status === 'open' && (
+            <div className="inspect-add">
+              <AddChild parent={item} onError={onError} />
+            </div>
           )}
         </>
-      )}
-
-      {under.length > 0 && (
-        <section className="inspect-section">
-          <h3>Inside</h3>
-          <ul className="inspect-list">
-            {under.map((k) => {
-              const s = k.kind === 'thread' ? lifecycleOf(k) : null;
-              return (
-                <li key={k.id}>
-                  <button type="button" className={`inspect-child${k.status !== 'open' ? ' is-done' : ''}`} onClick={() => showItem(k.id)}>
-                    <ItemIcon item={k} />
-                    <span className="node-title">{k.title}</span>
-                    {s && <span className={`node-stage stage-${s}`}>{LIFECYCLES.find((l) => l.stage === s)!.title}</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-      {item.status === 'open' && item.kind !== 'thread' && (
-        <div className="inspect-add">
-          <AddChild parent={item} onError={onError} />
-        </div>
+      ) : (
+        <>
+          {/* Tasks first: reminders belong to no one stage. An initiative looks like a thread, its children above its stages. */}
+          <TaskList item={item} onError={onError} />
+          <ThreadStages item={item} items={items} onError={onError} openFile={openFile} />
+        </>
       )}
 
       {/* Tracked tasks (dated, Jira-linked, from the Tasks tab) are kept but not shown here for now. */}

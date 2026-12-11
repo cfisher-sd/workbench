@@ -221,7 +221,7 @@ files, so it doesn't move a thread along.
 ### Projects
 
 - **The Projects tab** shows a panel per project, each with its colour band, its open initiatives and
-  its threads by stage, the most recently active first. The dashed **+** panel
+  its threads and initiatives by stage (parents too), the most recently active first. The dashed **+** panel
   asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
 - **A project** (its panel, or its name in the sidebar) opens as two panels under a header in its
   colour, each scrolling on its own above a faint footer naming it.
@@ -230,9 +230,11 @@ files, so it doesn't move a thread along.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives, their
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
-    files (▸ unfolds them). Each kind has its icon: a box for a project and a flag for an initiative,
-    in their colour; a needle and thread for a thread, in its stage's colour (grey concept, blue
-    exploration, green execution), the stage named only when you point at it. The icons show in the inspector and
+    files (▸ unfolds them). A project is a box in its colour; a thread or initiative a needle and
+    thread in its stage's colour (violet parent, grey concept, blue exploration, green execution), the
+    stage named only when you point at it. An initiative looks like a thread: it is one, holding others.
+    Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
+    than a concept. The icons show in the inspector and
     breadcrumbs too.
     Pointing at a row highlights it and shows, over its right end, **+** and **📂**. **+** asks only
     for a name and makes a folder item inside it (on a thread, saying the thread becomes an initiative);
@@ -242,12 +244,14 @@ files, so it doesn't move a thread along.
     which turns a thread into an initiative. A project row takes it inside only. Its folder moves too,
     nothing moves into itself, and the row that took it unfolds.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
-    holds ✎ to rename it in a dialog): its **Tasks** (its `tasks.md`), then its description (saved when you leave the box),
-    what's inside it (press one to go there), an add box (a name, then Enter, makes a folder item
-    inside it), its artifacts and files (an initiative that was a thread keeps them), and the rest of its details: importance (an initiative), links,
+    holds ✎ to rename it in a dialog). A **project** shows its description (saved when you leave the
+    box), its **Tasks** (its `tasks.md`), its **Children** (press one to go there) and an add box (a
+    name, then Enter, makes a folder item inside it). Every item then has the rest of its details: importance (an initiative), links,
     Create in Jira, and Reopen once Jira has closed it. (Start session, Chat, Wrap up, Mark done and Drop
     stay on the Tasks tab's details, not here.)
-    A **thread** shows its tasks first (a reminder belongs to no one stage), then three sections, one per
+    A **thread or initiative** shows its tasks first (a reminder belongs to no one stage), then, for an
+    initiative, its **Children** (always unfolded, in violet and marked when it's a parent, with the add
+    box), then three sections, one per
     stage, each folded to its name and a count except the stage it's in now, which is open and in its
     colour: **Concept** holds its description; **Exploration** its artifacts (web links included; Enter in its box
     adds one) and its files, newest first, a markdown file by its first heading with its name and when

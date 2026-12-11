@@ -1,19 +1,19 @@
 import type { CSSProperties } from 'react';
-import type { Item, Lifecycle } from '../../../shared/items.ts';
-import { lifecycleOf } from '../../../shared/items.ts';
+import type { Item, ItemStage } from '../../../shared/items.ts';
+import { stageOf } from '../../../shared/items.ts';
 import { lookOf } from '../../../shared/look.ts';
 
 /**
- * A project's, initiative's or thread's icon: a box, a flag, a needle and thread. A project and an
- * initiative are drawn in their own colour; a thread in its stage's.
+ * A project's icon is a box in its own colour; a thread's or initiative's a needle and thread in its
+ * stage's colour (an initiative is a thread that holds others; Parent has a colour of its own).
  */
 export function ItemIcon({ item, size = 16 }: { item: Pick<Item, 'id' | 'kind' | 'links' | 'notes' | 'files'>; size?: number }) {
   if (item.kind === 'task') return null;
-  const stage: Lifecycle | null = item.kind === 'thread' ? lifecycleOf(item) : null;
+  const stage: ItemStage | null = item.kind === 'project' ? null : stageOf(item);
   const style = (stage ? {} : { '--look-hue': lookOf(item.id).hue }) as CSSProperties;
   return (
     <svg
-      className={`item-icon icon-${item.kind}${stage ? ` stage-${stage}` : ''}`}
+      className={`item-icon icon-${item.kind === 'initiative' ? 'thread' : item.kind}${stage ? ` stage-${stage}` : ''}`}
       style={style}
       width={size}
       height={size}
@@ -32,13 +32,7 @@ export function ItemIcon({ item, size = 16 }: { item: Pick<Item, 'id' | 'kind' |
           <path d="M10 13h4" />
         </>
       )}
-      {item.kind === 'initiative' && (
-        <>
-          <path d="M5 21V4" />
-          <path d="M5 4h11l-2 4 2 4H5" fill="currentColor" fillOpacity={0.25} />
-        </>
-      )}
-      {item.kind === 'thread' && (
+      {(item.kind === 'thread' || item.kind === 'initiative') && (
         <>
           <path d="M17 3 7 13" />
           <circle cx="18" cy="2.8" r="0.9" />

@@ -1,5 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { lifecycleOf, LIFECYCLES, type Item, type Lifecycle, type LinkDraft } from '../../../shared/items.ts';
+import { stageOf, STAGE_TITLES, type Item, type ItemStage, type LinkDraft } from '../../../shared/items.ts';
+import { folderChildren } from '../../../shared/projects.ts';
+import { showItem } from '../route.ts';
+import { AddChild } from './AddChild.tsx';
+import { ItemIcon } from './ItemIcon.tsx';
 import { api } from '../api.ts';
 import { reportTo } from '../useAction.ts';
 import { CreateTicket } from './CreateTicket.tsx';
@@ -9,11 +13,14 @@ import { FileRows } from './FileRows.tsx';
 import { LinkChips } from './LinkChips.tsx';
 
 /**
- * A thread in its three stages, each holding what that stage produces: concept its description;
- * exploration its artifacts (web links included) and files, newest first; execution its Jira tickets. The stage it's in starts unfolded.
+ * A thread or initiative in its three stages, each holding what that stage produces: concept its
+ * description; exploration its artifacts (web links included) and files, newest first; execution its
+ * Jira tickets. The stage it's in starts unfolded. An initiative (a thread holding others) has its
+ * children above them, unfolded, and until it has work of its own its stage is Parent, shown there.
  */
-export function ThreadStages({ item, onError, openFile }: { item: Item; onError: (m: string | null) => void; openFile: (path: string) => void }) {
-  const stage = lifecycleOf(item);
+export function ThreadStages({ item, items, onError, openFile }: { item: Item; items: readonly Item[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
+  const stage = stageOf(item);
+  const kids = folderChildren(items, item.id);
   const act = reportTo(onError);
   const remove = (id: string) => act(api.removeLink(item.id, id));
   // Web links from before they were artifacts.
@@ -24,6 +31,29 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
 
   return (
     <div className="stages" key={stage}>
+      {kids.length > 0 && (
+        <Stage stage="parent" title="Children" current={stage} count={kids.length} open>
+          <ul className="inspect-list">
+            {kids.map((k) => {
+              const s = k.kind === 'task' ? null : stageOf(k);
+              return (
+                <li key={k.id}>
+                  <button type="button" className={`inspect-child${k.status !== 'open' ? ' is-done' : ''}`} onClick={() => showItem(k.id)}>
+                    <ItemIcon item={k} />
+                    <span className="node-title">{k.title}</span>
+                    {s && <span className={`node-stage stage-${s}`}>{STAGE_TITLES[s]}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {item.status === 'open' && (
+            <div className="stage-add">
+              <AddChild parent={item} onError={onError} />
+            </div>
+          )}
+        </Stage>
+      )}
       <Stage stage="concept" current={stage} count={item.notes.trim() ? null : 0}>
         <DescriptionField item={item} onError={onError} rows={6} bare />
       </Stage>
@@ -66,13 +96,12 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
  * One stage, folded to its title and a count unless it's the thread's stage now. `count` null: no count.
  * `action`: a button shown when you point at its header (pressing it doesn't fold the stage).
  */
-function Stage({ stage, current, count, action, children }: { stage: Lifecycle; current: Lifecycle; count: number | null; action?: ReactNode; children: ReactNode }) {
-  const title = LIFECYCLES.find((l) => l.stage === stage)!.title;
+function Stage({ stage, title = STAGE_TITLES[stage], current, count, action, open, children }: { stage: ItemStage; title?: string; current: ItemStage; count: number | null; action?: ReactNode; open?: boolean; children: ReactNode }) {
   return (
-    <details className={`stage-section stage-${stage}${stage === current ? ' current' : ''}`} open={stage === current}>
+    <details className={`stage-section stage-${stage}${stage === current ? ' current' : ''}`} open={open || stage === current}>
       <summary>
         <span className="stage-name">{title}</span>
-        {stage === current && <span className="muted small">now</span>}
+        {stage === current && <span className="muted small">{stage === 'parent' ? 'a parent: nothing of its own yet' : 'now'}</span>}
         {action && (
           <span className="stage-actions" onClick={(e) => e.preventDefault()}>
             {action}

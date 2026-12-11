@@ -18,7 +18,7 @@ export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at
     ...(at === undefined
       ? []
       : [project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue, item: project } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
-    ...below.map((i) => ({ key: i.id, label: i.title, focus: i.id, hue: i.kind === 'initiative' ? lookOf(i.id).hue : undefined, item: i })),
+    ...below.map((i) => ({ key: i.id, label: i.title, focus: i.id, item: i })),
   ];
   const up = crumbs[crumbs.length - 2];
   useEffect(() => {

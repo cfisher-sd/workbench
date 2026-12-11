@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canHold, lifecycleOf } from '../items.ts';
+import { canHold, lifecycleOf, stageOf } from '../items.ts';
 import { folderName, nameFits, parseFile, parseLink, uniqueName, writeFile, type FileFields } from '../projectFiles.ts';
 
 const base: FileFields = {
@@ -67,6 +67,14 @@ describe('project files', () => {
     expect(lifecycleOf({ ...e, files: ['plan.md'] })).toBe('exploration');
     expect(lifecycleOf({ ...e, notes: 'hm' })).toBe('exploration');
     expect(lifecycleOf({ ...e, links: [parseLink('SNAP-1')!] })).toBe('execution');
+  });
+
+  it('calls an initiative a parent until it has work of its own', () => {
+    const e = { links: [], notes: '', files: [] as string[] };
+    expect(stageOf({ ...e, kind: 'thread' })).toBe('concept');
+    expect(stageOf({ ...e, kind: 'initiative' })).toBe('parent');
+    expect(stageOf({ ...e, kind: 'initiative', files: ['plan.md'] })).toBe('exploration');
+    expect(stageOf({ ...e, kind: 'initiative', links: [parseLink('SNAP-1')!] })).toBe('execution');
   });
 
   it('knows what holds what', () => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { canHold, lifecycleOf, LIFECYCLES, pathOf, type Item } from '../../../shared/items.ts';
+import { canHold, pathOf, stageOf, STAGE_TITLES, type Item } from '../../../shared/items.ts';
 import { hasOwnChat, ownChat, type Session } from '../../../shared/agents.ts';
 import { chatLights, LIGHT_LABEL, type ChatLight } from '../../../shared/chatLights.ts';
 import { folderChildren, LOOSE } from '../../../shared/projects.ts';
@@ -271,7 +271,7 @@ function Node({
   const kids = item.kind === 'thread' ? [] : folderChildren(items, item.id);
   const hasKids = item.kind === 'thread' ? item.files.length > 0 : kids.length > 0;
   const open = hasKids && isOpen(item);
-  const stage = item.kind === 'thread' ? lifecycleOf(item) : null;
+  const stage = item.kind === 'project' ? null : stageOf(item);
   const done = item.status !== 'open';
   const isSelected = selected === item.id;
   const pad = { '--depth': depth } as CSSProperties;
@@ -287,11 +287,11 @@ function Node({
           {hasKids ? (open ? '▾' : '▸') : ''}
         </button>
         <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => showItem(item.id)} onDoubleClick={() => hasKids && flip(item.id)}
-          title={stage ? `${item.title} · ${LIFECYCLES.find((l) => l.stage === stage)!.title}` : undefined}
+          title={stage ? `${item.title} · ${STAGE_TITLES[stage]}` : undefined}
         >
           <ItemIcon item={item} />
           <span className="node-title">{item.title}</span>
-          {stage && <span className="visually-hidden">, {LIFECYCLES.find((l) => l.stage === stage)!.title}</span>}
+          {stage && <span className="visually-hidden">, {STAGE_TITLES[stage]}</span>}
           {!open && lights.within.has(item.id) && <ChatDot light={lights.within.get(item.id)!} inside />}
           {lights.own.has(item.id) && <ChatDot light={lights.own.get(item.id)!} />}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}

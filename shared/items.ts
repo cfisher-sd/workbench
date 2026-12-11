@@ -70,6 +70,19 @@ export function lifecycleOf(item: Pick<Item, 'links' | 'notes' | 'files'> & { ar
   if (item.links.some((l) => l.type === 'session') || item.notes.trim() !== '' || item.files.length > 0 || (item.artifacts?.length ?? 0) > 0) return 'exploration';
   return 'concept';
 }
+
+/** What a thread or initiative shows as its stage: an initiative with no work of its own yet is a parent. */
+export type ItemStage = Lifecycle | 'parent';
+export const STAGE_TITLES: Readonly<Record<ItemStage, string>> = { parent: 'Parent', concept: 'Concept', exploration: 'Exploration', execution: 'Execution' };
+
+/**
+ * A thread's or initiative's stage. An initiative is a thread that holds others: it has its own stage
+ * once it has work of its own (the same rules as a thread's), and until then it's a parent, not a concept.
+ */
+export function stageOf(item: Pick<Item, 'kind' | 'links' | 'notes' | 'files'> & { artifacts?: readonly unknown[] }): ItemStage {
+  const own = lifecycleOf(item);
+  return item.kind === 'initiative' && own === 'concept' ? 'parent' : own;
+}
 export type ItemStatus = 'open' | 'done' | 'dropped';
 /** Where an open task stands on its initiative's board. Done is its status, not a stage. */
 export type TaskStage = 'todo' | 'doing' | 'blocked';

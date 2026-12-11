@@ -604,7 +604,7 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .draft-new, .submit-box { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 
 /* Projects: panels above the board, each with its own colour band; the last, dashed, makes a new one. */
-:root { --concept: #a39a8f; --exploration: #6aa8ff; --execution: #5fbf7f; }
+:root { --parent: #b48cff; --concept: #a39a8f; --exploration: #6aa8ff; --execution: #5fbf7f; }
 .project-panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 16px 0; }
 .page.projects-page { max-width: none; }
 .project-panel { position: relative; min-height: 120px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 22px 12px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
@@ -622,6 +622,7 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 
 /* Threads: a card with its stage on the left edge. */
 .stage-chip { --c: var(--concept); display: inline-block; flex: none; border: 1px solid var(--c); color: var(--c); border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
+.stage-chip.stage-parent { --c: var(--parent); }
 .stage-chip.stage-exploration { --c: var(--exploration); }
 .stage-chip.stage-execution { --c: var(--execution); }
 .stage-counts { display: inline-flex; flex-wrap: wrap; gap: 4px; }
@@ -708,7 +709,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .node { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 2px; background: none; border: 0; font: inherit; font-size: 14px; color: inherit; text-align: left; cursor: pointer; }
 .node-project-row { margin-bottom: 2px; }
 .node.node-project { padding: 7px 10px; font-weight: 600; font-size: 15px; }
-.node-initiative { font-weight: 500; }
 .node-file { color: var(--muted); font-size: 13px; }
 .node.is-done .node-title { color: var(--muted); text-decoration: line-through; }
 .node-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -716,6 +716,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 .node-icon.file { font-size: 12px; }
 .node-stage { flex: none; font-size: 11px; color: var(--concept); }
+.node-stage.stage-parent { color: var(--parent); }
 .node-stage.stage-exploration { color: var(--exploration); }
 .node-stage.stage-execution { color: var(--execution); }
 .node-flag { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
@@ -740,6 +741,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* A thread's three stages: each folds to its name and a count; the one it's in is open, with its colour. */
 .stages { margin-top: 12px; border-top: 1px solid var(--line); }
 .stage-section { --c: var(--concept); border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--c) 35%, transparent); }
+.stage-section.stage-parent { --c: var(--parent); }
 .stage-section.stage-exploration { --c: var(--exploration); }
 .stage-section.stage-execution { --c: var(--execution); }
 .stage-section.current { box-shadow: inset 4px 0 0 var(--c); }
@@ -794,6 +796,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Project, initiative and thread icons: a project's and initiative's in their own colour, a thread's in its stage's. */
 .item-icon { flex: none; color: hsl(var(--look-hue) 55% 62%); }
 .item-icon.icon-thread { color: var(--concept); }
+.item-icon.icon-thread.stage-parent { color: var(--parent); }
 .item-icon.icon-thread.stage-exploration { color: var(--exploration); }
 .item-icon.icon-thread.stage-execution { color: var(--execution); }
 .crumb.current .item-icon { color: #fff; opacity: 0.9; }
