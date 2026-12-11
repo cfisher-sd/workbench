@@ -9,6 +9,7 @@ import { reportTo } from '../useAction.ts';
 import { CreateTicket } from './CreateTicket.tsx';
 import { linkFromText } from './ItemDetail.tsx';
 import { ConceptSections } from './ConceptSections.tsx';
+import { LinkDialog } from './ItemDialogs.tsx';
 import { ArtifactList } from './ArtifactList.tsx';
 import { FileRows } from './FileRows.tsx';
 import { LinkChips } from './LinkChips.tsx';
@@ -31,6 +32,8 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
   const [creating, setCreating] = useState(false);
   // The Concept header's +: name a new section.
   const [addingSection, setAddingSection] = useState(false);
+  // Exploration's or Execution's +: a dialog for a web link or a Jira ticket.
+  const [addingLink, setAddingLink] = useState<'web' | 'jira' | null>(null);
   const open = item.status === 'open';
   // How far it's opened: Exploration shows from 1, Execution from 2 (Explore, then Work).
   const reached = stage === 'execution' ? 2 : stage === 'exploration' ? 1 : 0;
@@ -43,22 +46,7 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
         count={item.notes.trim() ? null : 0}
         open={stage === 'parent'}
         action={
-          <button
-            type="button"
-            className="node-add stage-action"
-            aria-label="Add a section"
-            title="Add a section"
-            onClick={(e) => {
-              // Unfold Concept to show the new section, even if you folded it yourself.
-              const details = e.currentTarget.closest('details');
-              if (details) details.open = true;
-              setAddingSection(true);
-            }}
-          >
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-              <path d="M5 1v8M1 5h8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          </button>
+          <HeaderAdd label="Add a section" onClick={() => setAddingSection(true)} />
         }
       >
         <ConceptSections item={item} onError={onError} adding={addingSection} doneAdding={() => setAddingSection(false)} />
@@ -93,26 +81,27 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
           current={stage}
           count={item.artifacts.length + item.files.length + urls.length}
           action={
-            item.path && (
-              <button type="button" className="node-add stage-action" aria-label={`Open ${item.title}’s folder`} title={`Open its folder in Finder: ${item.path}`} onClick={() => void act(api.revealItem(item.id))}>
-                <span className="node-add-icon">📂</span>
-              </button>
-            )
+            <>
+              <HeaderAdd label="Add a link" onClick={() => setAddingLink('web')} />
+              {item.path && (
+                <button type="button" className="node-add stage-action" aria-label={`Open ${item.title}’s folder`} title={`Open its folder in Finder: ${item.path}`} onClick={() => void act(api.revealItem(item.id))}>
+                  <span className="node-add-icon">📂</span>
+                </button>
+              )}
+            </>
           }
         >
           <ArtifactList artifacts={item.artifacts} onRemove={(file) => void act(api.removeArtifact(item.id, file))} />
           <FileRows item={item} openFile={openFile} />
           <LinkChips links={urls} onRemove={remove} />
-          {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add.</p>}
-          <AddLink item={item} placeholder="Add a link: paste it, a name before it if you like" onError={onError} />
+          {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add with + on this header.</p>}
         </Stage>
       )}
 
       {reached >= 2 && (
-        <Stage stage="execution" current={stage} count={tickets.length}>
+        <Stage stage="execution" current={stage} count={tickets.length} action={<HeaderAdd label="Link a Jira ticket" onClick={() => setAddingLink('jira')} />}>
           <LinkChips links={tickets} onRemove={remove} />
-          {tickets.length === 0 && <p className="muted small">The Jira tickets that carry the work out.</p>}
-          <AddLink item={item} placeholder="Jira key (SNAP-123) or Jira link" onError={onError} jira />
+          {tickets.length === 0 && <p className="muted small">The Jira tickets that carry the work out: + on this header links one.</p>}
           {open && !creating && (
             <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
               Create in Jira
@@ -141,6 +130,18 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
           {reached === 0 && <span className="muted small">Explore it before you work on it.</span>}
         </div>
       )}
+      {addingLink && (
+        <LinkDialog
+          title={addingLink === 'jira' ? 'Link a Jira ticket' : 'Add a link'}
+          jira={addingLink === 'jira'}
+          close={() => setAddingLink(null)}
+          save={(url, name) => {
+            const link = addingLink === 'jira' ? linkFromText(url) : webLink(name ? `${name} ${url}` : url);
+            if (!link || (addingLink === 'jira' && link.type !== 'jira')) return Promise.reject(new Error(addingLink === 'jira' ? 'That isn’t a Jira key (SNAP-123) or a Jira link.' : 'That isn’t a web link (https://…).'));
+            return api.addLink(item.id, link);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -167,34 +168,24 @@ function Stage({ stage, title = STAGE_TITLES[stage], current, count, action, ope
   );
 }
 
-/**
- * A box to link something: Enter adds it. `jira`: only Jira keys and links. Otherwise a web link, with
- * anything typed before it as its name ("Budget sheet https://…"): on a thread it becomes an artifact.
- */
-function AddLink({ item, placeholder, onError, jira }: { item: Item; placeholder: string; onError: (m: string | null) => void; jira?: boolean }) {
-  const [text, setText] = useState('');
-  const add = () => {
-    const link = jira ? linkFromText(text) : webLink(text);
-    if (!link || (jira && link.type !== 'jira')) {
-      onError(jira ? 'Paste a Jira key (SNAP-123) or a Jira link.' : 'Paste a web link (https://…).');
-      return;
-    }
-    void reportTo(onError)(api.addLink(item.id, link)).then(() => setText(''));
-  };
+/** A + on a stage's header, shown when you point at it; it unfolds the stage too, to show what's added. */
+function HeaderAdd({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <input
-      className="stage-add"
-      value={text}
-      placeholder={placeholder}
-      aria-label={placeholder}
-      onChange={(e) => setText(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && text.trim()) {
-          e.preventDefault();
-          add();
-        }
+    <button
+      type="button"
+      className="node-add stage-action"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        const details = e.currentTarget.closest('details');
+        if (details) details.open = true;
+        onClick();
       }}
-    />
+    >
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+        <path d="M5 1v8M1 5h8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    </button>
   );
 }
 

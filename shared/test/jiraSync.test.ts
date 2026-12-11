@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../items.ts';
 import type { JiraTicket, StatusCategory } from '../jira.ts';
-import { inboxKeys, syncItems } from '../jiraSync.ts';
+import { artifactKeys, inboxKeys, syncItems } from '../jiraSync.ts';
 
 const NOW = new Date('2026-12-09T20:00:00Z');
 
@@ -88,5 +88,10 @@ describe('inboxKeys', () => {
       t('S-7', 'new'),
     );
     expect(inboxKeys(tickets, [item('a', ['S-3'])], new Set(['S-7']))).toEqual(['S-2', 'S-1']);
+  });
+  it('fetches the tickets artifacts point at, without linking them', () => {
+    const art = (url: string) => ({ file: 'artifacts/a.md', title: 'a', url, about: '', at: null });
+    const t = item('t', [], { kind: 'thread', artifacts: [art('https://x.atlassian.net/browse/SNAP-9'), art('https://example.com/doc')] });
+    expect([...artifactKeys([t])]).toEqual(['SNAP-9']);
   });
 });

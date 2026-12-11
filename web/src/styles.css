@@ -755,7 +755,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .stage-section.current .stage-name { color: var(--c); font-weight: 700; }
 .stage-section > summary .count { margin-left: auto; font-size: 12px; }
 .stage-section > summary { align-items: center; }
-.stage-actions { display: inline-flex; visibility: hidden; margin-left: auto; }
+.stage-actions { display: inline-flex; gap: 4px; visibility: hidden; margin-left: auto; }
 .stage-section > summary .stage-actions + .count { margin-left: 0; }
 .stage-section > summary:hover .stage-actions, .stage-actions:focus-within { visibility: visible; }
 .stage-action { opacity: 1; margin: -3px 0; }

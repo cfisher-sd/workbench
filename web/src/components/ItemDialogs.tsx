@@ -207,3 +207,40 @@ export function ConfirmDialog({ title, children, yes = 'Delete', close, confirm 
     </Dialog>
   );
 }
+
+/**
+ * Asks for a link and hands it to `save`. `jira`: a Jira key or link, nothing else. Otherwise a web link
+ * with an optional name (without one, it's named from its address, or for a Jira ticket its summary).
+ */
+export function LinkDialog({ title, jira, close, save }: { title: ReactNode; jira?: boolean; close: () => void; save: (url: string, name: string) => Promise<unknown> }) {
+  const [url, setUrl] = useState('');
+  const [name, setName] = useState('');
+  const { busy, error, run } = useAction();
+  const go = async () => {
+    if (!url.trim() || busy) return;
+    if ((await run(async () => (await save(url.trim(), name.trim()), true))) === true) close();
+  };
+  return (
+    <Dialog title={title} close={close} onSubmit={() => void go()}>
+      <label className="field">
+        <span>{jira ? 'Jira key or link' : 'Link'}</span>
+        <input autoFocus value={url} maxLength={2000} onChange={(e) => setUrl(e.target.value)} placeholder={jira ? 'SNAP-123, or paste its link' : 'https://…'} />
+      </label>
+      {!jira && (
+        <label className="field">
+          <span>Name (optional)</span>
+          <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Named from its address if you leave this" />
+        </label>
+      )}
+      {error && <p className="error">{error}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={close}>
+          Cancel
+        </button>
+        <button type="submit" className="btn primary" disabled={!url.trim() || busy}>
+          {busy ? 'Adding…' : 'Add'}
+        </button>
+      </div>
+    </Dialog>
+  );
+}

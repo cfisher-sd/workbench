@@ -47,7 +47,9 @@ export function parseArtifact(file: string, text: string, at: string | null = nu
   const name = file.slice(file.lastIndexOf('/') + 1).replace(/\.md$/i, '').replace(/[-_]+/g, ' ');
   const link = /^https?:\/\/\S+$/i.test(url) ? url : null;
   const stored = str('title');
-  const title = link && (!stored || stored === siteOf(link) || stored === hostOf(link)) ? titleFromUrl(link) : stored || name;
+  // Named only after its site (or, for a Jira ticket, the word in its path): named from its link instead.
+  const generic = !stored || stored === siteOf(link ?? '') || stored === hostOf(link ?? '') || (link !== null && jiraKeyOf(link) !== null && ['jira', 'browse'].includes(stored.toLowerCase()));
+  const title = link && generic ? titleFromUrl(link) : stored || name;
   return {
     file,
     title: title.slice(0, 300),
@@ -141,7 +143,15 @@ export function markdownTitle(text: string): string | null {
  * A name for a link nobody named, from its address: the last part of its path that reads as words
  * (a Confluence page's "The+Facade+Initiative", a post's "my-great-post"), else its site.
  */
+/** The Jira ticket a link opens (…/browse/SNAP-12, or a board's ?selectedIssue=SNAP-12), or null. */
+export function jiraKeyOf(url: string): string | null {
+  const m = /\/browse\/([A-Z][A-Z0-9]{1,9}-\d{1,7})(?:[/?#]|$)/.exec(url) ?? /[?&]selectedIssue=([A-Z][A-Z0-9]{1,9}-\d{1,7})(?:&|#|$)/.exec(url);
+  return m ? m[1]! : null;
+}
+
 export function titleFromUrl(url: string): string {
+  const key = jiraKeyOf(url);
+  if (key) return key;
   let u: URL;
   try {
     u = new URL(url);

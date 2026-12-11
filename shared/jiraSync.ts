@@ -9,6 +9,7 @@
 // Tickets Jira can't find don't count either way.
 
 import type { JiraTicket } from './jira.ts';
+import { jiraKeyOf } from './artifacts.ts';
 import type { Item } from './items.ts';
 
 const HISTORY_MAX = 100;
@@ -64,6 +65,11 @@ export function syncItems(items: readonly Item[], tickets: Readonly<Record<strin
     return { ...next, history: [...item.history, ...log.map((text) => ({ at, text }))].slice(-HISTORY_MAX) };
   });
   return { items: out, changed };
+}
+
+/** Jira tickets that items' artifacts point at (a pasted ticket link): fetched to name them, not linked. */
+export function artifactKeys(items: readonly Item[]): Set<string> {
+  return new Set(items.flatMap((i) => i.artifacts.flatMap((a) => (a.url && jiraKeyOf(a.url) ? [jiraKeyOf(a.url)!] : []))));
 }
 
 /** Jira keys linked from any item. */

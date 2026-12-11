@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artifactRecord, markdownTitle, parseArtifact, publishedArtifact, siteOf, titleFromUrl } from '../artifacts.ts';
+import { artifactRecord, jiraKeyOf, markdownTitle, parseArtifact, publishedArtifact, siteOf, titleFromUrl } from '../artifacts.ts';
 
 describe('artifact records', () => {
   it('reads a title, a link and what it is', () => {
@@ -60,12 +60,22 @@ describe('naming a link nobody named', () => {
     expect(parseArtifact('artifacts/x.md', '---\ntitle: claude.ai\nurl: https://claude.ai/artifact/PFfPADdfzQev\n---\n').title).toBe('claude.ai');
   });
 
+  it('names a Jira ticket’s link by its key, even one recorded as “jira”', () => {
+    const url = 'https://seconddinner.atlassian.net/jira/browse/SNAP-66358';
+    expect(jiraKeyOf(url)).toBe('SNAP-66358');
+    expect(jiraKeyOf('https://x.atlassian.net/jira/software/projects/SNAP/boards/1?selectedIssue=SNAP-7')).toBe('SNAP-7');
+    expect(jiraKeyOf('https://example.com/covid-19-report')).toBeNull();
+    expect(titleFromUrl(url)).toBe('SNAP-66358');
+    expect(parseArtifact('artifacts/jira.md', `---\ntitle: jira\nurl: ${url}\n---\n`).title).toBe('SNAP-66358');
+    expect(parseArtifact('artifacts/x.md', `---\ntitle: Budget ticket\nurl: ${url}\n---\n`).title).toBe('Budget ticket');
+  });
+
   it('takes the words at the end of its address, else its site', () => {
     expect(titleFromUrl('https://seconddinner.atlassian.net/wiki/spaces/SNAP/pages/3315597327/The+Facade+Initiative')).toBe('The Facade Initiative');
     expect(titleFromUrl('https://blog.example.com/2026/12/my-great-post.html')).toBe('my great post');
     expect(titleFromUrl('https://www.notion.so/Kitchen%20budget-1a2b3c')).toBe('Kitchen budget 1a2b3c');
     expect(titleFromUrl('https://docs.google.com/document/d/1AbCdEfGhIjKlMnOp/edit')).toBe('docs.google.com');
     expect(titleFromUrl('https://claude.ai/artifact/PFfPADdfzQevNq7FXUyEwi')).toBe('claude.ai');
-    expect(titleFromUrl('https://seconddinner.atlassian.net/browse/SNAP-12')).toBe('seconddinner.atlassian.net');
+    expect(titleFromUrl('https://seconddinner.atlassian.net/browse/SNAP-12')).toBe('SNAP-12');
   });
 });

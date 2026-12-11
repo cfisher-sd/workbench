@@ -2,7 +2,7 @@
 // reads issues, and never changes anything in Jira.
 
 import { adfToText, emptyJiraState, normalizeTicket, ticketUrl, type JiraState, type JiraTicket, type JiraTransition, type NewTicket, type StatusCategory, type TicketDetails } from '../../shared/jira.ts';
-import { inboxKeys, linkedKeys, syncItems } from '../../shared/jiraSync.ts';
+import { artifactKeys, inboxKeys, linkedKeys, syncItems } from '../../shared/jiraSync.ts';
 import type { Settings } from '../../shared/settings.ts';
 import { Backoff } from './google.ts';
 import type { ItemStore } from './items.ts';
@@ -324,7 +324,9 @@ export class JiraService {
       const me = await client.myself();
       const assigned = await client.search(ASSIGNED_JQL, me.accountId, MAX_ASSIGNED);
       const assignedKeys = new Set(assigned.map((t) => t.key));
-      const linked = [...linkedKeys(this.deps.items.list())].filter((k) => !assignedKeys.has(k));
+      const list = this.deps.items.list();
+      // Tickets items link, and tickets their artifacts point at (to show their names).
+      const linked = [...new Set([...linkedKeys(list), ...artifactKeys(list)])].filter((k) => !assignedKeys.has(k));
       const { found, missing } = await client.issues(linked, me.accountId);
 
       const previous = this.state.tickets;

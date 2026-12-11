@@ -10,7 +10,7 @@ import { localDay, pathOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
-import { publishedArtifact } from '../../shared/artifacts.ts';
+import { jiraKeyOf, publishedArtifact } from '../../shared/artifacts.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
@@ -529,7 +529,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       body.url = ticketUrl(settings.get().jira.site, body.key.toUpperCase());
     }
     const item = await items.addLink(req.params.id, body);
-    if (body.type === 'jira') void jiraSvc.sync();
+    // A ticket linked, or a ticket's web link pasted as an artifact: fetch it now to show its name.
+    if (body.type === 'jira' || (body.type === 'url' && typeof body.url === 'string' && jiraKeyOf(body.url))) void jiraSvc.sync();
     return item;
   });
   app.post<{ Params: { id: string } }>('/api/items/:id/flag/clear', async (req) => items.clearFlag(req.params.id));

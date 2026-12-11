@@ -205,10 +205,12 @@ retitled if it's republished under a new name. The chat is told to add the line 
 record anything it makes elsewhere (a Google Doc, say) itself, and not to keep a copy of the page. Workbench lists them in a thread's **Exploration** and an initiative's **Artifacts**, each
 its title (opening its link) and that line. Pointing at Exploration's header shows 📂, which opens the thread's folder in Finder. `artifacts/` is never read as an item, nor are its records
 listed as files.
-A web link added to a thread or initiative (in Exploration's box: paste it, with a name before it if
-you like, `Budget sheet https://…`) becomes one of its artifacts too, named after its site if you gave
-no name. Each artifact shows the line on what it is, or else its site and when it was recorded; × on
-one sends its record to `.trash` in the projects folder.
+A web link added to a thread or initiative (**+** on Exploration's header opens a dialog: the link, and
+a name if you like) becomes one of its artifacts too, named from its address if you gave no name. A
+Jira ticket's link is named by its key, and shows the ticket's summary, with its key, status and
+assignee under it: Workbench fetches tickets that artifacts point at with the others (without linking
+them, so they don't close anything). Each other artifact shows the line on what it is, or else its site
+and when it was recorded; × on one sends its record to `.trash` in the projects folder.
 
 **Simple tasks** (reminders, to-dos) are a folder's `tasks.md`: one per line, `- [ ] text`, ticked as
 `- [x] text`, nothing else on the line (no dates, links or Jira). A project, initiative or thread lists
@@ -261,9 +263,9 @@ files, so it doesn't move a thread along.
     and the first is the text before any; a chat's `##` headings show up as sections too. Text is saved
     when you leave its box. An initiative's **Children** come next (always unfolded,
     in violet and marked when it's a parent, with the add box). **Exploration** (its artifacts, web links
-    included, Enter in its box adding one, and its files, newest first, a markdown file by its first
+    included, **+** on its header adding one in a dialog, and its files, newest first, a markdown file by its first
     heading with its name and when it changed under it) and **Execution** (its Jira tickets with their
-    live status, a box for a key or Jira link, and Create in Jira) stay hidden until you open them:
+    live status, **+** on its header linking one by key or link in a dialog, and Create in Jira) stay hidden until you open them:
     **Explore** opens exploration, and then **Work** opens execution (Work can't be pressed until it's
     explored). How far it's opened is kept as `stage:` in its `about.md`. A stage also shows by itself
     once it has what it holds: a chat, an artifact or a file opens exploration, a linked Jira ticket
