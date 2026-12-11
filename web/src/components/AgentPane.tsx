@@ -31,7 +31,7 @@ function ExploreIcon({ size = 40 }: { size?: number }) {
 /**
  * The third panel, for a thread or initiative: its one chat with Claude, in its folder (a thread's to
  * explore it, an initiative's to plan it). Until then the space is held by a dashed box with Explore or
- * Plan in it; after, it's the chat's terminal, with Stop, Close and Resume.
+ * Plan in it; after, it's the chat's terminal, with Close and Resume (Esc in the terminal interrupts Claude).
  */
 export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) {
   const planning = item.kind === 'initiative';
@@ -76,14 +76,9 @@ export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) 
         {chat.activity === 'needs-you' && chat.activityNote && <span className="small muted agent-note">{chat.activityNote}</span>}
         <span className="agent-bar-gap" />
         {chat.terminal ? (
-          <>
-            <button type="button" className="btn small" disabled={busy} title="Interrupt what Claude is doing (Esc). It stays running." onClick={() => void act(() => api.interruptClaude(chat.id))}>
-              Stop
-            </button>
-            <button type="button" className="btn small" disabled={busy} title="End Claude. The conversation is saved; Resume picks it up." onClick={() => void act(() => api.closeClaude(chat.id))}>
-              Close
-            </button>
-          </>
+          <button type="button" className="btn small" disabled={busy} title="End Claude. The conversation is saved; Resume picks it up." onClick={() => void act(() => api.closeClaude(chat.id))}>
+            Close
+          </button>
         ) : (
           <button type="button" className="btn small primary" disabled={busy} onClick={() => void explore()}>
             Resume

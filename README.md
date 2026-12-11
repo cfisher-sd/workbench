@@ -230,8 +230,8 @@ Tasks, and every item's history and flags, stay in the database.
   - **The agent**, a third panel, comes with a selected thread or initiative (with its own divider; the
     inspector's width is kept too). Each has one chat with Claude, in its folder. Until it starts, the
     panel is a dashed space: **Explore** for a thread (which then moves to exploration), **Plan** for an
-    initiative. From then on it's that chat's terminal, with Stop, Close, Resume and ⤢ to open it on
-    the Assistant tab, where it's listed like any chat. Claude is told to save what's worth keeping in
+    initiative. From then on it's that chat's terminal, with Close, Resume and ⤢ to open it on
+    the Assistant tab, where it's listed like any chat (Esc in the terminal interrupts Claude). Claude is told to save what's worth keeping in
     the folder, keep the description (the body of `thread.md` or `initiative.md`) current, and make new
     threads or sub-initiatives with the connector's `add_item` (without asking). A thread's chat
     explores that one line of work in depth; an initiative's plans: where it stands, what's missing and
