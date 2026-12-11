@@ -758,6 +758,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 .stage-action { opacity: 1; margin: -3px 0; }
 .stage-body { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 4px 16px 18px 34px; }
 .stage-body > .field, .stage-body > .file-list, .stage-body > .stage-add { align-self: stretch; }
+/* Concept's description runs the panel's full width, in line with the task box above. */
+.stage-concept > .stage-body { padding-left: 16px; }
+.stage-concept > .stage-body > .field { width: 100%; margin: 0; }
+.stage-concept textarea.grow { width: 100%; box-sizing: border-box; }
 .stage-body .file-list { margin: 0; max-height: none; display: flex; flex-direction: column; gap: 6px; }
 .artifact-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; align-self: stretch; }
 .artifact-list li { display: flex; gap: 8px; align-items: baseline; }
