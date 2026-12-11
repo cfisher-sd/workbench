@@ -191,7 +191,7 @@ Tracked tasks (below), and every item's history and flags, stay in the database.
 **Simple tasks** (reminders, to-dos) are a folder's `tasks.md`: one per line, `- [ ] text`, ticked as
 `- [x] text`, nothing else on the line (no dates, links or Jira). A project, initiative or thread lists
 them in its inspector, in the file's order: tick one, double-click to reword it, × to remove it, or add
-one at the bottom. Anything else in the file (headings, prose) is left alone; Workbench changes only the
+one at the bottom with Enter. The header shows how many are done of how many. Anything else in the file (headings, prose) is left alone; Workbench changes only the
 line it means, and refuses (asking you to look again) if that line changed underneath it. Edit the file
 yourself or let a chat do it: it's told that's where its tasks go. `tasks.md` isn't one of a thread's
 files, so it doesn't move a thread along.
@@ -203,7 +203,7 @@ files, so it doesn't move a thread along.
   asks for a name and makes a new project. Open projects are also listed under the tab in the sidebar.
   Initiatives outside any project (Jira makes them that way) get a **No project** panel.
 - **A project** (its panel, or its name in the sidebar) opens as two panels under a header in its
-  colour (with 📂 for its folder in Finder), each scrolling on its own above a faint footer naming it.
+  colour, each scrolling on its own above a faint footer naming it.
   Drag the divider between them to size the explorer (at least 200px; arrow keys move it too, and a
   double-click resets it); the width is kept.
   - **The explorer**, on the left, is laid out like its folder: the project, its initiatives, their
@@ -213,7 +213,8 @@ files, so it doesn't move a thread along.
     in their colour; a needle and thread for a thread, in its stage's colour (grey concept, blue
     exploration, green execution), the stage named only when you point at it. The icons show in the inspector and
     breadcrumbs too.
-    Pointing at a row highlights it and shows a **+**: it opens a dialog to add something under it,
+    Pointing at a row highlights it and shows, over its right end, **📂** (its folder in Finder) and
+    **+**, which opens a dialog to add something under it,
     picking what when there's a choice (an initiative in a project; a thread or sub-initiative in an
     initiative). What you add is selected.
     **Drag** an initiative or thread onto the project or an initiative to move it there (its folder
@@ -221,7 +222,7 @@ files, so it doesn't move a thread along.
     onto the top or bottom half of another thread to put it just before or after it (a line shows
     where), under that thread's initiative if it's another one.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
-    holds ✎ to rename it in a dialog, its 📂, and ⤢ for an initiative): a thread's stage as a pill in
+    holds ✎ to rename it in a dialog, and ⤢ for an initiative): a thread's stage as a pill in
     its colour, its description (saved when you leave the box), its **Tasks** (its `tasks.md`), what's inside
     it (press one to go there), an add box (an initiative in a project; a thread or sub-initiative in an
     initiative), its **Tracked tasks** from the database (only if it has any; make them on the Tasks
@@ -230,7 +231,7 @@ files, so it doesn't move a thread along.
     **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder
     goes to `.trash` in the projects folder with everything in it, and its tasks move up to the nearest
     initiative (or to Tasks). Afterwards what held it is selected.
-    Its folder is the 📂 in the breadcrumb, and where it sits is changed by dragging, so neither shows
+    Its folder is the 📂 on its explorer row, and where it sits is changed by dragging, so neither shows
     there (only an initiative outside any project has **Under**, to move it into one). A project has no
     target date, importance or keep-open box (those belong to its initiatives), nor has an initiative a
     keep-open box.
@@ -258,7 +259,7 @@ files, so it doesn't move a thread along.
   in **Concept**, **Exploration** and **Execution** columns, and its open tasks beside them. Drag an
   thread to another column to set its stage (back to the worked-out one clears it). A thread in a
   sub-initiative names it.
-- **Breadcrumbs** are the bar at the top of Projects, a project and an initiative: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with the buttons for what's shown in it (✎ rename, on a project, initiative or thread; 📂 its folder; ⤢ an initiative's threads by stage; ✎ opens its details on that board): **Projects › the project ›
+- **Breadcrumbs** are the bar at the top of Projects, a project and an initiative: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with the buttons for what's shown in it (✎ rename, on a project, initiative or thread; ⤢ an initiative's threads by stage; on that board, 📂 its folder and ✎ its details): **Projects › the project ›
   each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
 - **Tasks** (the tab; tracked tasks, in the database, with dates, Jira tickets and links) are short-term: tasks not under anything, grouped **Due now** (today or overdue),
   **Upcoming** and **No date** (your order, ↑ ↓), plus what you finished or dropped in the last 2 weeks.

@@ -136,7 +136,6 @@ function ProjectBoard({ project, target, items, sessions }: { project: Item | nu
               <button type="button" className="btn small icon-btn" title="Rename" aria-label={`Rename ${at.title}`} onClick={() => setRenaming(at)}>
                 ✎
               </button>
-              <RevealButton item={at} onError={setError} />
             </>
           ) : undefined
         }

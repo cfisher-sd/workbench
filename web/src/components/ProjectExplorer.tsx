@@ -195,12 +195,12 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
                     <ItemIcon item={project} />
                     <span className="node-title">{project.title}</span>
                   </button>
-                  <AddButton item={project} onAdd={setAdding} />
+                  <RowActions item={project} onAdd={setAdding} onError={setError} />
                 </div>
               </li>
             )}
             {top.map((i) => (
-              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} drag={drag} lights={lights} />
+              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} onError={setError} drag={drag} lights={lights} />
             ))}
             {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
           </ul>
@@ -368,13 +368,31 @@ function ChatDot({ light, inside }: { light: ChatLight; inside?: boolean }) {
   return <span className={`chat-dot light-${light}${inside ? ' inside' : ''}`} role="img" aria-label={label} title={label} />;
 }
 
-/** The + on an explorer row (shown on hover): adds a child, in a dialog. Nothing for what can't hold anything, or is finished. */
-function AddButton({ item, onAdd }: { item: Item; onAdd: (item: Item) => void }) {
-  if (item.status !== 'open' || !(['initiative', 'thread'] as const).some((k) => canHold(item.kind, k))) return null;
+/**
+ * A row's buttons, shown on hover over its right end (so its lights line up whether it has them or not):
+ * 📂 opens its folder in Finder; + adds a child in a dialog (not for what can't hold one, or is finished).
+ */
+function RowActions({ item, onAdd, onError }: { item: Item; onAdd: (item: Item) => void; onError: (m: string | null) => void }) {
+  const canAdd = item.status === 'open' && (['initiative', 'thread'] as const).some((k) => canHold(item.kind, k));
   return (
-    <button type="button" className="node-add" aria-label={`Add to ${item.title}`} title={`Add to ${item.title}`} onClick={() => onAdd(item)}>
-      +
-    </button>
+    <span className="node-actions">
+      {item.path && (
+        <button
+          type="button"
+          className="node-add"
+          aria-label={`Open ${item.title}’s folder`}
+          title={`Open its folder in Finder: ${item.path}`}
+          onClick={() => api.revealItem(item.id).then(() => onError(null), (e: Error) => onError(e.message))}
+        >
+          <span className="node-add-icon">📂</span>
+        </button>
+      )}
+      {canAdd && (
+        <button type="button" className="node-add" aria-label={`Add to ${item.title}`} title={`Add to ${item.title}`} onClick={() => onAdd(item)}>
+          +
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -388,6 +406,7 @@ function Node({
   flip,
   openFile,
   onAdd,
+  onError,
   drag,
   lights,
 }: {
@@ -400,6 +419,7 @@ function Node({
   flip: (id: string) => void;
   openFile: (thread: Item, path: string) => void;
   onAdd: (item: Item) => void;
+  onError: (m: string | null) => void;
   drag: Drag;
   lights: ReturnType<typeof chatLights>;
 }) {
@@ -431,7 +451,7 @@ function Node({
           {lights.own.has(item.id) && <ChatDot light={lights.own.get(item.id)!} />}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}
         </button>
-        <AddButton item={item} onAdd={onAdd} />
+        <RowActions item={item} onAdd={onAdd} onError={onError} />
       </div>
       {open && (
         <ul role="group">
@@ -449,7 +469,7 @@ function Node({
                   </div>
                 </li>
               ))
-            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={onAdd} drag={drag} lights={lights} />)}
+            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={onAdd} onError={onError} drag={drag} lights={lights} />)}
         </ul>
       )}
     </li>

@@ -29,13 +29,18 @@ export function TaskList({ item, onError }: { item: Item; onError: (m: string | 
   };
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    if (text.trim() && (await run({ op: 'add', text }))) setText('');
+    if (!busy && text.trim() && (await run({ op: 'add', text }))) setText('');
   };
 
   return (
     <section className="inspect-section task-list">
-      <h3>
-        Tasks {tasks.length > 0 && <span className="count">{open}</span>}
+      <h3 className="task-list-head">
+        <span>Tasks</span>
+        {tasks.length > 0 && (
+          <span className="task-tally" aria-label={`${tasks.length - open} of ${tasks.length} done`}>
+            {tasks.length - open}/{tasks.length}
+          </span>
+        )}
       </h3>
       {tasks.length > 0 && (
         <ul className="checklist">
@@ -46,10 +51,7 @@ export function TaskList({ item, onError }: { item: Item; onError: (m: string | 
       )}
       {item.status === 'open' && (
         <form className="checklist-add" onSubmit={add}>
-          <input value={text} maxLength={TASK_MAX} placeholder="Add a task" aria-label="Add a task" onChange={(e) => setText(e.target.value)} />
-          <button type="submit" className="btn small" disabled={busy || !text.trim()}>
-            Add
-          </button>
+          <input value={text} maxLength={TASK_MAX} placeholder="Add a task, then Enter" aria-label="Add a task" onChange={(e) => setText(e.target.value)} />
         </form>
       )}
     </section>
