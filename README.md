@@ -223,11 +223,17 @@ files, so it doesn't move a thread along.
     where), under that thread's initiative if it's another one.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
     holds ✎ to rename it in a dialog): a thread's stage as a pill in
-    its colour, its description (saved when you leave the box), its **Tasks** (its `tasks.md`), what's inside
-    it (press one to go there), an add box (an initiative in a project; a thread or sub-initiative in an
-    initiative), its **Tracked tasks** from the database (only if it has any; make them on the Tasks
-    tab), and the rest of its details: dates, stage,
-    a thread's files, links, and Chat, Start session, Create in Jira, Wrap up, done, drop or delete.
+    its colour, its **Tasks** (its `tasks.md`), then its description (saved when you leave the box),
+    what's inside it (press one to go there), an add box (an initiative in a project; a thread or
+    sub-initiative in an initiative), and the rest of its details: dates, stage, links, and Chat, Start
+    session, Create in Jira, Wrap up, done, drop or delete.
+    A **thread** shows its tasks first (a reminder belongs to no one stage), then three sections, one per
+    stage, each folded to its name and a count except the stage it's in now, which is open and in its
+    colour: **Concept** holds its description; **Exploration** its files and web links (Enter in its box
+    adds one); **Execution** its Jira tickets with their live status, a box for a key or Jira link, and
+    Create in Jira. Its details then hold only the rest.
+    Tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and still on
+    the Tasks tab.
     **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder
     goes to `.trash` in the projects folder with everything in it, and its tasks move up to the nearest
     initiative (or to Tasks). Afterwards what held it is selected.

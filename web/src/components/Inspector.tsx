@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { childrenOf, dueLabel, lifecycleOf, LIFECYCLES, type Item } from '../../../shared/items.ts';
+import { dueLabel, lifecycleOf, LIFECYCLES, type Item } from '../../../shared/items.ts';
 import { folderChildren } from '../../../shared/projects.ts';
 import { api } from '../api.ts';
 import { showItem } from '../route.ts';
@@ -9,16 +9,15 @@ import { DescriptionField, ItemDetail } from './ItemDetail.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
 import { StageCounts } from './StageCounts.tsx';
 import { TaskList } from './TaskList.tsx';
-import { TaskRow } from './TaskRow.tsx';
+import { ThreadStages } from './ThreadStages.tsx';
 
-/** The inspector for one project, initiative or thread: its header, details, what's under it, and its tasks. */
+/**
+ * The inspector for one project, initiative or thread: its tasks, its description (a thread's in its
+ * concept stage, beside its exploration and execution), what's under it, and its details.
+ */
 export function Inspector({ item, items, now, onError, openFile }: { item: Item; items: Item[]; now: Date; onError: (m: string | null) => void; openFile: (path: string) => void }) {
-  const [openTask, setOpenTask] = useState<string | null>(null);
   const stage = item.kind === 'thread' ? lifecycleOf(item) : null;
   const under = folderChildren(items, item.id);
-  const tasks = childrenOf(items, item.id).filter((t) => t.kind === 'task');
-  const openTasks = tasks.filter((t) => t.status === 'open');
-  const closedTasks = tasks.filter((t) => t.status !== 'open');
   return (
     <div className="inspect">
       <div className="inspect-meta">
@@ -34,11 +33,20 @@ export function Inspector({ item, items, now, onError, openFile }: { item: Item;
         <FlagNote item={item} />
       </div>
 
-      <section className="inspect-section">
-        <DescriptionField item={item} onError={onError} rows={item.kind === 'task' ? 3 : 6} />
-      </section>
-
-      <TaskList item={item} onError={onError} />
+      {item.kind === 'thread' ? (
+        <>
+          {/* Tasks first: reminders belong to no one stage. */}
+          <TaskList item={item} onError={onError} />
+          <ThreadStages item={item} onError={onError} openFile={openFile} />
+        </>
+      ) : (
+        <>
+          <section className="inspect-section">
+            <DescriptionField item={item} onError={onError} rows={6} />
+          </section>
+          <TaskList item={item} onError={onError} />
+        </>
+      )}
 
       {under.length > 0 && (
         <section className="inspect-section">
@@ -65,33 +73,7 @@ export function Inspector({ item, items, now, onError, openFile }: { item: Item;
         </div>
       )}
 
-      {/* Tasks from the database (dated, Jira-linked): made on the Tasks tab now, shown where they are. */}
-      {item.kind !== 'project' && tasks.length > 0 && (
-        <section className="inspect-section">
-          <h3 title="Tasks with dates, Jira tickets and links, from the Tasks tab">
-            Tracked tasks <span className="count">{openTasks.length}</span>
-          </h3>
-          {openTasks.length > 0 && (
-            <ul className="tasks">
-              {openTasks.map((t) => (
-                <TaskRow key={t.id} task={t} items={items} now={now} open={openTask === t.id} toggle={() => setOpenTask(openTask === t.id ? null : t.id)} onError={onError} showParent={false} />
-              ))}
-            </ul>
-          )}
-          {closedTasks.length > 0 && (
-            <details className="done-list nested">
-              <summary>
-                Done and dropped <span className="count">{closedTasks.length}</span>
-              </summary>
-              <ul className="tasks">
-                {closedTasks.map((t) => (
-                  <TaskRow key={t.id} task={t} items={items} now={now} open={openTask === t.id} toggle={() => setOpenTask(openTask === t.id ? null : t.id)} onError={onError} showParent={false} />
-                ))}
-              </ul>
-            </details>
-          )}
-        </section>
-      )}
+      {/* Tracked tasks (dated, Jira-linked, from the Tasks tab) are kept but not shown here for now. */}
 
       <section className="inspect-section">
         <h3>Details</h3>

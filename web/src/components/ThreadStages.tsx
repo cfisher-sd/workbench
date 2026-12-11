@@ -1,0 +1,101 @@
+import { useState, type ReactNode } from 'react';
+import { lifecycleOf, LIFECYCLES, type Item, type Lifecycle } from '../../../shared/items.ts';
+import { api } from '../api.ts';
+import { reportTo } from '../useAction.ts';
+import { CreateTicket } from './CreateTicket.tsx';
+import { DescriptionField, linkFromText } from './ItemDetail.tsx';
+import { LinkChips } from './LinkChips.tsx';
+
+/**
+ * A thread in its three stages, each holding what that stage produces: concept its description;
+ * exploration its files and web links; execution its Jira tickets. The stage it's in starts unfolded.
+ */
+export function ThreadStages({ item, onError, openFile }: { item: Item; onError: (m: string | null) => void; openFile: (path: string) => void }) {
+  const stage = lifecycleOf(item);
+  const act = reportTo(onError);
+  const remove = (id: string) => act(api.removeLink(item.id, id));
+  const urls = item.links.filter((l) => l.type === 'url');
+  const tickets = item.links.filter((l) => l.type === 'jira');
+  const [creating, setCreating] = useState(false);
+  const open = item.status === 'open';
+
+  return (
+    <div className="stages" key={stage}>
+      <Stage stage="concept" current={stage} count={item.notes.trim() ? null : 0}>
+        <DescriptionField item={item} onError={onError} rows={6} />
+      </Stage>
+
+      <Stage stage="exploration" current={stage} count={item.files.length + urls.length}>
+        {item.files.length > 0 && (
+          <ul className="file-list small">
+            {item.files.map((f) => (
+              <li key={f}>
+                <button type="button" className="file-link" onClick={() => openFile(f)}>
+                  📄 {f}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <LinkChips links={urls} onRemove={remove} />
+        {item.files.length + urls.length === 0 && <p className="muted small">Notes, plans and artifacts: what its chat writes in its folder, or links you add.</p>}
+        <AddLink item={item} placeholder="A web link: a doc, an artifact, a thread" onError={onError} />
+      </Stage>
+
+      <Stage stage="execution" current={stage} count={tickets.length}>
+        <LinkChips links={tickets} onRemove={remove} />
+        {tickets.length === 0 && <p className="muted small">The Jira tickets that carry the work out.</p>}
+        <AddLink item={item} placeholder="Jira key (SNAP-123) or Jira link" onError={onError} jira />
+        {open && !creating && (
+          <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
+            Create in Jira
+          </button>
+        )}
+        {creating && <CreateTicket item={item} onCancel={() => setCreating(false)} onDone={() => setCreating(false)} />}
+      </Stage>
+    </div>
+  );
+}
+
+/** One stage, folded to its title and a count unless it's the thread's stage now. `count` null: no count. */
+function Stage({ stage, current, count, children }: { stage: Lifecycle; current: Lifecycle; count: number | null; children: ReactNode }) {
+  const title = LIFECYCLES.find((l) => l.stage === stage)!.title;
+  return (
+    <details className={`stage-section stage-${stage}${stage === current ? ' current' : ''}`} open={stage === current}>
+      <summary>
+        <span className="stage-name">{title}</span>
+        {stage === current && <span className="muted small">now</span>}
+        {count !== null && <span className="count">{count}</span>}
+      </summary>
+      <div className="stage-body">{children}</div>
+    </details>
+  );
+}
+
+/** A box to link something: Enter adds it. `jira`: only Jira keys and links. */
+function AddLink({ item, placeholder, onError, jira }: { item: Item; placeholder: string; onError: (m: string | null) => void; jira?: boolean }) {
+  const [text, setText] = useState('');
+  const add = () => {
+    const link = linkFromText(text);
+    if (!link || (jira && link.type !== 'jira')) {
+      onError(jira ? 'Paste a Jira key (SNAP-123) or a Jira link.' : 'Paste a web link.');
+      return;
+    }
+    void reportTo(onError)(api.addLink(item.id, link)).then(() => setText(''));
+  };
+  return (
+    <input
+      className="stage-add"
+      value={text}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && text.trim()) {
+          e.preventDefault();
+          add();
+        }
+      }}
+    />
+  );
+}

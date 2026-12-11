@@ -52,6 +52,8 @@ export function ItemDetail({
   /** In the inspector: its name is the last breadcrumb (renamed from there) and its description sits at the top. */
   inspector?: boolean;
 }) {
+  // A thread in the inspector shows its links, files and Jira in its stages instead.
+  const staged = inspector && item.kind === 'thread';
   const [title, setTitle] = useState(item.title);
   const [linkText, setLinkText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -162,6 +164,7 @@ export function ItemDetail({
           )}
         </div>
       )}
+      {!staged && (
       <div className="field">
         <span>Links</span>
         <LinkChips links={item.links} onRemove={(id) => act(api.removeLink(item.id, id))} />
@@ -182,19 +185,6 @@ export function ItemDetail({
           </button>
         </div>
       </div>
-      {item.kind === 'thread' && inspector && item.files.length > 0 && (
-        <div className="field">
-          <span>Files</span>
-          <ul className="file-list small">
-            {item.files.map((f) => (
-              <li key={f}>
-                <button type="button" className="file-link" onClick={() => onOpenFile?.(f)}>
-                  📄 {f}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
       )}
       {item.kind !== 'project' && !(inspector && item.kind === 'initiative') && (
         <label className="check small">
@@ -208,7 +198,7 @@ export function ItemDetail({
             Start session
           </button>
         )}
-        {item.status === 'open' && !creating && (
+        {item.status === 'open' && !creating && !staged && (
           <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
             Create in Jira
           </button>
