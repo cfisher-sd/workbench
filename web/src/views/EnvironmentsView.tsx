@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { EnvironmentInfo, ServerProcess, ServerRun } from '../../../shared/environments.ts';
 import { api } from '../api.ts';
 import { ConfirmDialog } from '../components/ItemDialogs.tsx';
@@ -12,23 +12,7 @@ const TerminalPane = lazy(() => import('../components/TerminalPane.tsx').then((m
  * outside Workbench is looked for every few seconds while the tab is open.
  */
 export function EnvironmentsView() {
-  const [envs, setEnvs] = useState<EnvironmentInfo[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const refresh = useCallback(() => api.environments().then(setEnvs, (e: Error) => setError(e.message)), []);
-  useEffect(() => {
-    void refresh();
-    const t = setInterval(() => void refresh(), 3000);
-    return () => clearInterval(t);
-  }, [refresh]);
-  const act = async (p: Promise<unknown>) => {
-    setError(null);
-    try {
-      await p;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-    await refresh();
-  };
+  const { envs, error, act } = useEnvironments();
 
   return (
     <section className="page environments-page">
@@ -50,6 +34,28 @@ export function EnvironmentsView() {
   );
 }
 
+/** The environments, looked at again every few seconds while shown; `act` runs an action, then looks again. */
+export function useEnvironments() {
+  const [envs, setEnvs] = useState<EnvironmentInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(() => api.environments().then(setEnvs, (e: Error) => setError(e.message)), []);
+  useEffect(() => {
+    void refresh();
+    const t = setInterval(() => void refresh(), 3000);
+    return () => clearInterval(t);
+  }, [refresh]);
+  const act = async (p: Promise<unknown>) => {
+    setError(null);
+    try {
+      await p;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    await refresh();
+  };
+  return { envs, error, act, refresh };
+}
+
 const BY: Record<ServerProcess['by'], string> = { workbench: 'started here', rider: 'started in Rider', other: 'started outside Workbench' };
 
 function since(iso: string): string {
@@ -61,13 +67,18 @@ function since(iso: string): string {
   return h < 24 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-function EnvCard({ env, all, act }: { env: EnvironmentInfo; all: EnvironmentInfo[]; act: (p: Promise<unknown>) => Promise<void> }) {
+/**
+ * One environment. `compact` (in a ticket's inspector): no path or run history, and a running server's
+ * output starts folded. `branch`: a branch to point out when it's the one checked out. `extra` goes under
+ * what it's on (a ticket's Test button).
+ */
+export function EnvCard({ env, all, act, compact = false, branch, extra }: { env: EnvironmentInfo; all: EnvironmentInfo[]; act: (p: Promise<unknown>) => Promise<void>; compact?: boolean; branch?: string; extra?: ReactNode }) {
   const [config, setConfig] = useState(() => localStorage.getItem(`workbench.envConfig.${env.id}`) ?? '');
   const chosen = env.configs.includes(config) ? config : (env.configs[0] ?? '');
   const [busy, setBusy] = useState<string | null>(null);
   const [swap, setSwap] = useState<EnvironmentInfo | null>(null);
   const live = env.runs.find((r) => r.live) ?? null;
-  const [showLog, setShowLog] = useState(true);
+  const [showLog, setShowLog] = useState(!compact);
   const [logOf, setLogOf] = useState<string | null>(null);
   const shownRun = env.runs.find((r) => r.id === (logOf ?? live?.id)) ?? null;
   const running = env.server !== null || live !== null;
@@ -87,10 +98,10 @@ function EnvCard({ env, all, act }: { env: EnvironmentInfo; all: EnvironmentInfo
   };
 
   return (
-    <article className={`env-card${running ? ' is-running' : ''}`}>
+    <article className={`env-card${running ? ' is-running' : ''}${compact ? ' compact' : ''}`}>
       <header className="env-head">
         <h2>{env.name}</h2>
-        <code className="path small">{env.path}</code>
+        {!compact && <code className="path small">{env.path}</code>}
       </header>
       <p className="env-line">
         {env.branch ? (
@@ -102,8 +113,10 @@ function EnvCard({ env, all, act }: { env: EnvironmentInfo; all: EnvironmentInfo
         ) : (
           <span className="muted">Git couldn’t say what it’s on.</span>
         )}
+        {branch && env.branch === branch && <span className="env-has-branch"> · its branch</span>}
         {env.changes ? <span className="muted"> · {env.changes} changed file{env.changes === 1 ? '' : 's'}</span> : null}
       </p>
+      {extra}
 
       {env.solution && (
         <section className="env-section">
@@ -161,7 +174,7 @@ function EnvCard({ env, all, act }: { env: EnvironmentInfo; all: EnvironmentInfo
                 ))}
             </div>
           )}
-          {env.runs.length > 0 && <RunList runs={env.runs} />}
+          {!compact && env.runs.length > 0 && <RunList runs={env.runs} />}
         </section>
       )}
 

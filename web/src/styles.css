@@ -998,6 +998,12 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .env-terminal { height: 320px; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .env-terminal .terminal-wrap { flex: 1; min-width: 0; }
 .env-runs ul { margin: 6px 0 0; padding-left: 18px; }
+.ticket-env-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.env-card.compact { padding: 12px 14px; gap: 8px; border-radius: 10px; background: var(--panel-2); }
+.env-card.compact .env-head h2 { font-size: 15px; }
+.env-card.compact .env-section { padding-top: 8px; gap: 6px; }
+.env-card.compact .env-terminal { height: 220px; }
+.env-has-branch { color: var(--green); }
 .env-terminal .terminal-wrap { margin-top: 0; min-height: 0; }
 .env-terminal .terminal { border: 0; border-radius: 0; }
 /* A terminal with files dragged over it. */

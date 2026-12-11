@@ -305,8 +305,11 @@ files, so it doesn't move a thread along.
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
     without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents
-    tab's form for a branch or folders of your own. **Test in <checkout>** (one button per repo with a
-    Unity project, under its agent's branch) tries the agent's work in Unity in one press: it checks the
+    tab's form for a branch or folders of your own. The ticket's inspector also shows your
+    **Environments**, as compact cards (what each is on, marked when it's the agent's branch; its server
+    and Unity, with their buttons; a running server's output folded), so you can run things without
+    leaving the ticket. **Test in <checkout>** (on each environment with a Unity project, once it has an
+    agent) tries the agent's work in Unity in one press: it checks the
     branch out in that checkout and opens Unity on it (the editor version the project asks for, from Unity
     Hub; if Unity already has it open, it's brought forward and picks the change up). Only what's committed
     comes along, so if the worktree has uncommitted changes it asks first. The checkout's own changes are
@@ -600,7 +603,8 @@ Sessions started before this existed get it the next time you Resume them.
 
 The **Environments** tab shows your checkouts that have a server solution or a Unity project (Settings
 → Agents), like cube and cube2, as places to run things. Each card says what it's on (branch, or the
-commit when detached, and how many files are changed), and:
+commit when detached, and how many files are changed), and (the same cards, compact, are in a work
+item's inspector, with its Test button):
 
 - **Server:** whether the local server is running from that checkout, and who started it (here, in
   Rider, or elsewhere), with its pid and how long it's been up. **Run server** builds and runs it with

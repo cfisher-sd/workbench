@@ -9,6 +9,7 @@ import { useTicket } from '../jiraContext.ts';
 import { showItem } from '../route.ts';
 import { DescriptionField } from './ItemDetail.tsx';
 import { keyOf } from './WorkList.tsx';
+import { EnvCard, useEnvironments } from '../views/EnvironmentsView.tsx';
 
 /**
  * A work item in the inspector: its Jira ticket (summary, status, assignee, opening Jira), its pull
@@ -72,9 +73,10 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
           ) : (
             <p className="muted small">No pull request yet.</p>
           )}
-          <TestLocally session={session} repos={repos} onError={onError} />
         </section>
       )}
+
+      <TicketEnvironments session={session} repos={repos} onError={onError} />
     </div>
   );
 }
@@ -170,16 +172,20 @@ function Clarifications({ ticketKey }: { ticketKey: string }) {
 type TestResult = Exclude<Awaited<ReturnType<typeof api.testSession>>, { uncommitted: number }>;
 
 /**
- * One button per checkout with a Unity project: puts the agent's branch there (stashing that checkout's
- * changes first) and opens Unity on it. Its worktree's uncommitted changes don't come along, so it asks first.
+ * Your environments (cube, cube2), as on the Environments tab but compact: what each is on, its server and
+ * Unity, with their buttons. With its agent's branch, each with a Unity project also has **Test in**: it
+ * puts the branch there (stashing that checkout's changes first) and opens Unity (and the server solution
+ * in Rider). Its worktree's uncommitted changes don't come along, so it asks first.
  */
-function TestLocally({ session, repos, onError }: { session: Session; repos: readonly Repo[]; onError: (m: string | null) => void }) {
-  const targets = repos.filter((r) => r.unityProject && r.path !== session.worktree);
+function TicketEnvironments({ session, repos, onError }: { session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void }) {
+  const { envs, error, act, refresh } = useEnvironments();
   const [busy, setBusy] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ repo: Repo; uncommitted: number } | null>(null);
   const [done, setDone] = useState<TestResult | null>(null);
-  if (targets.length === 0) return <p className="muted small">To test it in Unity, set a checkout’s Unity project in Settings → Agents.</p>;
+  const shown = (envs ?? []).filter((e) => e.path !== session?.worktree);
+  if (envs !== null && shown.length === 0) return null;
   const go = async (repo: Repo, force: boolean) => {
+    if (!session) return;
     setBusy(repo.id);
     setDone(null);
     onError(null);
@@ -191,17 +197,34 @@ function TestLocally({ session, repos, onError }: { session: Session; repos: rea
       onError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
+      void refresh();
     }
   };
-  return (
-    <div className="test-locally">
-      <div className="test-buttons">
-        {targets.map((r) => (
-          <button key={r.id} type="button" className="btn small" disabled={busy !== null} onClick={() => void go(r, false)} title={`Check out ${session.branch} in ${r.path} and open Unity${r.serverProject ? ` and ${r.serverProject}` : ''}`}>
-            {busy === r.id ? `Opening in ${r.name}…` : `Test in ${r.name}`}
-          </button>
-        ))}
+  const testButton = (envId: string) => {
+    const r = repos.find((x) => x.id === envId);
+    if (!session || !r?.unityProject) return null;
+    return (
+      <div className="env-actions">
+        <button type="button" className="btn small primary" disabled={busy !== null} onClick={() => void go(r, false)} title={`Check out ${session.branch} in ${r.path} and open Unity${r.serverProject ? ` and ${r.serverProject}` : ''}`}>
+          {busy === r.id ? `Opening in ${r.name}…` : `Test in ${r.name}`}
+        </button>
       </div>
+    );
+  };
+  return (
+    <section className="inspect-section ticket-envs" aria-label="Environments">
+      <h3>Environments</h3>
+      {error && <p className="error small">{error}</p>}
+      {envs === null ? (
+        <p className="muted small">Looking…</p>
+      ) : (
+        <div className="ticket-env-cards">
+          {shown.map((e) => (
+            <EnvCard key={e.id} env={e} all={envs} act={act} compact branch={session?.branch} extra={testButton(e.id)} />
+          ))}
+        </div>
+      )}
+      {!session && <p className="muted small">Start its agent to test its branch here.</p>}
       {done && (
         <p className="small test-done">
           {done.target} is on {done.detached ? <>its commit (detached, since {done.target} hosts the worktree)</> : <code>{done.branch}</code>}; it was on <code>{done.previous}</code>.
@@ -210,19 +233,14 @@ function TestLocally({ session, repos, onError }: { session: Session; repos: rea
           {done.server && (done.server.app ? <> Opening <code>{done.server.file}</code> in {done.server.app}.</> : <span className="error-text"> {done.server.file} didn’t open: {done.server.error}</span>)}
         </p>
       )}
-      {ask && (
-        <ConfirmDialog
-          title="Test without its uncommitted changes?"
-          yes="Test anyway"
-          close={() => setAsk(null)}
-          confirm={() => void go(ask.repo, true)}
-        >
+      {ask && session && (
+        <ConfirmDialog title="Test without its uncommitted changes?" yes="Test anyway" close={() => setAsk(null)} confirm={() => void go(ask.repo, true)}>
           <p>
             Its worktree has {ask.uncommitted} uncommitted change{ask.uncommitted === 1 ? '' : 's'}, which won’t come along: only what’s committed on <code>{session.branch}</code> does. Ask
             its agent to commit first, or test what’s there.
           </p>
         </ConfirmDialog>
       )}
-    </div>
+    </section>
   );
 }

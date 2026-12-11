@@ -1015,6 +1015,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const rank = (p: PullRequest) => (p.state === 'OPEN' ? 0 : p.state === 'MERGED' ? 1 : 2);
     const prs = [...found.values()].sort((a, b) => rank(a) - rank(b) || b.number - a.number);
     if (!error) ticketPrs.set(key, { at: Date.now(), prs });
+    // Its agent that hasn't seen its own PR (opened by hand, say) looks again.
+    if (prs.length > 0) for (const s of agents.list()) if (s.kind === 'agent' && s.ticket === key && !s.pr) void agents.refreshPr(s.id).catch(() => undefined);
     // A work item's ticket: its pull requests go into its description.
     if (items.list().some((i) => i.kind === 'task' && i.links.some((l) => l.type === 'jira' && l.key === key))) {
       for (const pr of prs) if (pr.state !== 'CLOSED') void ticketNotes.addPr(key, pr);
