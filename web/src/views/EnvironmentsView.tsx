@@ -73,7 +73,7 @@ function since(iso: string): string {
 
 /** Whether the environment has a branch checked out: by name, or detached at its tip. */
 export function hasBranch(env: Pick<EnvironmentInfo, 'branch' | 'heads'>, branch: string): boolean {
-  return env.branch === branch || env.heads.includes(branch);
+  return env.branch === branch || (env.heads ?? []).includes(branch);
 }
 
 /**
@@ -122,7 +122,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
           <>
             {env.detached ? 'At ' : 'On '}
             <code>{env.branch}</code>
-            {env.detached && <span className="muted"> (detached{env.heads.length > 0 ? `, tip of ${env.heads.join(', ')}` : ''})</span>}
+            {env.detached && <span className="muted"> (detached{env.heads?.length ? `, tip of ${env.heads.join(', ')}` : ''})</span>}
           </>
         ) : (
           <span className="muted">Git couldn’t say what it’s on.</span>
