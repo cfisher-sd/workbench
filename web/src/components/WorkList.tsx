@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useContext, useState, type DragEvent } from 'react';
 import { chatLight, type ChatLight } from '../../../shared/chatLights.ts';
 import { workSession, type Session } from '../../../shared/agents.ts';
 import { workItemsOf, type Item } from '../../../shared/items.ts';
+import { WORK_BUCKETS, workBucket, workMoveDelta, type WorkBucket } from '../../../shared/work.ts';
 import { api } from '../api.ts';
-import { useTicket } from '../jiraContext.ts';
+import { JiraTickets } from '../jiraContext.ts';
 import { showItem } from '../route.ts';
 import { reportTo } from '../useAction.ts';
 import { ConfirmDialog } from './ItemDialogs.tsx';
@@ -17,27 +18,81 @@ const AGENT_LABEL: Record<ChatLight, string> = {
 };
 
 /**
- * A thread's or initiative's Work: its work items, one per Jira ticket, laid out like Exploration's
- * artifacts: the ticket's summary, then its key, status and assignee (and its PR). Pressing one opens it,
- * with its own agent; a dot shows what that agent is doing. × takes it off (the ticket stays in Jira).
+ * A thread's or initiative's Work: its work items as cards, one per Jira ticket, in buckets by the
+ * ticket's status (To do, In progress, Done). Jira decides the bucket; drag a card within its bucket to
+ * put them in your order. Each card shows the ticket's summary, then key, status and assignee (and its
+ * PR), with a dot for what its agent is doing; pressing one opens it, with its own agent. × takes it off
+ * (the ticket stays in Jira).
  */
 export function WorkList({ item, items, sessions, onError }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void }) {
+  const tickets = useContext(JiraTickets);
   const work = workItemsOf(items, item.id);
   const [removing, setRemoving] = useState<Item | null>(null);
+  // The card being dragged, and where it would go: before or after another card in its bucket.
+  const [dragging, setDragging] = useState<{ id: string; bucket: WorkBucket } | null>(null);
+  const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
   if (work.length === 0) return null;
+  const bucketOf = (w: Item) => workBucket(w, tickets[keyOf(w)]);
+
+  const drop = (target: Item, after: boolean) => {
+    if (!dragging) return;
+    const delta = workMoveDelta(items, dragging.id, target.id, after);
+    setDragging(null);
+    setOver(null);
+    if (delta !== 0) void reportTo(onError)(api.moveItem(dragging.id, delta));
+  };
+
   return (
-    <>
-      <ul className="artifact-list work-list">
-        {work.map((w) => (
-          <WorkRow key={w.id} w={w} session={workSession(sessions, w.id)} remove={() => setRemoving(w)} />
-        ))}
-      </ul>
+    <div className="work-buckets">
+      {WORK_BUCKETS.map(({ bucket, title }) => {
+        const cards = work.filter((w) => bucketOf(w) === bucket);
+        if (cards.length === 0) return null;
+        return (
+          <section key={bucket} className={`work-bucket bucket-${bucket}`} aria-label={title}>
+            <h4 className="work-bucket-head">
+              {title} <span className="count">{cards.length}</span>
+            </h4>
+            <ul className="work-cards">
+              {cards.map((w) => {
+                const canDrop = dragging !== null && dragging.bucket === bucket && dragging.id !== w.id;
+                return (
+                  <WorkCard
+                    key={w.id}
+                    w={w}
+                    session={workSession(sessions, w.id)}
+                    remove={() => setRemoving(w)}
+                    dragging={dragging?.id === w.id}
+                    line={canDrop && over?.id === w.id ? (over.after ? 'after' : 'before') : null}
+                    onDragStart={() => setDragging({ id: w.id, bucket })}
+                    onDragEnd={() => {
+                      setDragging(null);
+                      setOver(null);
+                    }}
+                    onDragOver={(e) => {
+                      if (!canDrop) return;
+                      e.preventDefault();
+                      const r = e.currentTarget.getBoundingClientRect();
+                      const after = e.clientY > r.top + r.height / 2;
+                      if (over?.id !== w.id || over.after !== after) setOver({ id: w.id, after });
+                    }}
+                    onDrop={(e) => {
+                      if (!canDrop) return;
+                      e.preventDefault();
+                      drop(w, over?.after ?? false);
+                    }}
+                  />
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
       {removing && (
         <ConfirmDialog title={`Take ${keyOf(removing)} off “${item.title}”?`} yes="Take it off" close={() => setRemoving(null)} confirm={() => reportTo(onError)(api.deleteItem(removing.id))}>
           <p className="muted small">The ticket stays in Jira; its agent session, if it has one, stays on the Agents tab.</p>
         </ConfirmDialog>
       )}
-    </>
+    </div>
   );
 }
 
@@ -47,24 +102,51 @@ export function keyOf(w: Item): string {
   return l?.type === 'jira' ? l.key : w.title;
 }
 
-function WorkRow({ w, session, remove }: { w: Item; session: Session | null; remove: () => void }) {
+function WorkCard({
+  w,
+  session,
+  remove,
+  dragging,
+  line,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+}: {
+  w: Item;
+  session: Session | null;
+  remove: () => void;
+  dragging: boolean;
+  line: 'before' | 'after' | null;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDragOver: (e: DragEvent<HTMLLIElement>) => void;
+  onDrop: (e: DragEvent<HTMLLIElement>) => void;
+}) {
   const key = keyOf(w);
-  const ticket = useTicket(key);
+  const ticket = useContext(JiraTickets)[key];
   const known = ticket && !ticket.missing ? ticket : null;
   const light = session ? chatLight(session) : null;
   const where = [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
   return (
-    <li className={w.status !== 'open' ? 'is-done' : undefined}>
-      <span className="artifact-icon work-icon" aria-hidden="true">
-        {light ? <span className={`chat-dot light-${light}`} title={AGENT_LABEL[light]} /> : '◆'}
-      </span>
-      <span className="artifact-text">
-        <button type="button" className="work-open" onClick={() => showItem(w.id)} title="Open it, with its agent">
-          {known?.summary ?? w.title}
-        </button>
+    <li
+      className={`work-card${w.status !== 'open' ? ' is-done' : ''}${dragging ? ' dragging' : ''}${line ? ` drop-${line}` : ''}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', key);
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
+      <button type="button" className="work-open" onClick={() => showItem(w.id)} title="Open it, with its agent">
+        <span className="work-title">{known?.summary ?? w.title}</span>
         <span className="artifact-where">{where}</span>
-      </span>
-      <button type="button" className="check-remove artifact-remove" aria-label={`Take ${key} off`} title="Take it off (the ticket stays in Jira)" onClick={remove}>
+      </button>
+      {light && <span className={`chat-dot light-${light}`} role="img" aria-label={AGENT_LABEL[light]} title={AGENT_LABEL[light]} />}
+      <button type="button" className="check-remove work-remove" aria-label={`Take ${key} off`} title="Take it off (the ticket stays in Jira)" onClick={remove}>
         ×
       </button>
     </li>

@@ -275,9 +275,12 @@ files, so it doesn't move a thread along.
     Jira**); any ticket linked to a thread or initiative, by you, a chat or Jira's auto-sort, becomes one.
     Each is a tracked task under it holding the ticket, named after the ticket's summary; there's no
     folder for it (its agent works in a worktree of your repo, not the projects folder), and no work
-    item without a ticket (a to-do without one belongs in Tasks). Work lists them like Exploration's
-    artifacts: the summary, then key · status · assignee (and its PR), with a dot for what its agent is
-    doing; × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
+    item without a ticket (a to-do without one belongs in Tasks). Work shows them as cards in
+    buckets by the ticket's status in Jira: **To do**, **In progress**, **Done**. Jira decides the bucket
+    (moving a card between buckets would change the ticket, so that's done in Jira); drag a card up or
+    down within its bucket to put them in your order (a line shows where). Each card shows the summary,
+    then key · status · assignee (and its PR), with a dot for what its agent is doing, and lifts when you
+    point at it; × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
     breadcrumbs end in its key; Escape goes back to the thread): its ticket, notes for its agent, and its
     agent's branch and PR. Its agent panel starts **its agent**: pick a repo and **Start** makes a Claude
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,

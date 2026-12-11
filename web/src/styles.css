@@ -928,12 +928,25 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .concept-head:hover { background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
 .concept-head:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
 .concept-head .chevron { flex: none; color: var(--muted); margin: 0 4px 0 2px; }
-/* Work: a thread's work items, laid out like Exploration's artifacts; each opens with its own agent. */
-.work-open { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
-.work-open:hover { color: var(--execution); text-decoration: underline; }
-.work-list li.is-done .work-open { color: var(--muted); text-decoration: line-through; }
-.work-icon { color: var(--execution); display: inline-grid; place-items: center; min-width: 11px; }
-.work-icon .chat-dot { margin: 0; }
+/* Work: a thread's work items as cards in buckets (To do, In progress, Done), lifting on hover like a project card. */
+.work-buckets { align-self: stretch; display: flex; flex-direction: column; gap: 14px; }
+.work-bucket-head { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
+.bucket-doing .work-bucket-head { color: var(--execution); }
+.work-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.work-card { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; cursor: grab; transition: border-color 0.12s, transform 0.12s, box-shadow 0.12s; }
+.work-card:hover { border-color: var(--brass-dim); transform: translateY(-1px); box-shadow: 0 6px 18px rgb(0 0 0 / 25%); }
+.bucket-doing .work-card { box-shadow: inset 3px 0 0 var(--execution); }
+.bucket-doing .work-card:hover { box-shadow: inset 3px 0 0 var(--execution), 0 6px 18px rgb(0 0 0 / 25%); }
+.work-card.dragging { opacity: 0.4; }
+.work-card.drop-before::before, .work-card.drop-after::after { content: ''; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 2px; background: var(--brass); }
+.work-card.drop-before::before { top: -6px; }
+.work-card.drop-after::after { bottom: -6px; }
+.work-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.work-title { font-weight: 600; }
+.work-card:hover .work-title { color: var(--execution); }
+.work-card.is-done .work-title, .bucket-done .work-title { color: var(--muted); text-decoration: line-through; }
+.work-card .chat-dot { flex: none; margin: 0; }
+.work-card:hover .work-remove, .work-remove:focus-visible { opacity: 1; }
 .work-slot { cursor: default; }
 .work-slot:hover { color: inherit; background: none; }
 .work-start { display: inline-flex; gap: 8px; align-items: center; margin-top: 6px; }
