@@ -155,3 +155,50 @@ export function DeleteDialog({ item, items, close, done }: { item: Item; items: 
     </Dialog>
   );
 }
+
+/** Asks for a name, then hands it to `save` (which closes it, or throws to show why not). */
+export function NameDialog({ title, label = 'Name', placeholder, hint, submit = 'Add', close, save }: { title: ReactNode; label?: string; placeholder?: string; hint?: string; submit?: string; close: () => void; save: (name: string) => Promise<unknown> | void }) {
+  const [name, setName] = useState('');
+  const { busy, error, run } = useAction();
+  const go = async () => {
+    if (!name.trim() || busy) return;
+    if ((await run(async () => (await save(name.trim()), true))) === true) close();
+  };
+  return (
+    <Dialog title={title} close={close} onSubmit={() => void go()}>
+      <label className="field">
+        <span>{label}</span>
+        <input autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={placeholder} />
+      </label>
+      {hint && <p className="muted small">{hint}</p>}
+      {error && <p className="error">{error}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={close}>
+          Cancel
+        </button>
+        <button type="submit" className="btn primary" disabled={!name.trim() || busy}>
+          {submit}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Asks before something is removed: `yes` names the button that does it. */
+export function ConfirmDialog({ title, children, yes = 'Delete', close, confirm }: { title: ReactNode; children?: ReactNode; yes?: string; close: () => void; confirm: () => Promise<unknown> | void }) {
+  const { busy, error, run } = useAction();
+  return (
+    <Dialog title={title} role="alertdialog" close={close}>
+      {children}
+      {error && <p className="error">{error}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="btn" autoFocus onClick={close}>
+          Cancel
+        </button>
+        <button type="button" className="btn danger" disabled={busy} onClick={() => void run(async () => (await confirm(), true)).then((ok) => ok && close())}>
+          {yes}
+        </button>
+      </div>
+    </Dialog>
+  );
+}

@@ -7,7 +7,8 @@ import { ItemIcon } from './ItemIcon.tsx';
 import { api } from '../api.ts';
 import { reportTo } from '../useAction.ts';
 import { CreateTicket } from './CreateTicket.tsx';
-import { DescriptionField, linkFromText } from './ItemDetail.tsx';
+import { linkFromText } from './ItemDetail.tsx';
+import { ConceptSections } from './ConceptSections.tsx';
 import { ArtifactList } from './ArtifactList.tsx';
 import { FileRows } from './FileRows.tsx';
 import { LinkChips } from './LinkChips.tsx';
@@ -28,14 +29,39 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
   const urls = item.links.filter((l) => l.type === 'url');
   const tickets = item.links.filter((l) => l.type === 'jira');
   const [creating, setCreating] = useState(false);
+  // The Concept header's +: name a new section.
+  const [addingSection, setAddingSection] = useState(false);
   const open = item.status === 'open';
   // How far it's opened: Exploration shows from 1, Execution from 2 (Explore, then Work).
   const reached = stage === 'execution' ? 2 : stage === 'exploration' ? 1 : 0;
 
   return (
     <div className="stages" key={stage}>
-      <Stage stage="concept" current={stage} count={item.notes.trim() ? null : 0} open={stage === 'parent'}>
-        <DescriptionField item={item} onError={onError} rows={6} bare />
+      <Stage
+        stage="concept"
+        current={stage}
+        count={item.notes.trim() ? null : 0}
+        open={stage === 'parent'}
+        action={
+          <button
+            type="button"
+            className="node-add stage-action"
+            aria-label="Add a section"
+            title="Add a section"
+            onClick={(e) => {
+              // Unfold Concept to show the new section, even if you folded it yourself.
+              const details = e.currentTarget.closest('details');
+              if (details) details.open = true;
+              setAddingSection(true);
+            }}
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M5 1v8M1 5h8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
+        }
+      >
+        <ConceptSections item={item} onError={onError} adding={addingSection} doneAdding={() => setAddingSection(false)} />
       </Stage>
 
       {kids.length > 0 && (

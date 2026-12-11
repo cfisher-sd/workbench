@@ -253,7 +253,12 @@ files, so it doesn't move a thread along.
     stay on the Tasks tab's details, not here.)
     A **thread or initiative** shows its tasks first (a reminder belongs to no one stage), then its
     stages, each folded to its name and a count except the stage it's in now, which is open and in its
-    colour. **Concept** holds its description. An initiative's **Children** come next (always unfolded,
+    colour. **Concept** holds its description, in sections: the first has no name; pointing at Concept's
+    header shows **+**, which asks for a name and adds a section (a header and its own text) at the
+    end. Pointing at a section's header shows ✎ to rename it in place (Enter keeps it, Escape doesn't)
+    and a bin to delete it, after asking. In `about.md` each section is a `## Name` heading in the body,
+    and the first is the text before any; a chat's `##` headings show up as sections too. Text is saved
+    when you leave its box. An initiative's **Children** come next (always unfolded,
     in violet and marked when it's a parent, with the add box). **Exploration** (its artifacts, web links
     included, Enter in its box adding one, and its files, newest first, a markdown file by its first
     heading with its name and when it changed under it) and **Execution** (its Jira tickets with their
