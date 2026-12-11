@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { canHold, pathOf, stageOf, STAGE_TITLES, type Item } from '../../../shared/items.ts';
-import { hasOwnChat, ownChat, type Session } from '../../../shared/agents.ts';
+import { canHold, isWorkItem, pathOf, stageOf, STAGE_TITLES, type Item } from '../../../shared/items.ts';
+import { WorkInspector } from './WorkInspector.tsx';
+import { hasOwnChat, ownChat, workSession, type Repo, type Session } from '../../../shared/agents.ts';
 import { chatLights, LIGHT_LABEL, type ChatLight } from '../../../shared/chatLights.ts';
 import { folderChildren, LOOSE } from '../../../shared/projects.ts';
 import { api } from '../api.ts';
 import { go, showItem } from '../route.ts';
 import { reportTo } from '../useAction.ts';
 import { useSplit, useWidth } from '../useSplit.ts';
-import { AgentPane } from './AgentPane.tsx';
+import { AgentPane, WorkAgentPane } from './AgentPane.tsx';
 import { dropClass, useDrag, type Drag } from './explorerDrag.ts';
 import { HistoryPanel } from './HistoryPanel.tsx';
 import { FileView, Inspector } from './Inspector.tsx';
@@ -19,7 +20,7 @@ import { ItemIcon } from './ItemIcon.tsx';
  * sub-initiatives and threads, each thread's files); on the right an inspector showing whatever you
  * selected. `selected` null is the project itself (or, outside any project, nothing).
  */
-export function ProjectExplorer({ project, selected, items, sessions }: { project: Item | null; selected: Item | null; items: Item[]; sessions: readonly Session[] }) {
+export function ProjectExplorer({ project, selected, items, sessions, repos }: { project: Item | null; selected: Item | null; items: Item[]; sessions: readonly Session[]; repos: readonly Repo[] }) {
   const [error, setError] = useState<string | null>(null);
   // Initiatives start open and threads folded; this holds the ones you flipped.
   const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
@@ -81,7 +82,8 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
 
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
   // A thread or initiative gets a third panel, its agent: the inspector then has a width of its own.
-  const agentFor = shown && hasOwnChat(shown.kind) ? shown : null;
+  // A thread or initiative has its chat beside it; a work item, its own agent.
+  const agentFor = shown && (hasOwnChat(shown.kind) || isWorkItem(items, shown)) ? shown : null;
   const layout = useRef<HTMLDivElement>(null);
   const total = useWidth(layout);
   let exMax = 0;
@@ -111,7 +113,7 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
               </li>
             )}
             {top.map((i) => (
-              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.id ?? null} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} onError={setError} drag={drag} lights={lights} />
+              <Node key={i.id} item={i} items={items} depth={project ? 1 : 0} selected={shown?.kind === 'task' ? shown.parentId : (shown?.id ?? null)} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} onError={setError} drag={drag} lights={lights} />
             ))}
             {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
           </ul>
@@ -139,7 +141,11 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
             file && shown.files.includes(file) ? (
               <FileView item={shown} path={file} close={() => setOpened(null)} />
             ) : (
-              <Inspector key={shown.id} item={shown} items={items} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
+              shown.kind === 'task' ? (
+                <WorkInspector key={shown.id} item={shown} thread={items.find((i) => i.id === shown.parentId) ?? null} session={workSession(sessions, shown.id)} onError={setError} />
+              ) : (
+                <Inspector key={shown.id} item={shown} items={items} sessions={sessions} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
+              )
             )
           ) : (
             <p className="muted">Initiatives outside any project (from Jira, say). Select one to see it; move it into a project from its details.</p>
@@ -186,7 +192,11 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
             onKeyDown={ins.onKeyDown(insW)}
             onDoubleClick={ins.reset}
           />
-          <AgentPane key={agentFor.id} item={agentFor} chat={ownChat(sessions, agentFor.id)} />
+          {agentFor.kind === 'task' ? (
+            <WorkAgentPane key={agentFor.id} item={agentFor} session={workSession(sessions, agentFor.id)} repos={repos} />
+          ) : (
+            <AgentPane key={agentFor.id} item={agentFor} chat={ownChat(sessions, agentFor.id)} />
+          )}
         </>
       )}
       {deleting && (

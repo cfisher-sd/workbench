@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { stageOf, STAGE_TITLES, type Item, type ItemStage, type LinkDraft } from '../../../shared/items.ts';
+import { stageOf, STAGE_TITLES, workItemsOf, type Item, type ItemStage, type LinkDraft } from '../../../shared/items.ts';
+import type { Session } from '../../../shared/agents.ts';
+import { WorkList } from './WorkList.tsx';
 import { folderChildren } from '../../../shared/projects.ts';
 import { showItem } from '../route.ts';
 import { AddChild } from './AddChild.tsx';
@@ -17,18 +19,18 @@ import { LinkChips } from './LinkChips.tsx';
 /**
  * A thread or initiative in its stages, each holding what that stage produces: concept its description,
  * then an initiative's children (unfolded); exploration its artifacts (web links included) and files,
- * newest first; execution its Jira tickets. Exploration and execution are hidden until opened: Explore
+ * newest first; work its Jira tickets (work items, each with its own agent). Exploration and execution are hidden until opened: Explore
  * opens exploration, and then Work opens execution. The stage it's in starts unfolded; an initiative with
  * nothing of its own yet is a Parent, shown on its children.
  */
-export function ThreadStages({ item, items, onError, openFile }: { item: Item; items: readonly Item[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
+export function ThreadStages({ item, items, sessions, onError, openFile }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
   const stage = stageOf(item);
   const kids = folderChildren(items, item.id);
   const act = reportTo(onError);
   const remove = (id: string) => act(api.removeLink(item.id, id));
   // Web links from before they were artifacts.
   const urls = item.links.filter((l) => l.type === 'url');
-  const tickets = item.links.filter((l) => l.type === 'jira');
+  const work = workItemsOf(items, item.id);
   const [creating, setCreating] = useState(false);
   // The Concept header's +: name a new section.
   const [addingSection, setAddingSection] = useState(false);
@@ -99,9 +101,9 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
       )}
 
       {reached >= 2 && (
-        <Stage stage="execution" current={stage} count={tickets.length} action={<HeaderAdd label="Link a Jira ticket" onClick={() => setAddingLink('jira')} />}>
-          <LinkChips links={tickets} onRemove={remove} />
-          {tickets.length === 0 && <p className="muted small">The Jira tickets that carry the work out: + on this header links one.</p>}
+        <Stage stage="execution" current={stage} count={work.length} action={<HeaderAdd label="Add a Jira ticket" onClick={() => setAddingLink('jira')} />}>
+          <WorkList item={item} items={items} sessions={sessions} onError={onError} />
+          {work.length === 0 && <p className="muted small">The Jira tickets that carry it out, each with its own agent: + on this header adds one.</p>}
           {open && !creating && (
             <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
               Create in Jira
@@ -122,7 +124,7 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
             type="button"
             className="btn small"
             disabled={reached === 0}
-            title={reached === 0 ? 'Explore it first' : 'Open its work: the Jira tickets that carry it out'}
+            title={reached === 0 ? 'Explore it first' : 'Open its Work: the Jira tickets that carry it out'}
             onClick={() => void act(api.updateItem(item.id, { reached: 'execution' }))}
           >
             Work
@@ -132,7 +134,7 @@ export function ThreadStages({ item, items, onError, openFile }: { item: Item; i
       )}
       {addingLink && (
         <LinkDialog
-          title={addingLink === 'jira' ? 'Link a Jira ticket' : 'Add a link'}
+          title={addingLink === 'jira' ? 'Add a Jira ticket' : 'Add a link'}
           jira={addingLink === 'jira'}
           close={() => setAddingLink(null)}
           save={(url, name) => {

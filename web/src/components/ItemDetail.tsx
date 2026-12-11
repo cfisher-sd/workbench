@@ -18,7 +18,7 @@ export function linkFromText(text: string): LinkDraft | null {
 }
 
 /** An item's description (its notes), saved when you leave the box. `bare`: no label above it (its section names it). */
-export function DescriptionField({ item, onError, rows, bare }: { item: Item; onError: (msg: string | null) => void; rows: number; bare?: boolean }) {
+export function DescriptionField({ item, onError, rows, bare, placeholder = 'What it is, and why' }: { item: Item; onError: (msg: string | null) => void; rows: number; bare?: boolean; placeholder?: string }) {
   const [notes, setNotes] = useState(item.notes);
   return (
     <label className="field">
@@ -28,7 +28,7 @@ export function DescriptionField({ item, onError, rows, bare }: { item: Item; on
         className="grow"
         rows={rows}
         value={notes}
-        placeholder="What it is, and why"
+        placeholder={placeholder}
         onChange={(e) => setNotes(e.target.value)}
         onBlur={() => notes !== item.notes && reportTo(onError)(api.updateItem(item.id, { notes }))}
       />

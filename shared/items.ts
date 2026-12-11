@@ -58,7 +58,7 @@ export type Lifecycle = 'concept' | 'exploration' | 'execution';
 export const LIFECYCLES: readonly { stage: Lifecycle; title: string }[] = [
   { stage: 'concept', title: 'Concept' },
   { stage: 'exploration', title: 'Exploration' },
-  { stage: 'execution', title: 'Execution' },
+  { stage: 'execution', title: 'Work' },
 ];
 
 /** How far you've opened a thread or initiative: Explore opens exploration, then Work opens execution. */
@@ -78,9 +78,21 @@ export function lifecycleOf(item: Pick<Item, 'links' | 'files'> & { reached?: Re
   return 'concept';
 }
 
+/** A thread's or initiative's work items: the tasks directly under it that carry a Jira ticket. */
+export function workItemsOf(items: readonly Item[], id: string): Item[] {
+  return items.filter((i) => i.parentId === id && i.kind === 'task' && i.links.some((l) => l.type === 'jira'));
+}
+
+/** A work item: a task with a Jira ticket under a thread or initiative. */
+export function isWorkItem(items: readonly Item[], item: Item): boolean {
+  if (item.kind !== 'task' || !item.links.some((l) => l.type === 'jira')) return false;
+  const parent = items.find((i) => i.id === item.parentId);
+  return parent?.kind === 'thread' || parent?.kind === 'initiative';
+}
+
 /** What a thread or initiative shows as its stage: an initiative with no work of its own yet is a parent. */
 export type ItemStage = Lifecycle | 'parent';
-export const STAGE_TITLES: Readonly<Record<ItemStage, string>> = { parent: 'Parent', concept: 'Concept', exploration: 'Exploration', execution: 'Execution' };
+export const STAGE_TITLES: Readonly<Record<ItemStage, string>> = { parent: 'Parent', concept: 'Concept', exploration: 'Exploration', execution: 'Work' };
 
 /**
  * A thread's or initiative's stage. An initiative is a thread that holds others: it has its own stage

@@ -233,7 +233,7 @@ files, so it doesn't move a thread along.
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
     files (▸ unfolds them). A project is a box in its colour; a thread or initiative a needle and
-    thread in its stage's colour (violet parent, grey concept, blue exploration, green execution), the
+    thread in its stage's colour (violet parent, grey concept, blue exploration, green work), the
     stage named only when you point at it. An initiative looks like a thread: it is one, holding others.
     Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
     than a concept. The icons show in the inspector and
@@ -264,14 +264,30 @@ files, so it doesn't move a thread along.
     when you leave its box. An initiative's **Children** come next (always unfolded,
     in violet and marked when it's a parent, with the add box). **Exploration** (its artifacts, web links
     included, **+** on its header adding one in a dialog, and its files, newest first, a markdown file by its first
-    heading with its name and when it changed under it) and **Execution** (its Jira tickets with their
-    live status, **+** on its header linking one by key or link in a dialog, and Create in Jira) stay hidden until you open them:
-    **Explore** opens exploration, and then **Work** opens execution (Work can't be pressed until it's
-    explored). How far it's opened is kept as `stage:` in its `about.md`. A stage also shows by itself
-    once it has what it holds: a chat, an artifact or a file opens exploration, a linked Jira ticket
-    execution. A description alone doesn't: that's the concept.
-    Tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and still on
-    the Tasks tab.
+    heading with its name and when it changed under it) and **Work** (its work items, below) stay hidden
+    until you open them: **Explore** opens exploration, and then **Work** opens work (Work can't be
+    pressed until it's explored). How far it's opened is kept as `stage:` (`exploration` or
+    `execution`) in its `about.md`. A stage also shows by itself once it has what it holds: a chat, an
+    artifact or a file opens exploration, a ticket opens work. A description alone doesn't: that's the
+    concept.
+    **Work items** are the Jira tickets that carry a thread or initiative out, as many as it needs, each
+    with its own agent. **+** on Work's header asks for a ticket's key or link (or press **Create in
+    Jira**); any ticket linked to a thread or initiative, by you, a chat or Jira's auto-sort, becomes one.
+    Each is a tracked task under it holding the ticket, named after the ticket's summary; there's no
+    folder for it (its agent works in a worktree of your repo, not the projects folder), and no work
+    item without a ticket (a to-do without one belongs in Tasks). Work lists them like Exploration's
+    artifacts: the summary, then key · status · assignee (and its PR), with a dot for what its agent is
+    doing; × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
+    breadcrumbs end in its key; Escape goes back to the thread): its ticket, notes for its agent, and its
+    agent's branch and PR. Its agent panel starts **its agent**: pick a repo and **Start** makes a Claude
+    Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
+    without touching each other), prompted with the ticket, the thread's description, where its folder
+    is, its artifacts, and its other tickets (to keep to this one). **More choices** opens the Agents
+    tab's form for a branch or folders of your own. A thread or initiative closes once all its work
+    items' tickets are done in Jira. Tickets linked straight on a thread by an older Workbench moved to
+    work items when it started.
+    Other tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and
+    still on the Tasks tab.
     **Delete**, at the right of its footer (beside **Reopen** once it's closed), asks first, saying what goes with it: a folder item's folder
     goes to `.trash` in the projects folder with everything in it, and its tasks move up to what held it
     (or to Tasks). Afterwards what held it is selected.
@@ -302,8 +318,8 @@ files, so it doesn't move a thread along.
     colour of the most pressing running chat under it.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
 - **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
-  **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
-  (a Jira ticket linked). There's no setting it by hand: it follows what the thread has. **Chat** on a thread (or project or initiative) runs Claude in
+  **Exploration** (a chat or session about it, an artifact, or any other file in its folder) and **Work**
+  (its Jira tickets): opened with Explore and Work, or by having what the stage holds. **Chat** on a thread (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown and to record any artifact it publishes, which moves it into exploration.
 - **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with ✎ to rename what's selected in it: **Projects › the project ›
   each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.

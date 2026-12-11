@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
-import type { Session } from '../../../shared/agents.ts';
-import { childrenOf, type Item } from '../../../shared/items.ts';
+import type { Repo, Session } from '../../../shared/agents.ts';
+import { childrenOf, isWorkItem, type Item } from '../../../shared/items.ts';
 import { lookOf } from '../../../shared/look.ts';
 import { LOOSE, projectList, projectsPlace } from '../../../shared/projects.ts';
 import { Breadcrumbs } from '../components/Breadcrumbs.tsx';
@@ -16,9 +16,9 @@ import { go } from '../route.ts';
  * Projects: a panel each (each one a folder in the projects folder), and a dashed + panel that makes a
  * new one. Pressing a panel opens the project: its explorer, inspector and agent.
  */
-export function ProjectsView({ items, sessions, focus, projectsDir }: { items: Item[]; sessions: readonly Session[]; focus?: string; projectsDir: string | null }) {
+export function ProjectsView({ items, sessions, focus, projectsDir, repos }: { items: Item[]; sessions: readonly Session[]; focus?: string; projectsDir: string | null; repos: readonly Repo[] }) {
   const place = projectsPlace(items, focus);
-  if (place.view === 'project') return <ProjectPage key={place.project?.id ?? LOOSE} project={place.project} target={place.target} items={items} sessions={sessions} />;
+  if (place.view === 'project') return <ProjectPage key={place.project?.id ?? LOOSE} project={place.project} target={place.target} items={items} sessions={sessions} repos={repos} />;
   return <ProjectList items={items} projectsDir={projectsDir} />;
 }
 
@@ -67,10 +67,10 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
  * One project (or the initiatives outside any): a header in its colour, its breadcrumbs following what
  * you've selected, then the explorer and the inspector side by side.
  */
-function ProjectPage({ project, target, items, sessions }: { project: Item | null; target: string | null; items: Item[]; sessions: readonly Session[] }) {
-  // A task selects the folder item it's under.
+function ProjectPage({ project, target, items, sessions, repos }: { project: Item | null; target: string | null; items: Item[]; sessions: readonly Session[]; repos: readonly Repo[] }) {
+  // A task selects the folder item it's under, unless it's a work item (a ticket of a thread), which opens itself.
   let selected = target ? (items.find((i) => i.id === target) ?? null) : null;
-  if (selected?.kind === 'task') selected = items.find((i) => i.id === selected!.parentId) ?? null;
+  if (selected?.kind === 'task' && !isWorkItem(items, selected)) selected = items.find((i) => i.id === selected!.parentId) ?? null;
   const at = selected ?? project;
   const [renaming, setRenaming] = useState<Item | null>(null);
   return (
@@ -87,7 +87,7 @@ function ProjectPage({ project, target, items, sessions }: { project: Item | nul
         }
       />
       {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
-      <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} sessions={sessions} />
+      <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} sessions={sessions} repos={repos} />
     </section>
   );
 }

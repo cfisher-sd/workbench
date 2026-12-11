@@ -35,6 +35,16 @@ function t(key: string, category: StatusCategory, extra: Partial<JiraTicket> = {
 const map = (...ts: JiraTicket[]) => Object.fromEntries(ts.map((x) => [x.key, x]));
 
 describe('syncItems', () => {
+  it('closes a thread when all its work items’ tickets are done', () => {
+    const thread = item('th', [], { kind: 'thread' });
+    const w1 = item('w1', ['SNAP-1'], { parentId: 'th' });
+    const w2 = item('w2', ['SNAP-2'], { parentId: 'th' });
+    const open = syncItems([thread, w1, w2], map(t('SNAP-1', 'done'), t('SNAP-2', 'indeterminate')), {}, NOW).items;
+    expect(open.find((i) => i.id === 'th')!.status).toBe('open');
+    const done = syncItems([thread, w1, w2], map(t('SNAP-1', 'done'), t('SNAP-2', 'done')), {}, NOW).items;
+    expect(done.find((i) => i.id === 'th')).toMatchObject({ status: 'done', closedBy: 'jira' });
+  });
+
   it('closes an item when every linked ticket is done, and not before', () => {
     const items = [item('a', ['S-1', 'S-2'])];
     expect(syncItems(items, map(t('S-1', 'done'), t('S-2', 'indeterminate')), {}, NOW).changed).toBe(false);

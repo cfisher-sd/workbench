@@ -21,6 +21,7 @@ import {
   cleanImportance,
   cleanStage,
   cleanReached,
+  workItemsOf,
   lifecycleOf,
   canHold,
   descendantsOf,
@@ -425,6 +426,8 @@ export class ItemStore {
       this.recordArtifact(id, { title: named ? link.label : titleFromUrl(link.url), url: link.url });
       return this.get(id);
     }
+    // A Jira ticket on a thread or initiative is one of its work items: a task under it, holding the ticket.
+    if (link.type === 'jira' && (item.kind === 'thread' || item.kind === 'initiative')) return this.addWork(id, link);
     if (item.links.some((l) => sameTarget(l, link))) throw new ItemError(409, 'Already linked.');
     if (item.links.length >= MAX_LINKS) throw new ItemError(400, `At most ${MAX_LINKS} links.`);
     const at = this.now().toISOString();
@@ -432,6 +435,52 @@ export class ItemStore {
     const next: Item = { ...item, links: [...item.links, link], updatedAt: at, history: [...item.history, { at, text: `Linked ${label}` }].slice(-HISTORY_MAX) };
     await this.save(this.items.map((i) => (i.id === id ? next : i)));
     return next;
+  }
+
+  /** A thread's or initiative's work items: the tasks under it that carry a Jira ticket. */
+  workOf(id: string): Item[] {
+    return workItemsOf(this.items, id);
+  }
+
+  /**
+   * A work item for a ticket under a thread or initiative, named after the ticket (Jira sync fills in its
+   * summary). Its parent's Work opens, as it now has work. Returns the parent.
+   */
+  private async addWork(id: string, link: Extract<ItemLink, { type: 'jira' }>): Promise<Item> {
+    if (this.workOf(id).some((w) => w.links.some((l) => l.type === 'jira' && l.key === link.key))) throw new ItemError(409, `${link.key} is already one of its work items.`);
+    await this.add({ kind: 'task', title: link.key, titleSource: link.key, parentId: id, links: [{ type: 'jira', key: link.key, url: link.url }] });
+    await this.openWork(id);
+    return this.get(id);
+  }
+
+  /** Its Work stage opened, without asking for exploration first: it has a ticket now. */
+  private async openWork(id: string): Promise<void> {
+    const item = this.get(id);
+    if (item.reached === 'execution') return;
+    const at = this.now().toISOString();
+    const next: Item = { ...item, reached: 'execution', updatedAt: at };
+    await this.save(this.items.map((i) => (i.id === id ? next : i)));
+  }
+
+  /**
+   * Tickets linked straight on a thread or initiative (from before work items) become its work items.
+   * Run once when Workbench starts; true if anything moved.
+   */
+  async ticketsToWork(): Promise<boolean> {
+    let moved = false;
+    for (const item of this.items.filter((i) => (i.kind === 'thread' || i.kind === 'initiative') && i.links.some((l) => l.type === 'jira'))) {
+      for (const l of item.links) {
+        if (l.type !== 'jira') continue;
+        if (!this.workOf(item.id).some((w) => w.links.some((x) => x.type === 'jira' && x.key === l.key))) {
+          await this.add({ kind: 'task', title: l.key, titleSource: l.key, parentId: item.id, links: [{ type: 'jira', key: l.key, url: l.url }] });
+        }
+        const cur = this.get(item.id);
+        await this.save(this.items.map((i) => (i.id === item.id ? { ...cur, links: cur.links.filter((x) => x.id !== l.id) } : i)));
+        moved = true;
+      }
+      await this.openWork(item.id);
+    }
+    return moved;
   }
 
   async removeLink(id: string, linkId: string): Promise<Item> {

@@ -71,6 +71,34 @@ describe('items API', () => {
     expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === init.id).pinnedFirst).toBe(true);
   });
 
+  it('makes a ticket linked on a thread one of its work items, once', async () => {
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
+    const t = (await call('POST', '/api/items', { kind: 'thread', title: 'T', parentId: proj.id })).json();
+    const back = (await call('POST', `/api/items/${t.id}/links`, { type: 'jira', key: 'SNAP-5' })).json();
+    expect(back.links).toEqual([]);
+    expect(back.reached).toBe('execution');
+    const work = built.items.workOf(t.id);
+    expect(work).toHaveLength(1);
+    expect(work[0]).toMatchObject({ kind: 'task', title: 'SNAP-5', titleSource: 'SNAP-5', parentId: t.id });
+    expect((await call('POST', `/api/items/${t.id}/links`, { type: 'jira', key: 'SNAP-5' })).statusCode).toBe(409);
+    // A ticket on a project stays a link.
+    expect((await call('POST', `/api/items/${proj.id}/links`, { type: 'jira', key: 'SNAP-6' })).json().links).toHaveLength(1);
+  });
+
+  it('moves tickets linked straight on a thread to work items when it starts', async () => {
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
+    const t = (await call('POST', '/api/items', { kind: 'thread', title: 'T', parentId: proj.id })).json();
+    // As an older Workbench left it: the ticket in the thread's own file.
+    const file = path.join(dir, 'projects', 'P', 'T', 'about.md');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('order:', 'links:\n  - jira: SNAP-9\norder:'));
+    await built.app.close();
+    built = await make();
+    const again = built.items.get(t.id);
+    expect(again.links).toEqual([]);
+    expect(built.items.workOf(t.id).map((w) => w.title)).toEqual(['SNAP-9']);
+    expect(readFileSync(file, 'utf8')).not.toContain('SNAP-9');
+  });
+
   it('opens a thread’s exploration, then its work', async () => {
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
     const t = (await call('POST', '/api/items', { kind: 'thread', title: 'T', parentId: proj.id })).json();

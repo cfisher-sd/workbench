@@ -6,7 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Health } from '../../shared/api.ts';
 import { cleanSite, PROJECT_KEY, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
 import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
-import { localDay, pathOf, type Item } from '../../shared/items.ts';
+import { localDay, pathOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
@@ -130,6 +130,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     jira?.itemsChanged();
     updateTasksLight();
   });
+  // Tickets linked straight on threads and initiatives, from before work items, become their work items.
+  await items.ticketsToWork();
   jira = new JiraService({
     db,
     settings: () => settings.get(),
@@ -750,8 +752,26 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const title = (typeof b.title === 'string' && b.title.trim()) || item?.title || work?.title || '';
     const tickets = (item?.links ?? []).flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: jiraSvc.get().tickets[l.key]?.summary, url: l.url }] : []));
     const ticket = typeof b.ticket === 'string' ? b.ticket.toUpperCase() : (tickets[0]?.key ?? null);
-    const notes = [typeof b.notes === 'string' ? b.notes : '', item?.notes ?? '', work ? [work.details, work.page ? `Noted on: ${work.page}` : ''].filter(Boolean).join('\n') : ''].filter((s) => s.trim()).join('\n\n');
-    const links = (item?.links ?? []).flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : []));
+    // A work item: one ticket of a thread (or initiative), so the session starts from what the thread knows.
+    const thread = item?.kind === 'task' && item.parentId ? items.list().find((i) => i.id === item.parentId && (i.kind === 'thread' || i.kind === 'initiative')) : undefined;
+    const others = thread
+      ? workItemsOf(items.list(), thread.id)
+          .filter((w) => w.id !== item!.id)
+          .flatMap((w) => w.links.flatMap((l) => (l.type === 'jira' ? [`${l.key} (${w.title})`] : [])))
+      : [];
+    const threadNotes = thread
+      ? [
+          `This is one ticket of my Workbench ${thread.kind} “${thread.title}”${thread.path ? `, whose folder (${path.join(items.tree.root, thread.path)}) holds what exploring it produced: read its about.md and the notes there first` : ''}.`,
+          thread.notes.trim() ? `What the ${thread.kind} is:\n${thread.notes.trim()}` : '',
+          others.length > 0 ? `Its other tickets, each with a session of its own: ${others.join(', ')}. Keep to this one.` : '',
+        ].filter(Boolean).join('\n\n')
+      : '';
+    const notes = [typeof b.notes === 'string' ? b.notes : '', item?.notes ?? '', threadNotes, work ? [work.details, work.page ? `Noted on: ${work.page}` : ''].filter(Boolean).join('\n') : ''].filter((s) => s.trim()).join('\n\n');
+    const links = [
+      ...(item?.links ?? []).flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])),
+      // The thread's artifacts: its plans and pages, wherever they live.
+      ...(thread?.artifacts ?? []).flatMap((a) => (a.url && !jiraKeyOf(a.url) ? [{ label: a.title, url: a.url }] : [])),
+    ];
     // What Jira says about its tickets goes in the first prompt; a slow or failing Jira is skipped.
     const details = await jiraSvc.details([...new Set([...tickets.map((t) => t.key), ...(ticket ? [ticket] : [])])]).catch(() => []);
     if (ticket && !tickets.some((t) => t.key === ticket)) tickets.push({ key: ticket, summary: jiraSvc.get().tickets[ticket]?.summary, url: jiraSvc.get().tickets[ticket]?.url ?? null });
@@ -1125,7 +1145,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       notes: item.notes,
       parent: parent?.title ?? null,
       children: all.filter((i) => i.parentId === item.id).map((i) => ({ kind: i.kind, title: i.title, status: i.status, due: i.due })),
-      tickets: item.links.flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: tickets[l.key]?.summary, status: tickets[l.key]?.status, url: l.url }] : [])),
+      // Its tickets, and a thread's or initiative's work items' tickets (where they live now).
+      tickets: [item, ...workItemsOf(all, item.id)].flatMap((x) => x.links.flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: tickets[l.key]?.summary, status: tickets[l.key]?.status, url: l.url }] : []))),
       // Its web links, and its artifacts (where a thread's or initiative's web links go now).
       links: [...item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])), ...item.artifacts.flatMap((a) => (a.url ? [{ label: a.title, url: a.url }] : []))],
       home: item.path ? items.tree.abs(item.path) : null,

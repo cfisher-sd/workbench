@@ -12,13 +12,14 @@ import { ItemIcon } from './ItemIcon.tsx';
 export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at?: Item | null; actions?: ReactNode }) {
   const trail = at ? [...pathOf(items, at.id), at] : [];
   const project = trail[0]?.kind === 'project' ? trail[0] : null;
-  const below = trail.filter((i) => i.kind === 'initiative' || i.kind === 'thread');
+  // A work item (a task) shows as its ticket's key, after its thread.
+  const below = trail.filter((i) => i.kind === 'initiative' || i.kind === 'thread' || (i.kind === 'task' && i === at));
   const crumbs: { key: string; label: string; focus: string | undefined; hue?: number; item?: Item }[] = [
     { key: 'list', label: 'Projects', focus: undefined },
     ...(at === undefined
       ? []
       : [project ? { key: project.id, label: project.title, focus: project.id, hue: lookOf(project.id).hue, item: project } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
-    ...below.map((i) => ({ key: i.id, label: i.title, focus: i.id, item: i })),
+    ...below.map((i) => ({ key: i.id, label: i.kind === 'task' ? ticketKey(i) : i.title, focus: i.id, item: i })),
   ];
   const up = crumbs[crumbs.length - 2];
   useEffect(() => {
@@ -59,4 +60,9 @@ export function Breadcrumbs({ items, at, actions }: { items: readonly Item[]; at
       </ol>
     </nav>
   );
+}
+
+function ticketKey(i: Item): string {
+  const l = i.links.find((x) => x.type === 'jira');
+  return l?.type === 'jira' ? l.key : i.title;
 }

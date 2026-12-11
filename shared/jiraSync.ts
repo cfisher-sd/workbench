@@ -1,6 +1,7 @@
 // How linked Jira tickets move initiatives and tasks. Pure: the server runs it after every Jira sync.
 //
-// - An open item closes ("closed by Jira") when every ticket it links is known and Done.
+// - An open item closes ("closed by Jira") when every ticket it links is known and Done. A thread's or
+//   initiative's tickets are its work items' (tasks under it with a ticket), so it closes with its last one.
 // - An item Jira closed reopens as soon as any of its tickets isn't Done (one came back, or you linked an
 //   open one), with a flag.
 // - An item you marked done reopens, with a flag, only when one of its tickets moves from Done back to
@@ -10,7 +11,7 @@
 
 import type { JiraTicket } from './jira.ts';
 import { jiraKeyOf } from './artifacts.ts';
-import type { Item } from './items.ts';
+import { workItemsOf, type Item } from './items.ts';
 
 const HISTORY_MAX = 100;
 
@@ -27,7 +28,8 @@ export function syncItems(items: readonly Item[], tickets: Readonly<Record<strin
   const at = now.toISOString();
   let changed = false;
   const out = items.map((item) => {
-    const keys = jiraKeys(item);
+    // A thread or initiative goes by its work items' tickets too: it's done when they all are.
+    const keys = item.kind === 'thread' || item.kind === 'initiative' ? [...new Set([...jiraKeys(item), ...workItemsOf(items, item.id).flatMap(jiraKeys)])] : jiraKeys(item);
     if (keys.length === 0) return item;
     const known = keys.map((k) => tickets[k]).filter((t): t is JiraTicket => t !== undefined && !t.missing);
     const log: string[] = [];

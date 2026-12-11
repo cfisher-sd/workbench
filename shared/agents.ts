@@ -410,6 +410,12 @@ export function hasOwnChat(kind: string): boolean {
   return kind === 'thread' || kind === 'initiative';
 }
 
+/** A work item's agent: the newest coding session (not a chat) started for it. */
+export function workSession(sessions: readonly Session[], itemId: string): Session | null {
+  const mine = sessions.filter((s) => s.kind !== 'chat' && s.itemId === itemId);
+  return mine.length ? mine.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)) : null;
+}
+
 /** A thread's or initiative's own chat (the one Explore or Plan made): the newest chat about it that isn't a day's thread. */
 export function ownChat(sessions: readonly Session[], itemId: string): Session | null {
   const mine = sessions.filter((s) => s.kind === 'chat' && s.itemId === itemId && s.day === null);

@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import type { Session } from '../../../shared/agents.ts';
+import { lazy, Suspense, useState } from 'react';
+import type { Repo, Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
@@ -96,5 +96,113 @@ export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) 
         Agent
       </div>
     </div>
+  );
+}
+
+/**
+ * The third panel for a work item: its own agent, a Claude Code session on a branch of its own in a
+ * worktree of the repo you pick (so a thread's tickets can each have one running at once). Until then a
+ * dashed box asks which repo; after, the session's terminal, with Close and Resume.
+ */
+export function WorkAgentPane({ item, session, repos }: { item: Item; session: Session | null; repos: readonly Repo[] }) {
+  const hosts = repos.filter((r) => r.hostsWorktrees);
+  const [repoId, setRepoId] = useState(() => localStorage.getItem('workbench.workRepo') ?? '');
+  const repo = hosts.find((r) => r.id === repoId) ?? hosts[0];
+  const { busy, error, run: act } = useAction();
+  const start = () => {
+    if (!repo) return;
+    localStorage.setItem('workbench.workRepo', repo.id);
+    void act(() => api.startSession({ repoId: repo.id, itemId: item.id, dirs: repo.sparse ? repo.defaultDirs : undefined }));
+  };
+
+  if (!session) {
+    return (
+      <div className="pane agent-pane unexplored">
+        <div className="explore-slot work-slot">
+          <WorkIcon />
+          <span className="explore-label">{busy ? 'Starting Claude…' : 'Start its agent'}</span>
+          {hosts.length === 0 ? (
+            <span className="muted small explore-hint">None of your repos makes worktrees. Turn it on for one in Settings → Agents.</span>
+          ) : (
+            <>
+              <span className="muted small explore-hint">A Claude Code session on a branch of its own, in a new worktree, starting from the ticket and what its thread knows.</span>
+              <span className="work-start">
+                <select aria-label="Repo" value={repo?.id ?? ''} onChange={(e) => setRepoId(e.target.value)} disabled={busy}>
+                  {hosts.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn primary" disabled={busy || item.status !== 'open'} onClick={start}>
+                  Start
+                </button>
+              </span>
+              <button type="button" className="link-btn" onClick={() => go({ kind: 'tab', tab: 'agents', focus: `new:item:${item.id}` })}>
+                More choices (branch, folders) on the Agents tab
+              </button>
+            </>
+          )}
+        </div>
+        {error && <p className="error small agent-error">{error}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="pane agent-pane">
+      <div className="agent-bar">
+        <ActivityChip s={session} />
+        {session.activity === 'needs-you' && session.activityNote && <span className="small muted agent-note">{session.activityNote}</span>}
+        <span className="agent-bar-gap" />
+        {session.terminal ? (
+          <button type="button" className="btn small" disabled={busy} title="End Claude. The conversation is saved; Resume picks it up." onClick={() => void act(() => api.closeClaude(session.id))}>
+            Close
+          </button>
+        ) : (
+          session.status === 'ready' && <button type="button" className="btn small primary" disabled={busy} onClick={() => void act(() => api.startClaude(session.id))}>
+            Resume
+          </button>
+        )}
+        <button type="button" className="btn small icon-btn" title="Open it on the Agents tab: its changes, push and PR" aria-label="Open this session on the Agents tab" onClick={() => go({ kind: 'tab', tab: 'agents', focus: session.id })}>
+          ⤢
+        </button>
+      </div>
+      {error && <p className="error small agent-error">{error}</p>}
+      <div className="agent-body">
+        {session.terminal ? (
+          <Suspense fallback={<div className="terminal-idle muted">Loading the terminal…</div>}>
+            <TerminalPane key={session.id} sessionId={session.id} onEnded={() => {}} />
+          </Suspense>
+        ) : (
+          <div className="terminal-idle">
+            {session.status === 'creating' ? (
+              <p className="muted">{session.note ?? 'Making its worktree…'}</p>
+            ) : session.status === 'failed' ? (
+              <p className="error small">{session.note ?? 'Its worktree couldn’t be made.'}</p>
+            ) : (
+              <>
+                <p className="muted">{session.activityNote ?? 'Claude isn’t running.'}</p>
+                <button type="button" className="btn primary" disabled={busy} onClick={() => void act(() => api.startClaude(session.id))}>
+                  Resume
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="pane-foot" aria-hidden="true">
+        Agent
+      </div>
+    </div>
+  );
+}
+
+/** A wrench: work. */
+function WorkIcon({ size = 40 }: { size?: number }) {
+  return (
+    <svg className="explore-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3.6 17.1a1.8 1.8 0 0 0 2.5 2.5l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.5 2.5-2.4-.6-.6-2.4Z" fill="currentColor" fillOpacity="0.12" />
+    </svg>
   );
 }
