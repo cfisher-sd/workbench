@@ -24,7 +24,6 @@ export const ADJUST_MAX = 20;
 
 export const POINTS = {
   importance: { 3: 20, 2: 10, 1: 0 } as Record<number, number>,
-  initiativeTarget: 5,
   overdue: 30,
   dueToday: 25,
   dueTomorrow: 15,
@@ -104,7 +103,6 @@ export class Scorer {
     const imp = init.importance ?? 2;
     const parts = [{ label: `“${init.title}”: ${IMPORTANCE[imp]} importance${init.importance === null ? ' (not set)' : ''}`, points: POINTS.importance[imp] ?? 0 }];
     if (init.pinnedFirst) parts.push({ label: `“${init.title}” is pinned`, points: POINTS.pinnedInitiative });
-    if (init.due && daysUntil(this.b.day, init.due) <= 7) parts.push({ label: `initiative target ${init.due}`, points: POINTS.initiativeTarget });
     return parts;
   }
 

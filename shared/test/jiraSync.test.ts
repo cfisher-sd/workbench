@@ -16,7 +16,7 @@ function item(id: string, keys: string[], extra: Partial<Item> = {}): Item {
     due: null,
     links: keys.map((key, n) => ({ id: `${id}-l${n}`, type: 'jira' as const, key, url: null })),
     closedBy: null,
-    pinned: false, importance: null, pinnedFirst: false, stage: 'todo', lifecycle: null, path: null, files: [], taskList: [],
+    importance: null, pinnedFirst: false, stage: 'todo', path: null, files: [], taskList: [],
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
     doneAt: null,
@@ -43,8 +43,7 @@ describe('syncItems', () => {
     expect(r.items[0]!.history.at(-1)!.text).toBe('Closed by Jira: all 2 tickets are done');
   });
 
-  it('leaves pinned items open, and waits while a ticket is unknown or missing', () => {
-    expect(syncItems([item('a', ['S-1'], { pinned: true })], map(t('S-1', 'done')), {}, NOW).changed).toBe(false);
+  it('waits while a ticket is unknown or missing', () => {
     expect(syncItems([item('a', ['S-1', 'S-2'])], map(t('S-1', 'done')), {}, NOW).changed).toBe(false);
     expect(syncItems([item('a', ['S-1', 'S-2'])], map(t('S-1', 'done'), t('S-2', 'done', { missing: true })), {}, NOW).changed).toBe(false);
   });

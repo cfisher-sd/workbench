@@ -7,7 +7,7 @@ import { lookOf } from '../../../shared/look.ts';
  * A project's, initiative's or thread's icon: a box, a flag, a needle and thread. A project and an
  * initiative are drawn in their own colour; a thread in its stage's.
  */
-export function ItemIcon({ item, size = 16 }: { item: Pick<Item, 'id' | 'kind' | 'lifecycle' | 'links' | 'notes' | 'files'>; size?: number }) {
+export function ItemIcon({ item, size = 16 }: { item: Pick<Item, 'id' | 'kind' | 'links' | 'notes' | 'files'>; size?: number }) {
   if (item.kind === 'task') return null;
   const stage: Lifecycle | null = item.kind === 'thread' ? lifecycleOf(item) : null;
   const style = (stage ? {} : { '--look-hue': lookOf(item.id).hue }) as CSSProperties;

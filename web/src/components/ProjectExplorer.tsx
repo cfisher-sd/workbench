@@ -6,7 +6,6 @@ import { folderChildren, LOOSE } from '../../../shared/projects.ts';
 import { api } from '../api.ts';
 import { go, showItem } from '../route.ts';
 import { reportTo } from '../useAction.ts';
-import { useNow } from '../useNow.ts';
 import { useSplit, useWidth } from '../useSplit.ts';
 import { AgentPane } from './AgentPane.tsx';
 import { dropClass, useDrag, type Drag } from './explorerDrag.ts';
@@ -20,7 +19,6 @@ import { ItemIcon } from './ItemIcon.tsx';
  * selected. `selected` null is the project itself (or, outside any project, nothing).
  */
 export function ProjectExplorer({ project, selected, items, sessions }: { project: Item | null; selected: Item | null; items: Item[]; sessions: readonly Session[] }) {
-  const now = new Date(useNow(60_000));
   const [error, setError] = useState<string | null>(null);
   // Initiatives start open and threads folded; this holds the ones you flipped.
   const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
@@ -134,7 +132,7 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
             file && shown.files.includes(file) ? (
               <FileView item={shown} path={file} close={() => setOpened(null)} />
             ) : (
-              <Inspector key={shown.id} item={shown} items={items} now={now} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
+              <Inspector key={shown.id} item={shown} items={items} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
             )
           ) : (
             <p className="muted">Initiatives outside any project (from Jira, say). Select one to see it; move it into a project from its details.</p>

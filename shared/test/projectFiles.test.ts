@@ -7,13 +7,10 @@ const base: FileFields = {
   title: 'Checkout: the "fast" path',
   notes: '# Notes\n\nSome thoughts.',
   status: 'open',
-  due: '2026-12-20',
   links: [],
   closedBy: null,
-  pinned: false,
   importance: 3,
   pinnedFirst: true,
-  lifecycle: 'exploration',
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-02T10:00:00.000Z',
   doneAt: null,
@@ -30,7 +27,7 @@ describe('project files', () => {
     const back = parseFile(text);
     expect(back.id).toBe('abc-1');
     expect(back.title).toBe(base.title);
-    expect(back.fields).toMatchObject({ notes: base.notes, due: '2026-12-20', importance: 3, pinnedFirst: true, lifecycle: 'exploration', order: 2, createdAt: base.createdAt });
+    expect(back.fields).toMatchObject({ notes: base.notes, importance: 3, pinnedFirst: true, order: 2, createdAt: base.createdAt });
     expect(back.fields.links).toEqual(links);
     expect(writeFile({ ...base, links: back.fields.links })).toBe(text);
   });
@@ -42,6 +39,12 @@ describe('project files', () => {
     expect(f.fields.notes).toBe('Body');
     expect(parseFile('Just notes').fields.notes).toBe('Just notes');
     expect(parseFile('---\ntitle: [oops\n---\nStill here').fields.notes).toBe('Still here');
+  });
+
+  it('ignores the fields it no longer keeps: a stage, a target date, keep-open', () => {
+    const f = parseFile('---\ntitle: Old\nstage: execution\ndue: 2026-12-20\nkeep-open: true\n---\n');
+    expect(Object.keys(f.fields)).not.toContain('due');
+    expect(writeFile({ ...base, ...f.fields, id: 'x', title: 'Old', createdAt: base.createdAt, updatedAt: base.updatedAt, order: 0 })).not.toMatch(/stage|due|keep-open/);
   });
 
   it('names folders after titles', () => {
@@ -58,13 +61,12 @@ describe('project files', () => {
     expect(nameFits('Shopping', 'Shop')).toBe(false);
   });
 
-  it('works out a thread’s stage from what it has, unless you set it', () => {
-    const e = { lifecycle: null, links: [], notes: '', files: [] as string[] };
+  it('works out a thread’s stage from what it has', () => {
+    const e = { links: [], notes: '', files: [] as string[] };
     expect(lifecycleOf(e)).toBe('concept');
     expect(lifecycleOf({ ...e, files: ['plan.md'] })).toBe('exploration');
     expect(lifecycleOf({ ...e, notes: 'hm' })).toBe('exploration');
     expect(lifecycleOf({ ...e, links: [parseLink('SNAP-1')!] })).toBe('execution');
-    expect(lifecycleOf({ ...e, links: [parseLink('SNAP-1')!], lifecycle: 'concept' })).toBe('concept');
   });
 
   it('knows what holds what', () => {

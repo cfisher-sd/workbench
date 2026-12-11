@@ -16,7 +16,7 @@
 //   Notes, in markdown.
 
 import { parse, stringify } from 'yaml';
-import { cleanDay, cleanImportance, cleanLifecycle, cleanNotes, cleanTitle, makeLink, sameTarget, type Item, type ItemKind, type ItemLink } from './items.ts';
+import { cleanImportance, cleanNotes, cleanTitle, makeLink, sameTarget, type Item, type ItemKind, type ItemLink } from './items.ts';
 import { hashOf } from './look.ts';
 
 export type FileKind = Exclude<ItemKind, 'task'>;
@@ -64,7 +64,7 @@ export function nameFits(name: string, title: string): boolean {
 /** The fields a folder's file keeps. History and flags stay in the database. */
 export type FileFields = Pick<
   Item,
-  'id' | 'title' | 'notes' | 'status' | 'due' | 'links' | 'closedBy' | 'pinned' | 'importance' | 'pinnedFirst' | 'lifecycle' | 'createdAt' | 'updatedAt' | 'doneAt' | 'titleSource'
+  'id' | 'title' | 'notes' | 'status' | 'links' | 'closedBy' | 'importance' | 'pinnedFirst' | 'createdAt' | 'updatedAt' | 'doneAt' | 'titleSource'
 > & { order: number };
 
 /** A link as it's written: { jira: KEY, url? }, { session: id } or { url, label }. */
@@ -77,11 +77,8 @@ function linkEntry(l: ItemLink): Record<string, string> {
 /** The file for an item. Unset fields are left out. */
 export function writeFile(f: FileFields): string {
   const front: Record<string, unknown> = { id: f.id, title: f.title, status: f.status };
-  if (f.lifecycle) front.stage = f.lifecycle;
-  if (f.due) front.due = f.due;
   if (f.importance !== null) front.importance = f.importance;
   if (f.pinnedFirst) front.pin = true;
-  if (f.pinned) front['keep-open'] = true;
   if (f.titleSource) front['title-from'] = f.titleSource;
   front.order = f.order;
   front.created = f.createdAt;
@@ -163,13 +160,10 @@ export function parseFile(text: string): ParsedFile {
     fields: {
       notes: cleanNotes(body.replace(/^\n+/, '')),
       status: closed ? (status as 'done' | 'dropped') : 'open',
-      due: cleanDay(front.due instanceof Date ? front.due.toISOString().slice(0, 10) : str('due')),
       links,
       closedBy: closed ? (front['closed-by'] === 'jira' ? 'jira' : 'you') : null,
-      pinned: front['keep-open'] === true,
       importance: cleanImportance(front.importance),
       pinnedFirst: front.pin === true,
-      lifecycle: cleanLifecycle(front.stage),
       titleSource: str('title-from'),
       createdAt: iso(str('created')),
       updatedAt: iso(str('updated')),

@@ -225,7 +225,7 @@ files, so it doesn't move a thread along.
     holds ✎ to rename it in a dialog): a thread's stage as a pill in
     its colour, its **Tasks** (its `tasks.md`), then its description (saved when you leave the box),
     what's inside it (press one to go there), an add box (an initiative in a project; a thread or
-    sub-initiative in an initiative), and the rest of its details: dates, stage, links, and Chat, Start
+    sub-initiative in an initiative), and the rest of its details: importance (an initiative), links, and Chat, Start
     session, Create in Jira, Wrap up, done, drop or delete.
     A **thread** shows its tasks first (a reminder belongs to no one stage), then three sections, one per
     stage, each folded to its name and a count except the stage it's in now, which is open and in its
@@ -239,8 +239,8 @@ files, so it doesn't move a thread along.
     initiative (or to Tasks). Afterwards what held it is selected.
     Its folder is the 📂 on its explorer row, and where it sits is changed by dragging, so neither shows
     there (only an initiative outside any project has **Under**, to move it into one). A project has no
-    target date, importance or keep-open box (those belong to its initiatives), nor has an initiative a
-    keep-open box.
+    importance (that belongs to its initiatives). Projects, initiatives and threads have no dates: only
+    a tracked task has a due date.
     Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its thread.
     It reads again when the folder changes.
   - **The agent**, a third panel, comes with a selected thread or initiative (with its own divider; the
@@ -265,7 +265,7 @@ files, so it doesn't move a thread along.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
 - **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
   **Exploration** (a chat or session about it, notes, or any other file in its folder) and **Execution**
-  (a Jira ticket linked). Set a stage by hand in its details to override that (a • marks it). **Chat** on a thread (or project or initiative) runs Claude in
+  (a Jira ticket linked). There's no setting it by hand: it follows what the thread has. **Chat** on a thread (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown, which moves it into exploration.
 - **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge in its item's colour and pattern, with ✎ to rename what's selected in it: **Projects › the project ›
   each initiative (and thread) down to what's selected**, each with its colour. Press one to go there; Escape goes up one.
@@ -310,8 +310,7 @@ ticket only from a wrap-up step you press (a status move or a comment; see Assis
   task on its own. Jira sub-tasks become links on their parent's task, not separate tasks.
 - **Titles:** an item made from a ticket takes the ticket's summary, and follows it until you rename
   the item.
-- **Closing:** an item closes ("Closed by Jira") when every ticket it links is Done, unless you ticked
-  **Keep open**. An initiative closes only from its own links, not its children's. A ticket Jira can't
+- **Closing:** an item closes ("Closed by Jira") when every ticket it links is Done. An initiative closes only from its own links, not its children's. A ticket Jira can't
   find doesn't count.
 - **Reopening:** if Jira closed an item and one of its tickets isn't Done any more, the item reopens. If
   you closed it yourself, it reopens only when a ticket moves from Done back to not done. Either way it
@@ -412,7 +411,7 @@ Claude, for talking things through rather than changing code. On the tab:
   - **Score:** every entry has a score from 0 to 100 that Workbench works out (`shared/planScore.ts`),
     and the plan is ordered by it. Its parts:
     - **Initiative:** the importance of the initiative it's under (high +20, medium or not set +10,
-      low 0), +10 when it's pinned, and +5 when its target date is within a week.
+      low 0), and +10 when it's pinned.
     - **Due date:** the earliest of the task's own and its Jira tickets' due dates. Overdue +30, today
       +25, tomorrow +15, within a week +8.
     - **Jira:** priority (Highest +15, High +10, Medium +4), and +8 when a ticket is in progress.

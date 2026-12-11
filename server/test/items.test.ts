@@ -125,7 +125,6 @@ describe('items API', () => {
     ]);
     // Its tasks.md is its list, not one of its files, and doesn't move it along.
     expect(item.files).toEqual([]);
-    expect(item.lifecycle).toBeNull();
 
     // Edited outside (by Claude, say): a heading goes in above; Workbench reads it again.
     writeFileSync(file, '# Shopping\n\n' + readFileSync(file, 'utf8'));

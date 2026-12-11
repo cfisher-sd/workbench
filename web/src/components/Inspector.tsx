@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { dueLabel, lifecycleOf, LIFECYCLES, type Item } from '../../../shared/items.ts';
+import { lifecycleOf, LIFECYCLES, type Item } from '../../../shared/items.ts';
 import { folderChildren } from '../../../shared/projects.ts';
 import { api } from '../api.ts';
 import { showItem } from '../route.ts';
@@ -15,21 +15,19 @@ import { ThreadStages } from './ThreadStages.tsx';
  * The inspector for one project, initiative or thread: its tasks, its description (a thread's in its
  * concept stage, beside its exploration and execution), what's under it, and its details.
  */
-export function Inspector({ item, items, now, onError, openFile }: { item: Item; items: Item[]; now: Date; onError: (m: string | null) => void; openFile: (path: string) => void }) {
+export function Inspector({ item, items, onError, openFile }: { item: Item; items: Item[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
   const stage = item.kind === 'thread' ? lifecycleOf(item) : null;
   const under = folderChildren(items, item.id);
   return (
     <div className="inspect">
       <div className="inspect-meta">
         {stage && (
-          <span className={`stage-pill stage-${stage}`} title={item.lifecycle ? 'Its stage, set by you (change it in its details)' : 'Its stage, worked out from what it has: notes, files or a chat make it exploration; a Jira ticket, execution'}>
+          <span className={`stage-pill stage-${stage}`} title="Its stage, worked out from what it has: a description, files or a chat make it exploration; a Jira ticket, execution">
             {LIFECYCLES.find((l) => l.stage === stage)!.title}
-            {item.lifecycle ? ' •' : ''}
           </span>
         )}
         {item.status !== 'open' && <span className="pill">{item.status}</span>}
         {item.kind === 'project' && <StageCounts items={items} id={item.id} />}
-        {item.due && item.status === 'open' && <span className="pill">target {dueLabel(item.due, now)}</span>}
         <FlagNote item={item} />
       </div>
 

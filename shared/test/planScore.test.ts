@@ -10,7 +10,7 @@ const DAY = '2026-12-10';
 const OLD = '2026-11-01T00:00:00Z';
 
 const item = (p: Partial<Item>): Item => ({
-  id: 'x', kind: 'task', title: 'T', notes: '', status: 'open', parentId: null, due: null, links: [], closedBy: null, pinned: false, importance: null, pinnedFirst: false, stage: 'todo', lifecycle: null, path: null, files: [], taskList: [],
+  id: 'x', kind: 'task', title: 'T', notes: '', status: 'open', parentId: null, due: null, links: [], closedBy: null, importance: null, pinnedFirst: false, stage: 'todo', path: null, files: [], taskList: [],
   createdAt: OLD, updatedAt: OLD, doneAt: null, history: [], titleSource: null, flag: null, ...p,
 });
 const ticket = (p: Partial<JiraTicket>): JiraTicket => ({
@@ -27,7 +27,7 @@ describe('daysUntil', () => {
 });
 
 describe('Scorer', () => {
-  const init = item({ id: 'i', kind: 'initiative', title: 'Draft swap', importance: 3, due: '2026-12-15' });
+  const init = item({ id: 'i', kind: 'initiative', title: 'Draft swap', importance: 3 });
   const low = item({ id: 'l', kind: 'initiative', title: 'Someday', importance: 1 });
 
   it('scores a task from its initiative, its tickets, its flag, recency and meetings', () => {
@@ -39,7 +39,6 @@ describe('Scorer', () => {
     const score = s.task(t);
     expect(score.parts).toEqual([
       { label: '“Draft swap”: high importance', points: 20 },
-      { label: 'initiative target 2026-12-15', points: 5 },
       { label: 'SNAP-7 overdue 1 day', points: 30 },
       { label: 'SNAP-7 priority High', points: 10 },
       { label: 'SNAP-7 in progress (In Progress)', points: 8 },
@@ -67,8 +66,8 @@ describe('Scorer', () => {
     const t = item({ id: 't', parentId: 'i', links: [{ id: 'k', type: 'jira', key: 'SNAP-2', url: null }] });
     const s = new Scorer({ now: NOW, day: DAY, items: [init, t], tickets: [], meetings: [] });
     const score = s.ticket(ticket({ key: 'SNAP-2', priority: 'Highest', due: DAY, updated: '2026-12-08T17:00:00Z' }));
-    expect(scoreLine(score)).toBe('“Draft swap”: high importance +20, initiative target 2026-12-15 +5, SNAP-2 due today +25, SNAP-2 priority Highest +15, Jira update in the last 3 days +4');
-    expect(score.total).toBe(69);
+    expect(scoreLine(score)).toBe('“Draft swap”: high importance +20, SNAP-2 due today +25, SNAP-2 priority Highest +15, Jira update in the last 3 days +4');
+    expect(score.total).toBe(64);
   });
 
   it('scores who is waiting: sessions, reviews, Slack', () => {

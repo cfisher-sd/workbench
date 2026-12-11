@@ -52,8 +52,8 @@ describe('projects folder', () => {
     const proj = await store.add({ kind: 'project', title: 'P' });
     await expect(store.add({ kind: 'thread', title: 'E' })).rejects.toThrow('can’t be at the top level');
     await expect(store.add({ kind: 'task', title: 'T', parentId: proj.id })).rejects.toThrow('A project can’t hold a task');
-    await expect(store.update(proj.id, { importance: 3 })).rejects.toThrow('no target date or importance');
-    await expect(store.update(proj.id, { due: '2026-12-20' })).rejects.toThrow('no target date or importance');
+    await expect(store.update(proj.id, { importance: 3 })).rejects.toThrow('no importance');
+    await expect(store.update(proj.id, { due: '2026-12-20' })).rejects.toThrow('Only a tracked task has a due date');
   });
 
   it('renames and moves folders with what’s in them, and trashes deleted ones', async () => {
@@ -142,16 +142,6 @@ describe('projects folder', () => {
     expect(existsSync(path.join(root, 'A', 'w', 'thread.md'))).toBe(true);
     expect(titles(await load(), a.id)).toEqual(['z', 'x', 'y', 'w']);
     await expect(store.place(x.id, a.id, true)).rejects.toThrow('beside another');
-  });
-
-  it('keeps a thread’s stage when you set it', async () => {
-    const store = await load();
-    const init = await store.add({ kind: 'initiative', title: 'I' });
-    const thread = await store.add({ kind: 'thread', title: 'E', parentId: init.id });
-    await store.update(thread.id, { lifecycle: 'execution' });
-    expect(read('I', 'E', 'thread.md')).toContain('stage: execution');
-    await expect(store.update(init.id, { lifecycle: 'concept' })).rejects.toThrow('Only a thread');
-    expect((await load()).get(thread.id).lifecycle).toBe('execution');
   });
 
   it('puts the folders back when a batch fails', async () => {

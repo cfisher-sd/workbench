@@ -41,16 +41,11 @@ export const LIFECYCLES: readonly { stage: Lifecycle; title: string }[] = [
   { stage: 'execution', title: 'Execution' },
 ];
 
-export function cleanLifecycle(v: unknown): Lifecycle | null {
-  return v === 'concept' || v === 'exploration' || v === 'execution' ? v : null;
-}
-
 /**
- * A thread's stage: yours when you set one; otherwise execution once a Jira ticket is linked, exploration
- * once there's a chat or session, notes, or any other file in its folder, and concept before that.
+ * A thread's stage, worked out from what it has: execution once a Jira ticket is linked, exploration once
+ * there's a chat or session, a description, or any other file in its folder, and concept before that.
  */
-export function lifecycleOf(item: Pick<Item, 'lifecycle' | 'links' | 'notes' | 'files'>): Lifecycle {
-  if (item.lifecycle) return item.lifecycle;
+export function lifecycleOf(item: Pick<Item, 'links' | 'notes' | 'files'>): Lifecycle {
   if (item.links.some((l) => l.type === 'jira')) return 'execution';
   if (item.links.some((l) => l.type === 'session') || item.notes.trim() !== '' || item.files.length > 0) return 'exploration';
   return 'concept';
@@ -80,21 +75,17 @@ export interface Item {
   status: ItemStatus;
   /** The initiative this sits under, or null at the top. */
   parentId: string | null;
-  /** A local date, YYYY-MM-DD: a task's due day, an initiative's target. */
+  /** A tracked task's due day, YYYY-MM-DD; always null for a folder item. */
   due: string | null;
   links: ItemLink[];
   /** Who closed it: you, or Jira when all its tickets were done. */
   closedBy: 'you' | 'jira' | null;
-  /** Never closes itself from Jira. */
-  pinned: boolean;
   /** An initiative's importance: 1 low, 2 medium, 3 high; null not set (counts as medium). */
   importance: Importance | null;
   /** An initiative pinned to the front of Initiatives, ahead of the most recent. */
   pinnedFirst: boolean;
   /** An open task's stage; kept while it's done, so reopening puts it back. */
   stage: TaskStage;
-  /** A thread's lifecycle stage set by hand; null means worked out (see lifecycleOf). */
-  lifecycle: Lifecycle | null;
   /** A project's, initiative's or thread's folder, relative to the projects folder; null for a task. */
   path: string | null;
   /** The other files in a thread's folder, relative to it: notes, plans, whatever exploring produced. */
@@ -123,7 +114,7 @@ export interface ItemDraft {
   links?: LinkDraft[];
 }
 
-export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'pinned' | 'importance' | 'pinnedFirst' | 'stage' | 'lifecycle'>>;
+export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'importance' | 'pinnedFirst' | 'stage'>>;
 
 export type Importance = 1 | 2 | 3;
 
@@ -223,11 +214,9 @@ export function normalizeItem(raw: unknown): Item | null {
     due: cleanDay(r.due),
     links: links.slice(0, MAX_LINKS),
     closedBy: status === 'open' ? null : r.closedBy === 'jira' ? 'jira' : 'you',
-    pinned: r.pinned === true,
     importance: cleanImportance(r.importance),
     pinnedFirst: r.pinnedFirst === true,
     stage: cleanStage(r.stage) ?? 'todo',
-    lifecycle: r.kind === 'thread' ? cleanLifecycle(r.lifecycle) : null,
     path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
     files: r.kind === 'thread' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
     taskList: r.kind !== 'task' && Array.isArray(r.taskList) ? r.taskList.filter((t): t is TaskLine => !!t && typeof t === 'object' && typeof (t as TaskLine).text === 'string') : [],

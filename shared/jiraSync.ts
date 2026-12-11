@@ -1,6 +1,6 @@
 // How linked Jira tickets move initiatives and tasks. Pure: the server runs it after every Jira sync.
 //
-// - An open item closes ("closed by Jira") when every ticket it links is known and Done, unless pinned.
+// - An open item closes ("closed by Jira") when every ticket it links is known and Done.
 // - An item Jira closed reopens as soon as any of its tickets isn't Done (one came back, or you linked an
 //   open one), with a flag.
 // - An item you marked done reopens, with a flag, only when one of its tickets moves from Done back to
@@ -47,7 +47,7 @@ export function syncItems(items: readonly Item[], tickets: Readonly<Record<strin
       const open = known.filter((t) => t.category !== 'done');
       const cameBack = open.filter((t) => previous[t.key]?.category === 'done');
 
-      if (item.status === 'open' && allDone && !item.pinned) {
+      if (item.status === 'open' && allDone) {
         const text = keys.length === 1 ? `Closed by Jira: ${keys[0]} is done` : `Closed by Jira: all ${keys.length} tickets are done`;
         edit({ status: 'done', closedBy: 'jira', doneAt: at });
         log.push(text);

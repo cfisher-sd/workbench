@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { canHold, descendantsOf, pathOf, ITEM_KINDS, lifecycleOf, LIFECYCLES, parseJiraRef, type Item, type ItemKind, type Lifecycle, type LinkDraft } from '../../../shared/items.ts';
+import { canHold, descendantsOf, pathOf, ITEM_KINDS, parseJiraRef, type Item, type ItemKind, type LinkDraft } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { reportTo } from '../useAction.ts';
 import { go } from '../route.ts';
@@ -69,7 +69,6 @@ export function ItemDetail({
   // What it could become where it is, with what it holds: never a project, which only you make.
   const kinds = ITEM_KINDS.filter((k) => k !== 'project' && canHold(parentKind, k) && children.every((c) => canHold(k, c.kind)));
   const big = item.kind !== 'task';
-  const autoStage = lifecycleOf({ ...item, lifecycle: null });
 
   const addLink = () => {
     const link = linkFromText(linkText);
@@ -92,23 +91,10 @@ export function ItemDetail({
         </>
       )}
       <div className="detail-row">
-        {item.kind !== 'project' && (
+        {item.kind === 'task' && (
           <label className="field inline">
-            <span>{item.kind === 'task' ? 'Due' : 'Target date'}</span>
+            <span>Due</span>
             <input type="date" value={item.due ?? ''} onChange={(e) => act(api.updateItem(item.id, { due: e.target.value || null }))} />
-          </label>
-        )}
-        {item.kind === 'thread' && (
-          <label className="field inline" title="Worked out from what it has unless you set it: concept, then exploration once it has a chat, notes or files, then execution once a Jira ticket is linked">
-            <span>Stage</span>
-            <select value={item.lifecycle ?? ''} onChange={(e) => act(api.updateItem(item.id, { lifecycle: (e.target.value || null) as Lifecycle | null }))}>
-              <option value="">Worked out ({LIFECYCLES.find((l) => l.stage === autoStage)!.title.toLowerCase()})</option>
-              {LIFECYCLES.map((l) => (
-                <option key={l.stage} value={l.stage}>
-                  {l.title}
-                </option>
-              ))}
-            </select>
           </label>
         )}
         {item.kind === 'initiative' && (
@@ -185,12 +171,6 @@ export function ItemDetail({
           </button>
         </div>
       </div>
-      )}
-      {item.kind !== 'project' && !(inspector && item.kind === 'initiative') && (
-        <label className="check small">
-          <input type="checkbox" checked={item.pinned} onChange={(e) => act(api.updateItem(item.id, { pinned: e.target.checked }))} />
-          Keep open even when all its Jira tickets are done
-        </label>
       )}
       <div className="row-actions wrap detail-actions">
         {item.status === 'open' && (

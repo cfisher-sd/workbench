@@ -485,7 +485,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       status: b.status as never,
       parentId: b.parentId as never,
       due: b.due as never,
-      pinned: b.pinned as never,
       importance: b.importance as never,
       pinnedFirst: b.pinnedFirst as never,
       stage: b.stage as never,

@@ -158,6 +158,8 @@ const MIGRATIONS: string[] = [
     flag_text TEXT
   );
   `,
+  // 10: no more "keep open": an item closes when all its Jira tickets are done.
+  `ALTER TABLE items DROP COLUMN pinned;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

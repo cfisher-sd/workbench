@@ -19,7 +19,6 @@ import {
   type ItemLink,
   type ItemPatch,
   cleanImportance,
-  cleanLifecycle,
   cleanStage,
   canHold,
   descendantsOf,
@@ -52,7 +51,6 @@ interface ItemRow {
   parent_id: string | null;
   due: string | null;
   closed_by: string | null;
-  pinned: number;
   importance: number | null;
   pinned_first: number;
   stage: string;
@@ -138,7 +136,6 @@ export class ItemStore {
       due: r.due,
       links: links.get(r.id) ?? [],
       closedBy: r.closed_by,
-      pinned: r.pinned === 1,
       importance: r.importance,
       pinnedFirst: r.pinned_first === 1,
       stage: r.stage,
@@ -210,14 +207,12 @@ export class ItemStore {
       notes: cleanNotes(draft.notes),
       status: 'open',
       parentId,
-      due: cleanDay(draft.due),
+      due: kind === 'task' ? cleanDay(draft.due) : null,
       links: [],
       closedBy: null,
-      pinned: false,
       importance: null,
       pinnedFirst: false,
       stage: 'todo',
-      lifecycle: null,
       path: null,
       files: [],
       taskList: [],
@@ -252,23 +247,14 @@ export class ItemStore {
       next.due = patch.due === null ? null : cleanDay(patch.due);
       if (patch.due !== null && next.due === null) throw new ItemError(400, 'Due must be a date, YYYY-MM-DD.');
     }
-    if (next.kind === 'project' && ((patch.due !== undefined && next.due !== null) || (patch.importance !== undefined && patch.importance !== null))) {
-      throw new ItemError(400, 'A project has no target date or importance: its initiatives do.');
-    }
-    if (patch.pinned !== undefined) next.pinned = patch.pinned === true;
+    if (next.kind !== 'task' && patch.due !== undefined && next.due !== null) throw new ItemError(400, 'Only a tracked task has a due date.');
+    if (next.kind === 'project' && patch.importance !== undefined && patch.importance !== null) throw new ItemError(400, 'A project has no importance: its initiatives do.');
     if (patch.stage !== undefined && patch.stage !== item.stage) {
       const stage = cleanStage(patch.stage);
       if (!stage) throw new ItemError(400, 'Stage is todo, doing or blocked.');
       if (next.kind !== 'task') throw new ItemError(400, 'Only a task has a stage.');
       next.stage = stage;
       log.push(`Moved to ${stage === 'todo' ? 'To do' : stage === 'doing' ? 'In progress' : 'Blocked'}`);
-    }
-    if (patch.lifecycle !== undefined && patch.lifecycle !== item.lifecycle) {
-      const lifecycle = cleanLifecycle(patch.lifecycle);
-      if (patch.lifecycle !== null && !lifecycle) throw new ItemError(400, 'Stage is concept, exploration, execution or null.');
-      if (item.kind !== 'thread' && lifecycle) throw new ItemError(400, 'Only a thread has a stage.');
-      next.lifecycle = lifecycle;
-      log.push(lifecycle ? `Set to ${lifecycle}` : 'Stage worked out again');
     }
     if (patch.pinnedFirst !== undefined) {
       if (patch.pinnedFirst && next.kind !== 'initiative' && next.kind !== 'project') throw new ItemError(400, 'Only a project or an initiative can be pinned.');
@@ -284,7 +270,7 @@ export class ItemStore {
         throw new ItemError(400, `Move or remove what’s under it before making it ${KIND_NAME[patch.kind]}.`);
       }
       next.kind = patch.kind;
-      if (patch.kind !== 'thread') next.lifecycle = null;
+      if (patch.kind !== 'task') next.due = null;
       if (patch.kind !== 'initiative' && patch.kind !== 'project') next.pinnedFirst = false;
       next.stage = 'todo';
       log.push(`Made ${KIND_NAME[patch.kind]}`);
@@ -444,8 +430,8 @@ export class ItemStore {
   private writeDb(items: Item[]): void {
     const db = this.db;
     const tasks = (list: readonly Item[]) => list.filter((i) => i.kind === 'task');
-    const values = (i: Item): [string, string, string, string, string | null, string | null, string | null, number, number | null, number, string, string, string, string | null, string | null, string | null, string | null, string] => [
-      i.kind, i.title, i.notes, i.status, i.parentId, i.due, i.closedBy, i.pinned ? 1 : 0, i.importance, i.pinnedFirst ? 1 : 0, i.stage, i.createdAt, i.updatedAt, i.doneAt, i.titleSource, i.flag?.at ?? null, i.flag?.text ?? null, JSON.stringify(i.history),
+    const values = (i: Item): [string, string, string, string, string | null, string | null, string | null, number | null, number, string, string, string, string | null, string | null, string | null, string | null, string] => [
+      i.kind, i.title, i.notes, i.status, i.parentId, i.due, i.closedBy, i.importance, i.pinnedFirst ? 1 : 0, i.stage, i.createdAt, i.updatedAt, i.doneAt, i.titleSource, i.flag?.at ?? null, i.flag?.text ?? null, JSON.stringify(i.history),
     ];
     const writeLinks = (item: Item) => {
       db.run('DELETE FROM item_links WHERE item_id = ?', item.id);
@@ -465,15 +451,15 @@ export class ItemStore {
       syncRows(tasks(this.items), tasks(items), {
         insert: (item, pos) => {
           db.run(
-            `INSERT INTO items (id, position, kind, title, notes, status, parent_id, due, closed_by, pinned, importance, pinned_first, stage, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO items (id, position, kind, title, notes, status, parent_id, due, closed_by, importance, pinned_first, stage, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             item.id, pos, ...values(item),
           );
           writeLinks(item);
         },
         update: (item, prev, pos) => {
           db.run(
-            `UPDATE items SET position = ?, kind = ?, title = ?, notes = ?, status = ?, parent_id = ?, due = ?, closed_by = ?, pinned = ?, importance = ?, pinned_first = ?, stage = ?, created_at = ?, updated_at = ?,
+            `UPDATE items SET position = ?, kind = ?, title = ?, notes = ?, status = ?, parent_id = ?, due = ?, closed_by = ?, importance = ?, pinned_first = ?, stage = ?, created_at = ?, updated_at = ?,
              done_at = ?, title_source = ?, flag_at = ?, flag_text = ?, history = ? WHERE id = ?`,
             pos, ...values(item), item.id,
           );
