@@ -28,7 +28,7 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
   return (
     <div className="stages" key={stage}>
       <Stage stage="concept" current={stage} count={item.notes.trim() ? null : 0}>
-        <DescriptionField item={item} onError={onError} rows={6} />
+        <DescriptionField item={item} onError={onError} rows={6} bare />
       </Stage>
 
       <Stage

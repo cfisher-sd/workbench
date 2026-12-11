@@ -17,13 +17,14 @@ export function linkFromText(text: string): LinkDraft | null {
   return null;
 }
 
-/** An item's description (its notes), saved when you leave the box. */
-export function DescriptionField({ item, onError, rows }: { item: Item; onError: (msg: string | null) => void; rows: number }) {
+/** An item's description (its notes), saved when you leave the box. `bare`: no label above it (its section names it). */
+export function DescriptionField({ item, onError, rows, bare }: { item: Item; onError: (msg: string | null) => void; rows: number; bare?: boolean }) {
   const [notes, setNotes] = useState(item.notes);
   return (
     <label className="field">
-      <span>Description</span>
+      {!bare && <span>Description</span>}
       <textarea
+        aria-label={bare ? 'Description' : undefined}
         rows={rows}
         value={notes}
         placeholder="What it is, and why"
