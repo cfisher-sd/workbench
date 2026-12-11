@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { canHold, isWorkItem, pathOf, stageOf, STAGE_TITLES, workItemsOf, type Item } from '../../../shared/items.ts';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { canHold, descendantsOf, isWorkItem, pathOf, stageOf, STAGE_TITLES, workItemsOf, type Item } from '../../../shared/items.ts';
 import { WorkInspector } from './WorkInspector.tsx';
 import { hasOwnChat, ownChat, workSession, type Repo, type Session } from '../../../shared/agents.ts';
 import { chatLights, LIGHT_LABEL, type ChatLight } from '../../../shared/chatLights.ts';
@@ -12,7 +12,8 @@ import { AgentPane, WorkAgentPane } from './AgentPane.tsx';
 import { dropClass, useDrag, type Drag } from './explorerDrag.ts';
 import { HistoryPanel } from './HistoryPanel.tsx';
 import { FileView, Inspector } from './Inspector.tsx';
-import { DeleteDialog, NewItemDialog } from './ItemDialogs.tsx';
+import { DeleteDialog, NewItemDialog, RenameDialog } from './ItemDialogs.tsx';
+import { RowMenu, type MenuEntry } from './RowMenu.tsx';
 
 /**
  * A project as two panels: on the left an explorer laid out like its folder (initiatives, their
@@ -29,6 +30,11 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
   const [adding, setAdding] = useState<Item | null>(null);
   // The item about to be deleted, in the dialog.
   const [deleting, setDeleting] = useState<Item | null>(null);
+  // The item being renamed, in the dialog.
+  const [renaming, setRenaming] = useState<Item | null>(null);
+  // A row's right-click menu: the row and where it was opened.
+  const [menu, setMenu] = useState<{ item: Item; x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   // The History tab under the inspector: open or not, kept across visits.
   const [history, setHistory] = useState(() => localStorage.getItem('workbench.historyOpen') === '1');
   const flipHistory = () => {
@@ -101,7 +107,7 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
         <nav className="explorer pane-body" aria-label="Project explorer">
           <ul className={`tree${drag.item ? ' dragging' : ''}`} role="tree">
             {top.map((i) => (
-              <Node key={i.id} item={i} items={items} depth={0} selected={shown?.kind === 'task' ? shown.parentId : (shown?.id ?? null)} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={setAdding} onError={setError} drag={drag} lights={lights} />
+              <Node key={i.id} item={i} items={items} depth={0} selected={shown?.kind === 'task' ? shown.parentId : (shown?.id ?? null)} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onMenu={(item, x, y) => setMenu({ item, x, y })} menuOn={menu?.item.id ?? null} drag={drag} lights={lights} />
             ))}
             {top.length === 0 && <li className="muted small tree-empty">{project ? 'No initiatives yet: add one in the inspector.' : 'No initiatives outside a project.'}</li>}
           </ul>
@@ -194,12 +200,15 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
           close={() => setDeleting(null)}
           done={() => {
             const parent = deleting.parentId;
+            const wasShown = shown?.id === deleting.id || descendantsOf(items, deleting.id).some((d) => d.id === shown?.id);
             setDeleting(null);
-            // Up to what held it; a project goes back to the list.
-            go({ kind: 'tab', tab: 'projects', focus: deleting.kind === 'project' ? undefined : (parent ?? LOOSE) });
+            // If what you were looking at went with it, up to what held it; a project goes back to the list.
+            if (wasShown) go({ kind: 'tab', tab: 'projects', focus: deleting.kind === 'project' ? undefined : (parent ?? LOOSE) });
           }}
         />
       )}
+      {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
+      {menu && <RowMenu x={menu.x} y={menu.y} label={`${menu.item.title}: actions`} entries={rowMenu(menu.item, { add: setAdding, rename: setRenaming, remove: setDeleting, onError: setError })} close={closeMenu} />}
       {adding && (
         <NewItemDialog
           parent={adding}
@@ -222,70 +231,51 @@ const INSPECTOR_DEFAULT = 420;
 /** The agent panel's least width: a terminal needs room. */
 const AGENT_MIN = 360;
 
+/** What's left on a row, as small counts at its right end: open tasks (grey) and tickets not done (green). */
+function RowBadges({ item, items }: { item: Item; items: readonly Item[] }) {
+  const tasks = item.taskList.filter((t) => !t.done).length;
+  const work = workItemsOf(items, item.id).filter((w) => w.status === 'open').length;
+  if (!tasks && !work) return null;
+  const taskLabel = `${tasks} open task${tasks === 1 ? '' : 's'}`;
+  const workLabel = `${work} ticket${work === 1 ? '' : 's'} not done`;
+  return (
+    <span className="row-badges">
+      {tasks > 0 && (
+        <span className="badge badge-tasks" title={taskLabel} aria-label={taskLabel}>
+          {tasks}
+        </span>
+      )}
+      {work > 0 && (
+        <span className="badge badge-work" title={workLabel} aria-label={workLabel}>
+          {work}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /**
  * What a row's chat is doing: red (pulsing) when it needs you, green when it's finished its turn,
  * brass (breathing) while it works, grey at the prompt, a hollow ring when it isn't running. `inside`:
  * the most pressing chat under a folded row, drawn as a ring.
  */
-/**
- * The explorer's left-hand columns, the same width on every row so they line up down the pane:
- * open tasks (in tasks.md), work items not done (tickets), then its agent: its own chat's light, or
- * the most pressing chat under it while it's folded.
- */
-function RowGutter({ item, items, own, within }: { item: Item; items: readonly Item[]; own?: ChatLight; within?: ChatLight }) {
-  const tasks = item.taskList.filter((t) => !t.done).length;
-  const work = workItemsOf(items, item.id).filter((w) => w.status === 'open').length;
-  const taskLabel = `${tasks} open task${tasks === 1 ? '' : 's'}`;
-  const workLabel = `${work} ticket${work === 1 ? '' : 's'} not done`;
-  return (
-    <span className="row-gutter">
-      <span className="gutter-cell stat-tasks" title={tasks ? taskLabel : undefined}>
-        {tasks > 0 && <span aria-label={taskLabel}>{tasks}</span>}
-      </span>
-      <span className="gutter-cell stat-work" title={work ? workLabel : undefined}>
-        {work > 0 && <span aria-label={workLabel}>{work}</span>}
-      </span>
-      <span className="gutter-cell gutter-agent">
-        {own && <ChatDot light={own} />}
-        {within && <ChatDot light={within} inside />}
-      </span>
-    </span>
-  );
-}
-
 function ChatDot({ light, inside }: { light: ChatLight; inside?: boolean }) {
   const label = inside ? `Inside: ${LIGHT_LABEL[light].replace(/^Its chat/, 'a chat')}` : LIGHT_LABEL[light];
   return <span className={`chat-dot light-${light}${inside ? ' inside' : ''}`} role="img" aria-label={label} title={label} />;
 }
 
 /**
- * A row's buttons, shown on hover over its right end (so its lights line up whether it has them or not):
- * + adds a child in a dialog (not for what can't hold one, or is finished); 📂 opens its folder in Finder.
+ * A row's right-click menu: add a thread inside (not for what can't hold one, or is finished), open its
+ * folder in Finder, rename, delete.
  */
-function RowActions({ item, onAdd, onError }: { item: Item; onAdd: (item: Item) => void; onError: (m: string | null) => void }) {
+function rowMenu(item: Item, on: { add: (i: Item) => void; rename: (i: Item) => void; remove: (i: Item) => void; onError: (m: string | null) => void }): MenuEntry[] {
   const canAdd = item.status === 'open' && (['initiative', 'thread'] as const).some((k) => canHold(item.kind, k));
-  return (
-    <span className="node-actions">
-      {canAdd && (
-        <button type="button" className="node-add" aria-label={`Add to ${item.title}`} title={`Add to ${item.title}`} onClick={() => onAdd(item)}>
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M5 1v8M1 5h8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-        </button>
-      )}
-      {item.path && (
-        <button
-          type="button"
-          className="node-add"
-          aria-label={`Open ${item.title}’s folder`}
-          title={`Open its folder in Finder: ${item.path}`}
-          onClick={() => reportTo(onError)(api.revealItem(item.id))}
-        >
-          <span className="node-add-icon">📂</span>
-        </button>
-      )}
-    </span>
-  );
+  const entries: MenuEntry[] = [];
+  if (canAdd) entries.push({ label: 'New thread inside…', run: () => on.add(item) });
+  if (item.path) entries.push({ label: 'Open in Finder', run: () => void reportTo(on.onError)(api.revealItem(item.id)) });
+  if (entries.length) entries.push('divider');
+  entries.push({ label: 'Rename…', run: () => on.rename(item) }, { label: 'Delete…', run: () => on.remove(item), danger: true });
+  return entries;
 }
 
 function Node({
@@ -297,8 +287,8 @@ function Node({
   isOpen,
   flip,
   openFile,
-  onAdd,
-  onError,
+  onMenu,
+  menuOn,
   drag,
   lights,
 }: {
@@ -310,8 +300,8 @@ function Node({
   isOpen: (i: Item) => boolean;
   flip: (id: string) => void;
   openFile: (thread: Item, path: string) => void;
-  onAdd: (item: Item) => void;
-  onError: (m: string | null) => void;
+  onMenu: (item: Item, x: number, y: number) => void;
+  menuOn: string | null;
   drag: Drag;
   lights: ReturnType<typeof chatLights>;
 }) {
@@ -325,12 +315,17 @@ function Node({
   return (
     <li role="treeitem" aria-expanded={hasKids ? open : undefined} aria-selected={isSelected}>
       <div
-        className={`node-row${isSelected && !file ? ' selected' : ''}${dropClass(drag, item.id)}${drag.item?.id === item.id ? ' drag-source' : ''}`}
+        className={`node-row${isSelected && !file ? ' selected' : ''}${menuOn === item.id ? ' menu-on' : ''}${dropClass(drag, item.id)}${drag.item?.id === item.id ? ' drag-source' : ''}`}
         style={pad}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          // From the keyboard (the menu key, Shift+F10) there's no pointer: open it under the row.
+          const r = e.currentTarget.getBoundingClientRect();
+          onMenu(item, e.clientX || r.left + 24, e.clientY || r.bottom);
+        }}
         {...drag.rowProps(item)}
         {...drag.handleProps(item)}
       >
-        <RowGutter item={item} items={items} own={lights.own.get(item.id)} within={open ? undefined : lights.within.get(item.id)} />
         <button type="button" className="node-twist" aria-label={open ? `Fold ${item.title}` : `Unfold ${item.title}`} disabled={!hasKids} onClick={() => flip(item.id)}>
           {hasKids && <span className={`chevron${open ? ' open' : ''}`} aria-hidden="true" />}
         </button>
@@ -339,9 +334,11 @@ function Node({
         >
           <span className="node-title">{item.title}</span>
           {stage && <span className="visually-hidden">, {STAGE_TITLES[stage]}</span>}
+          <RowBadges item={item} items={items} />
+          {!open && lights.within.has(item.id) && <ChatDot light={lights.within.get(item.id)!} inside />}
+          {lights.own.has(item.id) && <ChatDot light={lights.own.get(item.id)!} />}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}
         </button>
-        <RowActions item={item} onAdd={onAdd} onError={onError} />
       </div>
       {open && (
         <ul role="group">
@@ -349,7 +346,6 @@ function Node({
             ? item.files.map((f) => (
                 <li key={f} role="treeitem" aria-selected={isSelected && file === f}>
                   <div className={`node-row${isSelected && file === f ? ' selected' : ''}`} style={{ '--depth': depth + 1 } as CSSProperties}>
-                    <span className="row-gutter" aria-hidden="true" />
                     <span className="node-twist" aria-hidden="true" />
                     <button type="button" className="node node-file" title={f} onClick={() => openFile(item, f)}>
                       <span className="node-icon file" aria-hidden="true">
@@ -360,7 +356,7 @@ function Node({
                   </div>
                 </li>
               ))
-            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onAdd={onAdd} onError={onError} drag={drag} lights={lights} />)}
+            : kids.map((k) => <Node key={k.id} item={k} items={items} depth={depth + 1} selected={selected} file={file} isOpen={isOpen} flip={flip} openFile={openFile} onMenu={onMenu} menuOn={menuOn} drag={drag} lights={lights} />)}
         </ul>
       )}
     </li>

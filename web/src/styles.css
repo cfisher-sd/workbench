@@ -681,8 +681,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .explorer { padding: 8px 6px; }
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree-empty { padding: 10px 12px; }
-.node-row { display: flex; align-items: center; border-radius: 6px; }
-.node-row > .node-twist { margin-left: calc(var(--depth, 0) * 16px); }
+.node-row { display: flex; align-items: center; padding-left: calc(var(--depth, 0) * 16px); border-radius: 6px; }
 .node-row { position: relative; transition: background 0.08s; }
 .node-row:hover { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
 .node-row:hover .node-title { color: var(--brass); }
@@ -797,12 +796,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .node-row.drag-source { opacity: 0.45; }
 .tree.dragging .node-row:hover:not(.drop-into) { background: none; box-shadow: none; }
 .tree.dragging .node-row:hover:not(.drop-into) .node-title { color: inherit; }
-.tree.dragging .node-actions { opacity: 0; pointer-events: none; }
 .node-row.drop-into { background: color-mix(in srgb, var(--brass) 22%, var(--panel-2)); box-shadow: inset 0 0 0 1px var(--brass); }
 .tree.dragging .node-row.drop-before:hover, .tree.dragging .node-row.drop-after:hover { background: none; box-shadow: none; }
 /* A thread going just before or after another: a line where it would land, from the row's indent. */
 .node-row.drop-before::before, .node-row.drop-after::after {
-  content: ''; position: absolute; left: calc(var(--gutter-w) + var(--depth, 0) * 16px + 4px); right: 4px; height: 2px; border-radius: 1px;
+  content: ''; position: absolute; left: calc(var(--depth, 0) * 16px + 4px); right: 4px; height: 2px; border-radius: 1px;
   background: var(--brass); pointer-events: none;
 }
 .node-row.drop-before::before { top: -1px; }
@@ -860,9 +858,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .checklist-add input { flex: 1; min-width: 0; }
 
 /* A row's buttons (📂, +) float over its right end on hover, so the lights there line up on every row. */
-.node-actions { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 3px; opacity: 0; pointer-events: none; transition: opacity 0.08s; }
-.node-row:hover .node-actions, .node-actions:focus-within { opacity: 1; pointer-events: auto; }
-.node-actions .node-add { opacity: 1; margin: 0; }
 .node-add-icon { font-size: 12px; line-height: 1; }
 /* Lights sit flush right, under where the buttons appear. */
 .node { padding-right: 10px; }
@@ -935,15 +930,20 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-start { display: inline-flex; gap: 8px; align-items: center; margin-top: 6px; }
 .work-summary { margin: 4px 0; font-weight: 600; font-size: 15px; }
 .work-inspect .inspect-section:first-child { border-top: 0; margin-top: 0; }
-.stat-work { color: var(--execution); }
 
 .tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: color-mix(in srgb, var(--text) 55%, var(--panel)); }
 .item-icon { flex: none; color: color-mix(in srgb, var(--text) 82%, var(--panel)); }
 .project-panel { padding-top: 28px; }
 
-/* The explorer's left-hand columns: open tasks, open work, the agent's light; then the tree. */
-.tree { --gutter-w: 46px; }
-.row-gutter { flex: none; align-self: stretch; width: var(--gutter-w); display: grid; grid-template-columns: 14px 14px 14px; padding-left: 2px; align-items: center; border-right: 1px solid color-mix(in srgb, var(--line) 70%, transparent); margin-right: 4px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
-.gutter-cell { display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
-.gutter-agent { gap: 3px; }
-.gutter-agent .chat-dot { width: 7px; height: 7px; }
+/* A row's counts at its right end: open tasks (grey), tickets not done (green). */
+.row-badges { flex: none; display: inline-flex; gap: 4px; }
+.badge { min-width: 8px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.badge-tasks { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
+.badge-work { background: color-mix(in srgb, var(--execution) 18%, transparent); color: var(--execution); }
+/* A row's right-click menu. */
+.row-menu { position: fixed; z-index: 90; min-width: 190px; padding: 4px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--brass-dim); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 45%); }
+.row-menu button { padding: 6px 10px; border: 0; border-radius: 5px; background: none; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.row-menu button:hover, .row-menu button:focus-visible { background: var(--panel-2); color: var(--brass); outline: none; }
+.row-menu button.danger:hover, .row-menu button.danger:focus-visible { color: var(--red); }
+.row-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.node-row.menu-on { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--brass-dim); }

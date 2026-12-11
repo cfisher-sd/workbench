@@ -232,16 +232,16 @@ files, so it doesn't move a thread along.
   - **The explorer**, on the left, is laid out like its folder, starting at the project's initiatives (the project itself is the breadcrumb above, which opens it in the inspector): its initiatives, their
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
-    files (▸ unfolds them). Rows carry no icons. Down the pane's left side run three
-    narrow columns, lined up on every row, before the tree: the count of unticked tasks (muted),
-    the count of work items not done (green), and the row's agent light. Point at a count for what it is. A row's stage (violet parent, grey concept, blue exploration, green work) is
+    files (▸ unfolds them). Rows carry no icons. At a row's right end, small rounded counts show what's left: grey for
+    unticked tasks, green for work items not done (point at one for what it is), then its agent light. A row's stage (violet parent, grey concept, blue exploration, green work) is
     named when you point at it. An initiative looks like a thread: it is one, holding others.
     Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
     than a concept. Its needle-and-thread icon, in its stage's colour, shows in the inspector and
     breadcrumbs. Nothing gets a generated colour or pattern: everything uses the standard palette, and a project's box icon is a soft off-white.
-    Pointing at a row highlights it and shows, over its right end, **+** and **📂**. **+** asks only
-    for a name and makes a folder item inside it (on a thread, saying the thread becomes an initiative);
-    what you add is selected. **📂** opens its folder in Finder.
+    **Right-click** a row (or press the menu key on it) for its actions: **New thread inside…** asks
+    only for a name and makes a folder item inside it (on a thread, saying the thread becomes an
+    initiative), and selects it; **Open in Finder**; **Rename…**; **Delete…** (with the usual confirm;
+    you stay where you are unless what you were looking at went with it).
     **Drag** an initiative or thread onto another row: onto its top quarter to put it just before, its
     bottom quarter just after (a line shows where), or its middle to put it inside (the row lights up),
     which turns a thread into an initiative. To move one up to the project's top level, drop it before or after a top-level row. Its folder moves too,
@@ -316,7 +316,7 @@ files, so it doesn't move a thread along.
     A chat follows its item's folder: if the folder was renamed or moved since it last ran, Resume moves
     it there first, with its conversation (Claude Code files conversations by folder, in
     `~/.claude/projects`).
-    In the explorer's agent column, a row with a chat has a light for it: **red, pulsing** when it needs you (a
+    In the explorer, a row with a chat has a light for it: **red, pulsing** when it needs you (a
     permission or a question), **green** when it's finished its turn, **brass, breathing** while it
     works, grey at the prompt, a hollow ring when it isn't running. A folded row shows a ring in the
     colour of the most pressing running chat under it.
