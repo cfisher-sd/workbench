@@ -107,7 +107,7 @@ function ProjectPanel({ project, items, onClick }: { project: Item; items: reado
     >
       <span className={`project-panel-band look look-${pattern}`} aria-hidden="true" />
       <span className="project-panel-title">
-        <ItemIcon item={project} size={17} />
+        <ItemIcon item={project} size={22} />
         {project.pinnedFirst && <span aria-hidden="true">📌 </span>}
         {project.title}
       </span>
