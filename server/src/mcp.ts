@@ -3,15 +3,18 @@
 // start an agent session. Claude runs `mcpShim.ts`, which passes every JSON-RPC message to
 // POST /api/mcp/:sessionId with the session's token; this file answers them.
 //
-// What it can't do: change or delete an item. Adding a thread or initiative (add_item) and starting an
-// agent ask you in the chat first (the session's settings list them under "ask").
+// What it can't do: change or delete an item. Adding a thread or initiative (add_item) runs without
+// asking: it only makes a folder, which Delete takes away again. Starting an agent asks you in the chat
+// first (the session's settings list it under "ask", which outranks any "don't ask again" you give).
 
 import type { Session } from '../../shared/agents.ts';
 import { findItems, type Proposal } from '../../shared/proposals.ts';
 
 export const SERVER_NAME = 'workbench';
-export const READ_TOOLS = ['find_items', 'propose_tasks'] as const;
-export const ASK_TOOLS = ['add_item', 'start_agent'] as const;
+/** Run without asking. */
+export const READ_TOOLS = ['find_items', 'propose_tasks', 'add_item'] as const;
+/** Always asked about, every time. */
+export const ASK_TOOLS = ['start_agent'] as const;
 export const toolId = (name: string) => `mcp__${SERVER_NAME}__${name}`;
 
 export interface McpDeps {
@@ -25,7 +28,7 @@ export interface McpDeps {
 const INSTRUCTIONS = `Workbench is the user's local work console. These tools see their tasks and initiatives (initiatives are long-term and hold tasks; tasks are short-term).
 - Before proposing tasks, call find_items to see what already exists, so new work goes under the right initiative (parentId) or adds to an existing task (addToId) instead of duplicating it.
 - propose_tasks doesn't add anything: the user reviews the list on the Assistant tab and adds what they want. Propose in one batch, not one call per task.
-- add_item makes a new thread (one line of work to explore) or sub-initiative (a bigger area holding threads) under an initiative, as a folder in the projects folder; the user confirms it first.
+- add_item makes a new thread (one line of work to explore) or sub-initiative (a bigger area holding threads) under an initiative, as a folder in the projects folder. Tell the user what you made.
 - start_agent starts a Claude Code session in its own git worktree; the user confirms it first.`;
 
 interface Tool {
@@ -82,7 +85,7 @@ export function toolsFor(session: Session, repos: { name: string }[]): Tool[] {
     {
       name: 'add_item',
       description:
-        'Make a new thread or sub-initiative under an initiative (or an initiative under a project). It becomes a folder in the user’s projects folder, with its description in its thread.md or initiative.md. The user confirms first. Get parent ids from find_items or your first message.',
+        'Make a new thread or sub-initiative under an initiative (or an initiative under a project). It becomes a folder in the user’s projects folder, with its description in its thread.md or initiative.md. Get parent ids from find_items or your first message.',
       inputSchema: {
         type: 'object',
         properties: {

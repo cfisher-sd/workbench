@@ -233,7 +233,7 @@ Tasks, and every item's history and flags, stay in the database.
     initiative. From then on it's that chat's terminal, with Stop, Close, Resume and ⤢ to open it on
     the Assistant tab, where it's listed like any chat. Claude is told to save what's worth keeping in
     the folder, keep the description (the body of `thread.md` or `initiative.md`) current, and make new
-    threads or sub-initiatives with the connector's `add_item` (you confirm each). A thread's chat
+    threads or sub-initiatives with the connector's `add_item` (without asking). A thread's chat
     explores that one line of work in depth; an initiative's plans: where it stands, what's missing and
     how it splits into threads, reading its threads' folders but leaving the digging to their own chats.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
@@ -480,9 +480,11 @@ draft swap work and start an agent on the first part":
 - `start_agent` (chats only) starts an agent session in one of your repos, linked to a task, with the
   chat's instructions as its prompt. Claude Code always asks you before it runs.
 - `add_item` makes a thread or sub-initiative under an initiative (or an initiative under a project),
-  with a description, as a folder in the projects folder. Claude Code asks you before it runs.
+  with a description, as a folder in the projects folder. It runs without asking: it only makes a
+  folder, and Delete takes it away again.
 
-It can't edit, close or delete anything. Claude runs `server/src/mcpShim.ts` (from the session's
+It can't edit, close or delete anything. A tool that asks always asks: Claude Code's "don't ask again"
+can't outrank it. Claude runs `server/src/mcpShim.ts` (from the session's
 `mcp.json`), which passes each message to `POST /api/mcp/<session>` with the session's token.
 Sessions started before this existed get it the next time you Resume them.
 
