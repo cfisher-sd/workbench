@@ -73,10 +73,9 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
           ) : (
             <p className="muted small">No pull request yet.</p>
           )}
+          <TestLocally session={session} repos={repos} onError={onError} />
         </section>
       )}
-
-      <TicketEnvironments session={session} repos={repos} onError={onError} />
     </div>
   );
 }
@@ -172,59 +171,54 @@ function Clarifications({ ticketKey }: { ticketKey: string }) {
 type TestResult = Exclude<Awaited<ReturnType<typeof api.testSession>>, { uncommitted: number }>;
 
 /**
- * Your environments (cube, cube2), as on the Environments tab but compact: what each is on, its server and
- * Unity, with their buttons. With its agent's branch, each with a Unity project also has **Test in**: it
- * puts the branch there (stashing that checkout's changes first) and opens Unity (and the server solution
- * in Rider). Its worktree's uncommitted changes don't come along, so it asks first.
+ * Trying its agent's work: **Test in <checkout>** for each checkout with a Unity project puts the branch
+ * there (stashing that checkout's changes first) and opens Unity (and the server solution in Rider). Its
+ * worktree's uncommitted changes don't come along, so it asks first. The environment you tested in then
+ * shows here, compact as on the Environments tab (what it's on, its server and Unity, with their
+ * buttons), until you close it; which one is kept per agent.
  */
-function TicketEnvironments({ session, repos, onError }: { session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void }) {
-  const { envs, error, act, refresh } = useEnvironments();
+function TestLocally({ session, repos, onError }: { session: Session; repos: readonly Repo[]; onError: (m: string | null) => void }) {
+  const targets = repos.filter((r) => r.unityProject && r.path !== session.worktree);
+  const remember = `workbench.testEnv.${session.id}`;
+  const [testing, setTesting] = useState<string | null>(() => localStorage.getItem(remember));
+  const { envs, error, act, refresh } = useEnvironments(testing !== null);
   const [busy, setBusy] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ repo: Repo; uncommitted: number } | null>(null);
   const [done, setDone] = useState<TestResult | null>(null);
-  const shown = (envs ?? []).filter((e) => e.path !== session?.worktree);
-  if (envs !== null && shown.length === 0) return null;
+  if (targets.length === 0) return <p className="muted small">To test it in Unity, set a checkout’s Unity project in Settings → Agents.</p>;
+  const show = (id: string | null) => {
+    if (id) localStorage.setItem(remember, id);
+    else localStorage.removeItem(remember);
+    setTesting(id);
+  };
   const go = async (repo: Repo, force: boolean) => {
-    if (!session) return;
     setBusy(repo.id);
     setDone(null);
     onError(null);
     try {
       const r = await api.testSession(session.id, repo.id, force);
       if ('uncommitted' in r) setAsk({ repo, uncommitted: r.uncommitted });
-      else setDone(r);
+      else {
+        setDone(r);
+        show(repo.id);
+        void refresh();
+      }
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
-      void refresh();
     }
   };
-  const testButton = (envId: string) => {
-    const r = repos.find((x) => x.id === envId);
-    if (!session || !r?.unityProject) return null;
-    return (
-      <div className="env-actions">
-        <button type="button" className="btn small primary" disabled={busy !== null} onClick={() => void go(r, false)} title={`Check out ${session.branch} in ${r.path} and open Unity${r.serverProject ? ` and ${r.serverProject}` : ''}`}>
-          {busy === r.id ? `Opening in ${r.name}…` : `Test in ${r.name}`}
-        </button>
-      </div>
-    );
-  };
+  const env = envs?.find((e) => e.id === testing) ?? null;
   return (
-    <section className="inspect-section ticket-envs" aria-label="Environments">
-      <h3>Environments</h3>
-      {error && <p className="error small">{error}</p>}
-      {envs === null ? (
-        <p className="muted small">Looking…</p>
-      ) : (
-        <div className="ticket-env-cards">
-          {shown.map((e) => (
-            <EnvCard key={e.id} env={e} all={envs} act={act} compact branch={session?.branch} extra={testButton(e.id)} />
-          ))}
-        </div>
-      )}
-      {!session && <p className="muted small">Start its agent to test its branch here.</p>}
+    <div className="test-locally">
+      <div className="test-buttons">
+        {targets.map((r) => (
+          <button key={r.id} type="button" className="btn small" disabled={busy !== null} onClick={() => void go(r, false)} title={`Check out ${session.branch} in ${r.path} and open Unity${r.serverProject ? ` and ${r.serverProject}` : ''}`}>
+            {busy === r.id ? `Opening in ${r.name}…` : `Test in ${r.name}`}
+          </button>
+        ))}
+      </div>
       {done && (
         <p className="small test-done">
           {done.target} is on {done.detached ? <>its commit (detached, since {done.target} hosts the worktree)</> : <code>{done.branch}</code>}; it was on <code>{done.previous}</code>.
@@ -233,7 +227,27 @@ function TicketEnvironments({ session, repos, onError }: { session: Session | nu
           {done.server && (done.server.app ? <> Opening <code>{done.server.file}</code> in {done.server.app}.</> : <span className="error-text"> {done.server.file} didn’t open: {done.server.error}</span>)}
         </p>
       )}
-      {ask && session && (
+      {testing && (
+        <div className="ticket-env">
+          {error && <p className="error small">{error}</p>}
+          {env && envs ? (
+            <EnvCard
+              env={env}
+              all={envs}
+              act={act}
+              compact
+              branch={session.branch}
+              close={() => {
+                show(null);
+                setDone(null);
+              }}
+            />
+          ) : envs !== null ? null : (
+            <p className="muted small">Looking at {repos.find((r) => r.id === testing)?.name ?? testing}…</p>
+          )}
+        </div>
+      )}
+      {ask && (
         <ConfirmDialog title="Test without its uncommitted changes?" yes="Test anyway" close={() => setAsk(null)} confirm={() => void go(ask.repo, true)}>
           <p>
             Its worktree has {ask.uncommitted} uncommitted change{ask.uncommitted === 1 ? '' : 's'}, which won’t come along: only what’s committed on <code>{session.branch}</code> does. Ask
@@ -241,6 +255,6 @@ function TicketEnvironments({ session, repos, onError }: { session: Session | nu
           </p>
         </ConfirmDialog>
       )}
-    </section>
+    </div>
   );
 }

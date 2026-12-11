@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { EnvironmentInfo, ServerProcess, ServerRun } from '../../../shared/environments.ts';
 import { api } from '../api.ts';
 import { ConfirmDialog } from '../components/ItemDialogs.tsx';
@@ -34,16 +34,20 @@ export function EnvironmentsView() {
   );
 }
 
-/** The environments, looked at again every few seconds while shown; `act` runs an action, then looks again. */
-export function useEnvironments() {
+/**
+ * The environments, looked at again every few seconds while shown (and `on`); `act` runs an action, then
+ * looks again.
+ */
+export function useEnvironments(on = true) {
   const [envs, setEnvs] = useState<EnvironmentInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refresh = useCallback(() => api.environments().then(setEnvs, (e: Error) => setError(e.message)), []);
   useEffect(() => {
+    if (!on) return;
     void refresh();
     const t = setInterval(() => void refresh(), 3000);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [refresh, on]);
   const act = async (p: Promise<unknown>) => {
     setError(null);
     try {
@@ -69,10 +73,10 @@ function since(iso: string): string {
 
 /**
  * One environment. `compact` (in a ticket's inspector): no path or run history, and a running server's
- * output starts folded. `branch`: a branch to point out when it's the one checked out. `extra` goes under
- * what it's on (a ticket's Test button).
+ * output starts folded. `branch`: a branch to point out when it's the one checked out. `close`: a × that
+ * puts it away.
  */
-export function EnvCard({ env, all, act, compact = false, branch, extra }: { env: EnvironmentInfo; all: EnvironmentInfo[]; act: (p: Promise<unknown>) => Promise<void>; compact?: boolean; branch?: string; extra?: ReactNode }) {
+export function EnvCard({ env, all, act, compact = false, branch, close }: { env: EnvironmentInfo; all: EnvironmentInfo[]; act: (p: Promise<unknown>) => Promise<void>; compact?: boolean; branch?: string; close?: () => void }) {
   const [config, setConfig] = useState(() => localStorage.getItem(`workbench.envConfig.${env.id}`) ?? '');
   const chosen = env.configs.includes(config) ? config : (env.configs[0] ?? '');
   const [busy, setBusy] = useState<string | null>(null);
@@ -101,6 +105,11 @@ export function EnvCard({ env, all, act, compact = false, branch, extra }: { env
     <article className={`env-card${running ? ' is-running' : ''}${compact ? ' compact' : ''}`}>
       <header className="env-head">
         <h2>{env.name}</h2>
+        {close && (
+          <button type="button" className="check-remove env-close" aria-label={`Close ${env.name}`} title="Close" onClick={close}>
+            ×
+          </button>
+        )}
         {!compact && <code className="path small">{env.path}</code>}
       </header>
       <p className="env-line">
@@ -116,7 +125,6 @@ export function EnvCard({ env, all, act, compact = false, branch, extra }: { env
         {branch && env.branch === branch && <span className="env-has-branch"> · its branch</span>}
         {env.changes ? <span className="muted"> · {env.changes} changed file{env.changes === 1 ? '' : 's'}</span> : null}
       </p>
-      {extra}
 
       {env.solution && (
         <section className="env-section">
