@@ -38,7 +38,9 @@ describe('proposed rows', () => {
       reason: '',
     });
     expect(proposalRow({ title: 'x', addToId: 't1', parentId: 'i1' }, items, 'r')).toMatchObject({ addToId: 't1', parentId: null });
-    expect(proposalRow({ title: 'x', parentId: 't1' }, items, 'r')).toMatch(/must be an initiative/);
+    expect(proposalRow({ title: 'x', parentId: 't1' }, items, 'r')).toMatch(/must be an initiative or thread; .* is a task \(use addToId/);
+    const thread = { ...items.find((i) => i.id === 'i1')!, id: 'th1', kind: 'thread' as const, title: 'A thread' };
+    expect(proposalRow({ title: 'x', parentId: 'th1' }, [...items, thread], 'r')).toMatchObject({ parentId: 'th1' });
     expect(proposalRow({ title: 'x', parentId: 'gone' }, items, 'r')).toMatch(/isn’t one of my items/);
     expect(proposalRow({ title: 'x', addToId: 'gone' }, items, 'r')).toMatch(/isn’t one of my items/);
     expect(proposalRow({}, items, 'r')).toMatch(/needs a title/);

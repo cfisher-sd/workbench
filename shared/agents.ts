@@ -444,33 +444,7 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
     lines.push('');
   }
   if (c?.home && c.home === o.folder) {
-    lines.push(
-      `You’re in its own folder, ${o.folder}: its ${c.kind}.md holds its details and notes, and the other files are what earlier work on it produced. Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit ${c.kind}.md’s frontmatter.`,
-    );
-    if (c.kind === 'initiative') {
-      lines.push(
-        '',
-        'This is the initiative’s planning chat. Its job is shaping the work: where the initiative stands, what’s missing, and how it splits into threads (each a line of work to explore) and sub-initiatives (bigger areas that hold threads). Each thread has its own chat for exploring it in depth, so don’t dig into one here: read the threads’ thread.md and notes in their folders (below this one) to see where they stand, and write here only planning notes and this initiative’s description.',
-      );
-    }
-    if (c.kind === 'thread' || c.kind === 'initiative') {
-      lines.push(
-        '',
-        `Its description is the body of ${c.kind}.md, below the frontmatter: a few lines on what this ${c.kind} is and where it stands. Keep it current as that becomes clearer; leave the longer material in the other files.`,
-      );
-      const home = c.kind === 'initiative' && c.id ? { id: c.id, title: c.title } : c.parentRef?.kind === 'initiative' ? c.parentRef : null;
-      if (home) {
-        lines.push(
-          `When we turn up separate work, don’t make folders yourself: use the workbench connector’s add_item to make a new thread (one line of work to explore) or sub-initiative (a bigger area that will hold threads) under “${home.title}” (parentId ${home.id}), with a short title and a description, and tell me what you made.`,
-        );
-      }
-    }
-    if (c.kind !== 'task') {
-      lines.push(
-        '',
-        `Its tasks are ${TASKS_FILE} in this folder: simple reminders and to-dos, one per line, \`- [ ] text\`, ticked as \`- [x] text\` when done, and nothing else on the line (no dates, links or notes; put detail in another file). When I ask for tasks, a to-do list, a checklist or a shopping list here, add them to ${TASKS_FILE} (make it if it isn’t there), and tick or remove them there. Not propose_tasks: that’s for tracked, dated tasks reviewed on the Assistant tab.`,
-      );
-    }
+    lines.push(`You’re in its own folder, ${o.folder}. How to work in it is in your system prompt, which Workbench gives again each time this chat starts: if it and an earlier message disagree (a folder that moved, say), it wins.`);
   } else {
     lines.push(
       `This is a conversation, not a coding task. You’re in ${o.folder}; read code and files there as much as helps, but don’t change, commit or push anything unless I ask.`,
@@ -478,6 +452,43 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
   }
   lines.push('', o.question.trim() || (c ? 'Read up on it, then tell me in a few lines where it stands and wait for my question.' : 'Say hello in one line and wait for my question.'));
   return lines.join('\n');
+}
+
+/**
+ * The standing rules for a chat about a project, initiative or thread that runs in its folder: given to
+ * Claude Code as an extra system prompt each time the chat starts or resumes, so they're current (its
+ * folder now, how tasks work now) even in a conversation begun long ago.
+ */
+export function chatRules(c: ChatContext, folder: string): string {
+  const out: string[] = [`This chat belongs to my Workbench ${c.kind} “${c.title}”${c.id ? ` (id ${c.id})` : ''}${c.parentRef ? `, under “${c.parentRef.title}”` : ''}.`, ''];
+  out.push(
+    `You’re in its own folder, ${folder}: its ${c.kind}.md holds its details and notes, and the other files are what earlier work on it produced. Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit ${c.kind}.md’s frontmatter.`,
+  );
+  if (c.kind === 'initiative') {
+    out.push(
+      '',
+      'This is the initiative’s planning chat. Its job is shaping the work: where the initiative stands, what’s missing, and how it splits into threads (each a line of work to explore) and sub-initiatives (bigger areas that hold threads). Each thread has its own chat for exploring it in depth, so don’t dig into one here: read the threads’ thread.md and notes in their folders (below this one) to see where they stand, and write here only planning notes and this initiative’s description.',
+    );
+  }
+  if (c.kind === 'thread' || c.kind === 'initiative') {
+    out.push(
+      '',
+      `Its description is the body of ${c.kind}.md, below the frontmatter: a few lines on what this ${c.kind} is and where it stands. Keep it current as that becomes clearer; leave the longer material in the other files.`,
+    );
+    const home = c.kind === 'initiative' && c.id ? { id: c.id, title: c.title } : c.parentRef?.kind === 'initiative' ? c.parentRef : null;
+    if (home) {
+      out.push(
+        `When we turn up separate work, don’t make folders yourself: use the workbench connector’s add_item to make a new thread (one line of work to explore) or sub-initiative (a bigger area that will hold threads) under “${home.title}” (parentId ${home.id}), with a short title and a description, and tell me what you made.`,
+      );
+    }
+  }
+  if (c.kind !== 'task') {
+    out.push(
+      '',
+      `Its tasks are ${TASKS_FILE} in this folder: simple reminders and to-dos, one per line, \`- [ ] text\`, ticked as \`- [x] text\` when done, and nothing else on the line (no dates, links or notes; put detail in another file). When I ask for tasks, a to-do list, a checklist or a shopping list here, add them to ${TASKS_FILE} (make it if it isn’t there), and tick or remove them there. They’re this ${c.kind}’s own: never put them on ${c.parentRef ? `“${c.parentRef.title}”` : 'what holds it'}. Not propose_tasks: that’s for tracked, dated tasks reviewed on the Assistant tab.`,
+    );
+  }
+  return out.join('\n');
 }
 
 function clip(s: string, max: number): string {

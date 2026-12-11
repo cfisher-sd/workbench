@@ -9,7 +9,7 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import { localDay, pathOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
-import { chatPrompt, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
+import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
@@ -225,6 +225,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     port: opts.port,
     claudeBin: opts.claudeBin,
     claudeProjects: opts.claudeProjects,
+    // A chat about a project, initiative or thread, in its folder: the rules for working there, as they are now.
+    standing: (s) => {
+      if (s.kind !== 'chat' || !s.itemId) return null;
+      const item = items.list().find((i) => i.id === s.itemId);
+      if (!item?.path || items.tree.abs(item.path) !== s.worktree) return null;
+      return chatRules(chatContext(item), s.worktree);
+    },
     settings: () => settings.get().agents,
     onChange: (sessions) => {
       hub.publish({ type: 'agents', sessions });
@@ -1077,12 +1084,12 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // A chat: Claude Code in a folder, about an initiative or task or anything, with no branch.
   /** A chat, about an item (in its folder, with it as context) or not. */
-  const startChat = async (b: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown }) => {
-    const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
+  /** What a chat about an item is told about it. */
+  const chatContext = (item: Item): ChatContext => {
     const all = items.list();
-    const parent = item ? all.find((i) => i.id === item.parentId) : undefined;
+    const parent = all.find((i) => i.id === item.parentId);
     const tickets = jiraSvc.get().tickets;
-    const context: ChatContext | null = item && {
+    return {
       kind: item.kind,
       id: item.id,
       parentRef: parent ? { id: parent.id, kind: parent.kind, title: parent.title } : null,
@@ -1096,6 +1103,10 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       links: item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])),
       home: item.path ? items.tree.abs(item.path) : null,
     };
+  };
+  const startChat = async (b: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown }) => {
+    const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
+    const context: ChatContext | null = item && chatContext(item);
     const question = typeof b.question === 'string' ? b.question.slice(0, 20_000) : '';
     // A chat about a project, initiative or thread runs in its folder, so what it writes stays with it.
     const folder = (typeof b.folder === 'string' && b.folder.trim()) || context?.home || defaultChatFolder(settings.get().agents) || os.homedir();

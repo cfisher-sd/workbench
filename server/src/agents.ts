@@ -115,6 +115,8 @@ export class AgentService {
     claudeBin?: string;
     /** Where Claude Code keeps its conversations, a folder per working folder: ~/.claude/projects. */
     claudeProjects?: string;
+    /** Standing rules for a session, given to Claude as an extra system prompt each time it starts. */
+    standing?: (session: Session) => string | null;
     now?: () => Date;
   };
 
@@ -317,7 +319,7 @@ export class AgentService {
     const token = randomBytes(24).toString('hex');
     this.tokens.set(id, token);
     const a = this.deps.settings();
-    const script = writeLauncher({ dataDir: this.deps.dataDir, session: s, mode: s.kind === 'chat' ? a.chatPermissionMode : a.permissionMode, port: this.deps.port, token, claudeBin: this.deps.claudeBin });
+    const script = writeLauncher({ dataDir: this.deps.dataDir, session: s, mode: s.kind === 'chat' ? a.chatPermissionMode : a.permissionMode, port: this.deps.port, token, claudeBin: this.deps.claudeBin, system: this.deps.standing?.(s) ?? null });
     this.deps.terms.spawn(
       id,
       { file: '/bin/zsh', args: [script], cwd: s.worktree, env: { ...cleanEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor', WORKBENCH_SESSION: id }, cols: size?.cols, rows: size?.rows },

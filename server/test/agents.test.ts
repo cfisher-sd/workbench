@@ -377,7 +377,11 @@ describe('chats', () => {
     expect(chat).toMatchObject({ kind: 'chat', title: 'Chat: Shop revamp', status: 'ready', terminal: true, branch: '', repoId: '' });
     // About an initiative: its own folder in the projects folder.
     expect(chat.worktree).toBe(path.join(dir, 'data', 'projects', 'Shop-revamp'));
-    expect(chat.prompt).toContain('its initiative.md holds its details');
+    // The rules for its folder come each time it starts, as an extra system prompt.
+    const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');
+    expect(rules).toContain('its initiative.md holds its details');
+    expect(readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'open.sh'), 'utf8')).toContain('--append-system-prompt "$(cat');
+    expect(chat.prompt).toContain('How to work in it is in your system prompt');
     expect(chat.prompt).toContain('my initiative “Shop revamp”');
     expect(chat.prompt).toContain('- Task: Bundle API (open)');
     expect(chat.prompt).toContain('Design doc: https://claude.ai/artifact/abc');
@@ -406,10 +410,13 @@ describe('chats', () => {
     expect((await call('POST', `/api/items/${proj.id}/explore`)).statusCode).toBe(400);
     const chat = (await call('POST', `/api/items/${thread.id}/explore`)).json();
     expect(chat).toMatchObject({ kind: 'chat', itemId: thread.id, terminal: true, worktree: path.join(dir, 'data', 'projects', 'Shop', 'Bundles') });
-    expect(chat.prompt).toContain('body of thread.md');
-    expect(chat.prompt).toContain('Its tasks are tasks.md in this folder');
-    expect(chat.prompt).toContain(`add_item to make a new thread`);
-    expect(chat.prompt).toContain(`(parentId ${init.id})`);
+    const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');
+    expect(rules).toContain(`This chat belongs to my Workbench thread “Bundles” (id ${thread.id}), under “Shop”.`);
+    expect(rules).toContain('body of thread.md');
+    expect(rules).toContain('Its tasks are tasks.md in this folder');
+    expect(rules).toContain('never put them on “Shop”');
+    expect(rules).toContain(`add_item to make a new thread`);
+    expect(rules).toContain(`(parentId ${init.id})`);
     expect(built.items.get(thread.id).links.some((l) => l.type === 'session' && l.sessionId === chat.id)).toBe(true);
     // Again: the same chat, running.
     expect((await call('POST', `/api/items/${thread.id}/explore`)).json().id).toBe(chat.id);
@@ -426,8 +433,9 @@ describe('chats', () => {
     const plan = (await call('POST', `/api/items/${init.id}/explore`)).json();
     expect(plan).toMatchObject({ kind: 'chat', itemId: init.id, worktree: path.join(dir, 'data', 'projects', 'Shop') });
     expect(plan.id).not.toBe(chat.id);
-    expect(plan.prompt).toContain('planning chat');
-    expect(plan.prompt).toContain(`(parentId ${init.id})`);
+    const planRules = readFileSync(path.join(dir, 'data', 'sessions', plan.id, 'system.txt'), 'utf8');
+    expect(planRules).toContain('planning chat');
+    expect(planRules).toContain(`(parentId ${init.id})`);
     await call('POST', `/api/agents/sessions/${plan.id}/close`);
     await until(() => built.agents.get(plan.id).terminal === false);
   });
@@ -449,6 +457,8 @@ describe('chats', () => {
     expect(existsSync(chat.worktree)).toBe(false);
     const back = (await call('POST', `/api/agents/sessions/${chat.id}/start`)).json();
     expect(back).toMatchObject({ id: chat.id, worktree: home, terminal: true });
+    // Its standing rules name where it is now.
+    expect(readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8')).toContain(`You’re in its own folder, ${home}:`);
     const newDir = path.join(projects, home.replace(/[^a-zA-Z0-9]/g, '-'));
     expect(existsSync(path.join(newDir, `${chat.claudeId}.jsonl`))).toBe(true);
     expect(existsSync(path.join(newDir, chat.claudeId))).toBe(true);
@@ -462,6 +472,8 @@ describe('chats', () => {
     expect((await call('POST', '/api/agents/chats', { folder: 'relative' })).statusCode).toBe(400);
     const c = (await call('POST', '/api/agents/chats', { folder: host, question: 'How is the build set up?\nMore detail' })).json();
     expect(c).toMatchObject({ title: 'How is the build set up?', worktree: host });
+    // Not about an item's folder: no standing rules.
+    expect(existsSync(path.join(dir, 'data', 'sessions', c.id, 'system.txt'))).toBe(false);
     await call('POST', `/api/agents/sessions/${c.id}/close`);
     await until(() => built.agents.get(c.id).terminal === false);
   });

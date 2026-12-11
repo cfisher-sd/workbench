@@ -4,7 +4,7 @@
 // turn starts, when it needs you, and when it's done, and the Workbench connector (mcp.json, see mcp.ts).
 // You can run open.sh from any terminal yourself.
 
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PermissionMode, Session } from '../../shared/agents.ts';
@@ -64,8 +64,8 @@ export function mcpConfig(opts: { node: string; shim: string; port: number; sess
 }
 
 /** The launcher: cd into the worktree, then resume the conversation if Claude Code has it, else start it. */
-export function launcherScript(session: Pick<Session, 'id' | 'claudeId' | 'title' | 'worktree'>, files: { prompt: string; settings: string; mcp?: string }, mode: PermissionMode, claudeBin = 'claude'): string {
-  const common = `--settings ${sq(files.settings)}${files.mcp ? ` --mcp-config ${sq(files.mcp)}` : ''}${mode === 'default' ? '' : ` --permission-mode ${sq(mode)}`}`;
+export function launcherScript(session: Pick<Session, 'id' | 'claudeId' | 'title' | 'worktree'>, files: { prompt: string; settings: string; mcp?: string; system?: string }, mode: PermissionMode, claudeBin = 'claude'): string {
+  const common = `--settings ${sq(files.settings)}${files.mcp ? ` --mcp-config ${sq(files.mcp)}` : ''}${files.system ? ` --append-system-prompt "$(cat ${sq(files.system)})"` : ''}${mode === 'default' ? '' : ` --permission-mode ${sq(mode)}`}`;
   const bin = sq(claudeBin);
   return [
     '#!/bin/zsh',
@@ -84,11 +84,15 @@ export function launcherScript(session: Pick<Session, 'id' | 'claudeId' | 'title
 }
 
 /** Writes the session's prompt, hook settings and launcher, and returns the launcher's path. */
-export function writeLauncher(opts: { dataDir: string; session: Session; mode: PermissionMode; port: number; token: string; claudeBin?: string }): string {
+export function writeLauncher(opts: { dataDir: string; session: Session; mode: PermissionMode; port: number; token: string; claudeBin?: string; system?: string | null }): string {
   const dir = path.join(opts.dataDir, 'sessions', opts.session.id);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const files = { prompt: path.join(dir, 'prompt.txt'), settings: path.join(dir, 'claude-settings.json'), mcp: path.join(dir, 'mcp.json') };
+  const system = path.join(dir, 'system.txt');
+  const files = { prompt: path.join(dir, 'prompt.txt'), settings: path.join(dir, 'claude-settings.json'), mcp: path.join(dir, 'mcp.json'), ...(opts.system ? { system } : {}) };
   writeFileSync(files.prompt, opts.session.prompt, { mode: 0o600 });
+  // Standing rules, given afresh each start (a chat about a folder item): or none, and no stale file.
+  if (opts.system) writeFileSync(system, opts.system, { mode: 0o600 });
+  else rmSync(system, { force: true });
   writeFileSync(files.settings, JSON.stringify(hookSettings(opts.port, opts.session.id, opts.token), null, 2), { mode: 0o600 });
   const shim = fileURLToPath(new URL('./mcpShim.ts', import.meta.url));
   writeFileSync(files.mcp, JSON.stringify(mcpConfig({ node: process.execPath, shim, port: opts.port, sessionId: opts.session.id, token: opts.token }), null, 2), { mode: 0o600 });

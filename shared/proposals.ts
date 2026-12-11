@@ -3,7 +3,7 @@
 // to a task that already exists (a note and links), so new work lands next to what it belongs with.
 // Nothing reaches your tasks until you press Add.
 
-import { cleanDay, cleanNotes, cleanTitle, makeLink, parseJiraRef, type Item, type ItemStatus, type LinkDraft } from './items.ts';
+import { canHold, cleanDay, cleanNotes, cleanTitle, makeLink, parseJiraRef, type Item, type ItemStatus, type LinkDraft } from './items.ts';
 
 export const MAX_ROWS = 30;
 /** Applied and dismissed batches stay listed this long. */
@@ -54,7 +54,7 @@ export function proposalRow(raw: unknown, items: readonly Item[], id: string): P
   } else if (r.parentId !== undefined && r.parentId !== null && r.parentId !== '') {
     const parent = byId(r.parentId);
     if (!parent) return `“${title}”: parentId ${String(r.parentId)} isn’t one of my items (use find_items)`;
-    if (parent.kind !== 'initiative') return `“${title}”: parentId must be an initiative; “${parent.title}” is a task (use addToId to add to it)`;
+    if (!canHold(parent.kind, 'task')) return `“${title}”: parentId must be an initiative or thread; “${parent.title}” is a ${parent.kind}${parent.kind === 'task' ? ' (use addToId to add to it)' : ''}`;
     parentId = parent.id;
   }
   const links: LinkDraft[] = [];

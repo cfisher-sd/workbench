@@ -25,8 +25,8 @@ export interface McpDeps {
   addItem: (input: { kind: 'thread' | 'initiative'; title: string; parentId: string; notes: string }) => Promise<{ id: string; title: string; path: string | null }>;
 }
 
-const INSTRUCTIONS = `Workbench is the user's local work console. These tools see their tasks and initiatives (initiatives are long-term and hold tasks; tasks are short-term).
-- Before proposing tasks, call find_items to see what already exists, so new work goes under the right initiative (parentId) or adds to an existing task (addToId) instead of duplicating it.
+const INSTRUCTIONS = `Workbench is the user's local work console. These tools see their projects, initiatives, threads and tracked tasks (projects hold initiatives; initiatives hold sub-initiatives, threads and tasks; threads hold tasks).
+- Before proposing tasks, call find_items to see what already exists, so new work goes under the right initiative or thread (parentId) or adds to an existing task (addToId) instead of duplicating it. In a chat about a thread, its tasks go on that thread, not the initiative above it.
 - propose_tasks doesn't add anything: the user reviews the list on the Assistant tab and adds what they want. Propose in one batch, not one call per task. It's for tracked tasks (dates, Jira, links); simple to-dos for a project, initiative or thread go in the tasks.md in its folder instead, one \`- [ ] text\` line each.
 - add_item makes a new thread (one line of work to explore) or sub-initiative (a bigger area holding threads) under an initiative, as a folder in the projects folder. Tell the user what you made.
 - start_agent starts a Claude Code session in its own git worktree; the user confirms it first.`;
@@ -41,7 +41,7 @@ export function toolsFor(session: Session, repos: { name: string }[]): Tool[] {
   const tools: Tool[] = [
     {
       name: 'find_items',
-      description: 'Search the user’s tasks and initiatives by words in the title, Jira keys, parent initiative and notes. An empty query lists them all. Returns ids to use with propose_tasks.',
+      description: 'Search the user’s projects, initiatives, threads and tasks by words in the title, Jira keys, parent and notes. An empty query lists them all. Returns ids to use with propose_tasks.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -54,7 +54,7 @@ export function toolsFor(session: Session, repos: { name: string }[]): Tool[] {
     {
       name: 'propose_tasks',
       description:
-        'Propose tasks for the user to review on the Workbench Assistant tab; nothing is added until they accept. Each task is either new (optionally under an initiative, parentId) or adds a note and links to an existing item (addToId). Get ids from find_items.',
+        'Propose tasks for the user to review on the Workbench Assistant tab; nothing is added until they accept. Each task is either new (optionally under an initiative or thread, parentId) or adds a note and links to an existing item (addToId). Get ids from find_items.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -69,7 +69,7 @@ export function toolsFor(session: Session, repos: { name: string }[]): Tool[] {
                 title: { type: 'string', description: 'short, starts with a verb' },
                 notes: { type: 'string', description: 'context the user will want later' },
                 due: { type: 'string', description: 'YYYY-MM-DD, only if there is a real date' },
-                parentId: { type: 'string', description: 'id of the initiative a new task goes under' },
+                parentId: { type: 'string', description: 'id of the initiative or thread a new task goes under' },
                 addToId: { type: 'string', description: 'id of an existing task or initiative to add this to, instead of a new task' },
                 jira: { type: 'array', items: { type: 'string' }, description: 'Jira keys to link, e.g. SNAP-123' },
                 urls: { type: 'array', items: { type: 'string' }, description: 'links to attach (Slack, PRs, docs)' },
