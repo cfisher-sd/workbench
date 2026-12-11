@@ -191,10 +191,12 @@ Tracked tasks (below), and every item's history and flags, stay in the database.
 
 **Artifacts** are what a chat (or you) made somewhere else: a published claude.ai artifact, a Google
 Doc, a Confluence page. Each has a record in its thread's or initiative's `artifacts/` folder, one
-markdown file apiece: frontmatter with `title` and `url`, then a line or two on what it is. A thread's
-or initiative's chat is told to write one as soon as it publishes something (and not to keep a copy of
-the page). Workbench lists them in a thread's **Exploration** and an initiative's **Artifacts**, each
-its title (opening its link) and that line; `artifacts/` is never read as an item, nor are its records
+markdown file apiece: frontmatter with `title` and `url`, then a line or two on what it is. When a
+thread's or initiative's chat publishes a claude.ai artifact, Workbench writes its record itself, from
+the publish tool's answer (through the chat's PostToolUse hook): `artifacts/<title>.md`, once per link,
+retitled if it's republished under a new name. The chat is told to add the line on what it is, to
+record anything it makes elsewhere (a Google Doc, say) itself, and not to keep a copy of the page. Workbench lists them in a thread's **Exploration** and an initiative's **Artifacts**, each
+its title (opening its link) and that line. Pointing at Exploration's header shows 📂, which opens the thread's folder in Finder. `artifacts/` is never read as an item, nor are its records
 listed as files.
 
 **Simple tasks** (reminders, to-dos) are a folder's `tasks.md`: one per line, `- [ ] text`, ticked as

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseArtifact } from '../artifacts.ts';
+import { artifactRecord, parseArtifact, publishedArtifact } from '../artifacts.ts';
 
 describe('artifact records', () => {
   it('reads a title, a link and what it is', () => {
@@ -15,5 +15,30 @@ describe('artifact records', () => {
     expect(parseArtifact('artifacts/meal-plan_v2.md', '---\nurl: javascript:alert(1)\n---\n')).toMatchObject({ title: 'meal plan v2', url: null, about: '' });
     expect(parseArtifact('artifacts/x.md', 'just text')).toMatchObject({ title: 'x', url: null, about: 'just text' });
     expect(parseArtifact('artifacts/x.md', '---\n: : bad\n---\nbody')).toMatchObject({ title: 'x', about: 'body' });
+  });
+});
+
+describe('recording a published artifact', () => {
+  const answer = [{ type: 'text', text: JSON.stringify({ slug: 's', title: 'Simple fruits', url: 'https://claude.ai/artifact/Hum' }) }, { type: 'text', text: 'Once this session…' }];
+
+  it('reads the title and link from a publish tool’s answer, and nothing else', () => {
+    expect(publishedArtifact('mcp__claude-artifacts__publish_files', answer)).toEqual({ title: 'Simple fruits', url: 'https://claude.ai/artifact/Hum' });
+    expect(publishedArtifact('mcp__claude-artifacts__edit_version', { content: answer })).toEqual({ title: 'Simple fruits', url: 'https://claude.ai/artifact/Hum' });
+    expect(publishedArtifact('mcp__claude-artifacts__read_artifact', answer)).toBeNull();
+    expect(publishedArtifact('mcp__other__publish_files', answer)).toBeNull();
+    expect(publishedArtifact('mcp__claude-artifacts__publish_files', [{ type: 'text', text: 'conflict: base_version is stale' }])).toBeNull();
+    expect(publishedArtifact('mcp__claude-artifacts__publish_files', [{ type: 'text', text: JSON.stringify({ url: 'https://evil.example/x' }) }])).toBeNull();
+  });
+
+  it('writes a new record, retitles one at the same link keeping its line, and leaves one that’s current', () => {
+    const found = { title: 'Simple fruits', url: 'https://claude.ai/artifact/Hum' };
+    const made = artifactRecord([{ file: 'artifacts/Simple-fruits.md', text: '---\ntitle: Other\nurl: https://claude.ai/artifact/zzz\n---\n' }], found)!;
+    expect(made.file).toBe('artifacts/Simple-fruits-2.md');
+    expect(parseArtifact(made.file, made.text)).toMatchObject(found);
+    const old = { file: 'artifacts/fruit.md', text: '---\ntitle: Fruit\nurl: https://claude.ai/artifact/Hum\n---\nSix fruits.\n' };
+    const re = artifactRecord([old], found)!;
+    expect(re.file).toBe('artifacts/fruit.md');
+    expect(parseArtifact(re.file, re.text)).toEqual({ file: 'artifacts/fruit.md', ...found, about: 'Six fruits.' });
+    expect(artifactRecord([{ file: re.file, text: re.text }], found)).toBeNull();
   });
 });

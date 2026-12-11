@@ -26,7 +26,18 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
         <DescriptionField item={item} onError={onError} rows={6} />
       </Stage>
 
-      <Stage stage="exploration" current={stage} count={item.artifacts.length + item.files.length + urls.length}>
+      <Stage
+        stage="exploration"
+        current={stage}
+        count={item.artifacts.length + item.files.length + urls.length}
+        action={
+          item.path && (
+            <button type="button" className="node-add stage-action" aria-label={`Open ${item.title}’s folder`} title={`Open its folder in Finder: ${item.path}`} onClick={() => void act(api.revealItem(item.id))}>
+              <span className="node-add-icon">📂</span>
+            </button>
+          )
+        }
+      >
         <ArtifactList artifacts={item.artifacts} />
         {item.files.length > 0 && (
           <ul className="file-list small">
@@ -59,8 +70,11 @@ export function ThreadStages({ item, onError, openFile }: { item: Item; onError:
   );
 }
 
-/** One stage, folded to its title and a count unless it's the thread's stage now. `count` null: no count. */
-function Stage({ stage, current, count, children }: { stage: Lifecycle; current: Lifecycle; count: number | null; children: ReactNode }) {
+/**
+ * One stage, folded to its title and a count unless it's the thread's stage now. `count` null: no count.
+ * `action`: a button shown when you point at its header (pressing it doesn't fold the stage).
+ */
+function Stage({ stage, current, count, action, children }: { stage: Lifecycle; current: Lifecycle; count: number | null; action?: ReactNode; children: ReactNode }) {
   const title = LIFECYCLES.find((l) => l.stage === stage)!.title;
   return (
     <details className={`stage-section stage-${stage}${stage === current ? ' current' : ''}`} open={stage === current}>
@@ -68,6 +82,11 @@ function Stage({ stage, current, count, children }: { stage: Lifecycle; current:
         <span className="stage-name">{title}</span>
         {stage === current && <span className="muted small">now</span>}
         {count !== null && <span className="count">{count}</span>}
+        {action && (
+          <span className="stage-actions" onClick={(e) => e.preventDefault()}>
+            {action}
+          </span>
+        )}
       </summary>
       <div className="stage-body">{children}</div>
     </details>

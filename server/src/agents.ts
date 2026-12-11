@@ -117,6 +117,8 @@ export class AgentService {
     claudeProjects?: string;
     /** Standing rules for a session, given to Claude as an extra system prompt each time it starts. */
     standing?: (session: Session) => string | null;
+    /** Each tool call a session's Claude finished: its PostToolUse hook's body (tool_name, tool_input, tool_response). */
+    toolUsed?: (session: Session, body: { tool_name?: unknown; tool_response?: unknown }) => void;
     now?: () => Date;
   };
 
@@ -365,8 +367,10 @@ export class AgentService {
       if (s.activity !== activity || s.activityNote !== note) this.patch(id, { activity, activityNote: note, activityAt: this.now() });
     };
     switch (event as HookEvent) {
-      case 'UserPromptSubmit':
       case 'PostToolUse':
+        this.deps.toolUsed?.(this.get(id), (body ?? {}) as { tool_name?: unknown; tool_response?: unknown });
+        return set('working', null);
+      case 'UserPromptSubmit':
         return set('working', null);
       case 'Notification': {
         // Claude Code notifies for an approval it needs, and when it has waited a while for your input.

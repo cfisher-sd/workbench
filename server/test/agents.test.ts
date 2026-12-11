@@ -403,6 +403,27 @@ describe('chats', () => {
     expect(built.items.get(init.id).links.some((l) => l.type === 'session')).toBe(false);
   });
 
+  it('records an artifact its chat publishes in the thread’s artifacts/, once per link', async () => {
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Kitchen' })).json();
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Fruit', parentId: init.id })).json();
+    const chat = (await call('POST', `/api/items/${thread.id}/chat`)).json();
+    await built.agents.settled();
+    const settingsFile = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'claude-settings.json'), 'utf8');
+    const token = /X-Workbench-Token: ([0-9a-f]+)/.exec(settingsFile)![1]!;
+    const answer = (title: string) => [{ type: 'text', text: JSON.stringify({ slug: 's', title, url: 'https://claude.ai/artifact/Hum' }) }];
+    const hook = (body: object) =>
+      built.app.inject({ method: 'POST', url: `/api/agents/hooks/${chat.id}/PostToolUse`, headers: { ...headers, 'x-workbench-token': token }, payload: body });
+
+    await hook({ tool_name: 'Bash', tool_response: answer('Not this') });
+    expect(built.items.get(thread.id).artifacts).toEqual([]);
+    await hook({ tool_name: 'mcp__claude-artifacts__publish_files', tool_input: {}, tool_response: answer('Simple fruits') });
+    expect(built.items.get(thread.id).artifacts).toEqual([{ file: 'artifacts/Simple-fruits.md', title: 'Simple fruits', url: 'https://claude.ai/artifact/Hum', about: '' }]);
+    // Republished under a new title: the same record, retitled.
+    await hook({ tool_name: 'mcp__claude-artifacts__edit_version', tool_response: answer('Fruits') });
+    expect(built.items.get(thread.id).artifacts.map((a: { file: string; title: string }) => [a.file, a.title])).toEqual([['artifacts/Simple-fruits.md', 'Fruits']]);
+    await closeClaude(chat.id);
+  });
+
   it('explores a thread, and plans an initiative, each in one chat of its own in its folder', async () => {
     const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Shop' })).json();
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Bundles', parentId: init.id })).json();
@@ -417,7 +438,7 @@ describe('chats', () => {
     expect(rules).toContain('It has no tasks yet.');
     expect(rules).toContain('never put them on “Shop”');
     expect(rules).toContain(`add_item to make a new thread`);
-    expect(rules).toContain('write artifacts/<plain-name>.md here');
+    expect(rules).toContain('is recorded for you');
     expect(rules).toContain(`(parentId ${init.id})`);
     expect(built.items.get(thread.id).links.some((l) => l.type === 'session' && l.sessionId === chat.id)).toBe(true);
     // Again: the same chat, running.

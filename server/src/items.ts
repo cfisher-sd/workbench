@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   cleanDay,
@@ -27,6 +27,7 @@ import {
   type ItemKind,
 } from '../../shared/items.ts';
 import { withStableId } from '../../shared/projectFiles.ts';
+import { ARTIFACTS_DIR, artifactRecord } from '../../shared/artifacts.ts';
 import { editTaskList, TaskListError, TASKS_FILE, type TaskEdit } from '../../shared/taskList.ts';
 import { ProjectTree } from './projectTree.ts';
 import type { GreenItem } from '../../shared/lights.ts';
@@ -322,6 +323,24 @@ export class ItemStore {
   }
 
   /** One change to a folder item's tasks.md (made if it isn't there): the item as it then reads. */
+  /** Records an artifact published from a thread's or initiative's chat in its folder's artifacts/ (once per link). */
+  recordArtifact(id: string, found: { title: string; url: string }): void {
+    const item = this.get(id);
+    if ((item.kind !== 'thread' && item.kind !== 'initiative') || !item.path) return;
+    const home = this.tree.abs(item.path);
+    const dir = path.join(home, ARTIFACTS_DIR);
+    const records = existsSync(dir)
+      ? readdirSync(dir)
+          .filter((n) => /\.md$/i.test(n))
+          .map((n) => ({ file: `${ARTIFACTS_DIR}/${n}`, text: readFileSync(path.join(dir, n), 'utf8') }))
+      : [];
+    const write = artifactRecord(records, found);
+    if (!write) return;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(home, write.file), write.text);
+    this.reload();
+  }
+
   editTaskList(id: string, edit: TaskEdit): Item {
     const item = this.get(id);
     if (!isFileKind(item.kind) || !item.path) throw new ItemError(400, 'Only a project, initiative or thread has a task list.');

@@ -516,17 +516,17 @@ export function chatRules(c: ChatContext, folder: string): string {
 function artifactRules(c: ChatContext): string[] {
   return [
     `## Recording artifacts`,
-    `Anything you make that lives somewhere else (an artifact you publish, a Google Doc, a Confluence page) gets a record in this folder, or I lose it when the chat ends. Workbench lists these records as this ${c.kind}’s artifacts.`,
-    `- As soon as it’s published, write ${ARTIFACTS_DIR}/<plain-name>.md here (make the ${ARTIFACTS_DIR} folder if it isn’t there): frontmatter with title and url, then a line or two on what it is. For example:`,
+    `What you make that lives somewhere else is recorded in this folder’s ${ARTIFACTS_DIR}/, one markdown file each, and Workbench lists those records as this ${c.kind}’s artifacts.`,
+    `- A claude.ai artifact you publish is recorded for you: Workbench writes ${ARTIFACTS_DIR}/<its-title>.md with its title and link as soon as it’s published. Then add a line or two below that file’s frontmatter saying what it is (don’t change its url).`,
+    `- Anything else you make elsewhere (a Google Doc, a Confluence page), record yourself: write ${ARTIFACTS_DIR}/<plain-name>.md here, for example:`,
     '```',
     '---',
-    'title: Short vegetable list',
-    'url: https://claude.ai/artifact/…',
+    'title: Kitchen budget',
+    'url: https://docs.google.com/…',
     '---',
-    'Six vegetables, each with a one-line cooking tip.',
+    'Starter, mid and upgrade tiers with prices.',
     '```',
-    `- When you publish a new version at the same link, keep the record and update its line if what it is changed. A new link gets its own record.`,
-    `- Keep the page itself where you publish it: don’t save a copy of its HTML here. Say in your reply that you recorded it.`,
+    `- Keep a page where you publish it: don’t save a copy of its HTML here.`,
   ];
 }
 

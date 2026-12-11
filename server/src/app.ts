@@ -10,6 +10,7 @@ import { localDay, pathOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
+import { publishedArtifact } from '../../shared/artifacts.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
@@ -229,6 +230,18 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     standing: (s) => {
       const item = chatInFolder(s);
       return item ? chatRules(chatContext(item), s.worktree) : null;
+    },
+    // An artifact published from a chat about a thread or initiative is recorded in its folder.
+    toolUsed: (s, b) => {
+      const found = publishedArtifact(b.tool_name, b.tool_response);
+      const item = found && chatInFolder(s);
+      if (found && item) {
+        try {
+          items.recordArtifact(item.id, found);
+        } catch (err) {
+          app.log.warn({ err }, 'Could not record an artifact');
+        }
+      }
     },
     settings: () => settings.get().agents,
     onChange: (sessions) => {

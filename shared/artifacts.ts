@@ -1,6 +1,7 @@
 // A folder's artifacts/: one small markdown file per thing made elsewhere (a published claude.ai
 // artifact, a doc), recording where it lives. Workbench lists them as a thread's (or initiative's)
-// artifacts, not as files.
+// artifacts, not as files. When a chat publishes a claude.ai artifact, Workbench writes its record
+// itself, from the publish tool's answer (see publishedArtifact).
 //
 //   ---
 //   title: Short vegetable list
@@ -8,7 +9,8 @@
 //   ---
 //   Six vegetables with a cooking tip each.
 
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
+import { folderName, uniqueName } from './projectFiles.ts';
 
 export const ARTIFACTS_DIR = 'artifacts';
 
@@ -44,4 +46,57 @@ export function parseArtifact(file: string, text: string): Artifact {
     url: /^https?:\/\/\S+$/i.test(url) ? url : null,
     about: body.length > 400 ? `${body.slice(0, 400)}…` : body,
   };
+}
+
+/** The artifacts connector's tools that publish a page, whose answers carry its link. */
+const PUBLISH_TOOLS = /(^|__)(publish_files|publish_version|edit_version)$/;
+
+/**
+ * The artifact a tool call published, from a PostToolUse hook's tool_name and tool_response: its
+ * title and claude.ai link, or null if the call wasn't a publish (or failed).
+ */
+export function publishedArtifact(toolName: unknown, response: unknown): { title: string; url: string } | null {
+  if (typeof toolName !== 'string' || !/claude[-_]artifacts/.test(toolName) || !PUBLISH_TOOLS.test(toolName)) return null;
+  const texts: string[] = [];
+  const collect = (v: unknown) => {
+    if (typeof v === 'string') texts.push(v);
+    else if (Array.isArray(v)) v.forEach(collect);
+    else if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      if (typeof o.url === 'string') texts.push(JSON.stringify(o));
+      else if (typeof o.text === 'string') texts.push(o.text);
+      else if ('content' in o) collect(o.content);
+    }
+  };
+  collect(response);
+  for (const t of texts) {
+    let o: unknown;
+    try {
+      o = JSON.parse(t);
+    } catch {
+      continue;
+    }
+    if (!o || typeof o !== 'object') continue;
+    const { url, title } = o as { url?: unknown; title?: unknown };
+    if (typeof url === 'string' && /^https:\/\/claude\.ai\/\S+$/.test(url)) return { url, title: typeof title === 'string' && title.trim() ? title.trim().slice(0, 300) : 'Untitled artifact' };
+  }
+  return null;
+}
+
+/**
+ * What to write so `found` has a record among `records` (each an artifacts/ file and its text): a new
+ * artifacts/<title>.md, or the one with its link retitled (its body kept); null when it's already there.
+ */
+export function artifactRecord(records: readonly { file: string; text: string }[], found: { title: string; url: string }): { file: string; text: string } | null {
+  const front = (title: string) => `---\n${stringify({ title, url: found.url }, { lineWidth: 0 })}---\n`;
+  for (const r of records) {
+    const a = parseArtifact(r.file, r.text);
+    if (a.url !== found.url) continue;
+    if (a.title === found.title) return null;
+    const body = /^---\r?\n[\s\S]*?\r?\n---\r?\n?([\s\S]*)$/.exec(r.text)?.[1] ?? r.text;
+    return { file: r.file, text: front(found.title) + body };
+  }
+  const taken = new Set(records.map((r) => r.file.slice(r.file.lastIndexOf('/') + 1).replace(/\.md$/i, '')));
+  const name = uniqueName(folderName(found.title) || 'artifact', taken);
+  return { file: `${ARTIFACTS_DIR}/${name}.md`, text: front(found.title) };
 }
