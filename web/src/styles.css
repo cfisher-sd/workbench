@@ -92,10 +92,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 .look-crosshatch { background-image: repeating-linear-gradient(45deg, var(--ink) 0 1px, transparent 1px 9px), repeating-linear-gradient(-45deg, var(--ink) 0 1px, transparent 1px 9px); }
 .look-rings { background-image: radial-gradient(circle, transparent 5px, var(--ink) 5px 7px, transparent 7.5px); background-size: 18px 18px; }
 .look-waves { background-image: radial-gradient(circle at 50% 0, transparent 6px, var(--ink) 6px 8px, transparent 8.5px); background-size: 18px 10px; }
-.init-col-head { cursor: default; user-select: none; }
-.init-col-head.look { border-radius: 11px 11px 0 0; border-bottom-color: hsl(var(--look-hue) 45% 35%); }
 
-.initiative > .init-head.look { margin: -10px -12px 6px; padding: 8px 12px; border-radius: 11px 11px 0 0; }
 .icon-btn {
   width: 36px; height: 36px;
   background: none; border: 1px solid var(--line); border-radius: 8px;
@@ -363,90 +360,24 @@ input[type='range'] { max-width: 240px; padding: 0; }
 
 .initiatives { list-style: none; margin: 12px 0 0; padding: 0; }
 .initiative { padding: 12px 16px; }
-.initiative.depth-1, .initiative.depth-2, .initiative.depth-3 { background: var(--panel-2); margin-bottom: 8px; padding: 10px 12px; }
-.initiative.is-done .init-title { color: var(--muted); text-decoration: line-through; }
-.init-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.disclosure { background: none; border: 0; color: var(--muted); width: 20px; padding: 0; font-size: 14px; }
-.init-title { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; font-size: 16px; text-align: left; overflow-wrap: anywhere; }
-.init-title:hover { color: var(--brass); }
-.init-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; }
-.init-head > .row-actions { margin-left: auto; }
-.init-body { margin: 8px 0 0 28px; }
+
 .progress { display: inline-flex; align-items: center; gap: 6px; }
-.progress-bar { width: 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; display: inline-block; }
-.progress-bar > span { display: block; height: 100%; background: var(--green); }
-/* An initiative's tasks: a pip each, filled when done. */
-.pips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; }
-.pip { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--green); box-sizing: border-box; }
-.pip.done { background: var(--green); }
-.add-pair { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-.add-pair .add-row.compact { flex: 1; min-width: 220px; }
+
 .add-row.compact input { padding: 4px 8px; font-size: 14px; }
 .done-list.nested { margin-top: 12px; }
 .done-list.nested summary { font-weight: 500; font-size: 14px; }
 
-/* The board: a column per initiative, full height, scrolling sideways; each column scrolls down. */
-.page.init-page { max-width: none; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding-bottom: 16px; }
-.init-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
-.init-page-head h1 { margin-bottom: 2px; }
-.init-page-head p { margin: 0; }
-.init-page-head .add-row.compact { width: min(420px, 100%); }
-.init-board { flex: 1; min-height: 0; display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; scroll-snap-type: x proximity; }
-.init-col { flex: 0 0 min(400px, 86vw); display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; scroll-snap-align: start; }
-.init-col.pinned { border-color: var(--brass-dim); }
-/* The header is the same height on every column: title (two lines at most), pin and edit. */
-.init-col-head { height: 68px; box-sizing: border-box; padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; justify-content: center; flex: none; }
-.init-col-meta { padding: 8px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; flex: none; }
-.init-col-meta:not(:has(.init-meta > *)):not(:has(.flag-note)) { display: none; }
-.init-col-titlebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.init-col-title { margin: 0; font-size: 17px; min-width: 0; }
-.init-col-title { font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.init-col-meta .init-meta { flex: none; }
-.init-col-meta .flag-note { margin: 0; }
-.init-col-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px 14px; }
-.init-col-body > .item-detail { margin: 4px 0 10px; }
-.init-col .initiative { margin-top: 10px; }
-.init-col .initiative > .init-meta { display: flex; margin: 4px 0 0 28px; }
-.init-col .init-body { margin-left: 12px; }
-.init-col-foot { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--panel); border-radius: 0 0 11px 11px; }
-/* One initiative full screen: a header, then its threads in a column per stage, and its tasks; each scrolls on its own. */
-.board-head { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; flex: none; }
-.board-title { flex: 1; min-width: 0; }
-.board-title h1 { margin: 0; font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board-path { margin: 0 0 2px; opacity: 0.8; }
-.board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 2px 0; flex: none; }
-.board-meta:empty { display: none; }
-.board-meta .flag-note { margin: 0; flex-basis: 100%; }
-.board-page > .item-detail { margin: 10px 0 0; flex: none; max-height: 40vh; overflow-y: auto; }
-.board-notes { margin: 10px 2px 0; flex: none; max-height: 6.5em; overflow-y: auto; }
-.board-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(260px, 1fr)) minmax(240px, 0.8fr); gap: 12px; margin-top: 14px; overflow-x: auto; }
-.board-col { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--stage); border-radius: 12px; transition: border-color 0.1s, background 0.1s; }
-.board-col.col-concept { --stage: var(--concept); }
-.board-col.col-exploration { --stage: var(--exploration); }
-.board-col.col-execution { --stage: var(--execution); }
-.board-col.col-tasks { --stage: var(--muted); }
-.board-col.over { background: color-mix(in srgb, var(--stage) 10%, var(--panel)); border-color: var(--stage); }
-.board-col-title { margin: 0; padding: 10px 12px 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--stage); flex: none; }
-.board-col-title .count { color: var(--muted); }
-.board-cards { list-style: none; margin: 0; padding: 0 10px 10px; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.board-empty { border: 1px dashed var(--line); border-radius: 8px; padding: 14px; text-align: center; }
-.board-cards .thread, .board-cards .task-row { margin: 0; }
-.board-cards .thread[draggable='true'] { cursor: grab; }
-.board-cards .thread[draggable='true']:active { cursor: grabbing; }
-.board-col > .add-child { padding: 0 10px 10px; }
+/* A project: its breadcrumbs, then its panels filling the rest of the window. */
+.page.project-page { max-width: none; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding-bottom: 16px; }
+
 .pill.stage-doing { border-color: #6aa8ff; color: #a9c4ee; }
 .pill.stage-blocked { border-color: var(--red); color: var(--red); }
-.add-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+
 .icon-btn { min-width: 30px; padding: 2px 8px; font-size: 14px; line-height: 1.2; }
 .icon-btn.on { border-color: var(--brass); color: var(--brass); }
-.pin-btn { filter: grayscale(1); opacity: 0.55; }
-.pin-btn:hover { opacity: 0.85; }
-.pin-btn.on { filter: none; opacity: 1; border-color: var(--brass); background: rgb(217 164 65 / 14%); }
-.pill.importance-3 { border-color: var(--brass); color: var(--brass); }
-.done-col { background: transparent; border-style: dashed; }
 
 @media (max-width: 640px) {
-  .init-body { margin-left: 8px; }
+
   .item-detail { margin-left: 0; }
 }
 
@@ -672,36 +603,28 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
 .project-panel.plain { padding-top: 12px; }
 .project-panel.new { align-items: center; justify-content: center; padding: 0; background: none; border: 2px dashed var(--line); color: var(--muted); font-size: 34px; font-weight: 300; }
 .project-panel.new:hover { border-color: var(--brass); color: var(--brass); }
-.board-page > .item-detail, .init-page > .item-detail { margin: 0 0 12px; flex: none; max-height: 40vh; overflow-y: auto; }
 
 /* Threads: a card with its stage on the left edge. */
 .stage-chip { --c: var(--concept); display: inline-block; flex: none; border: 1px solid var(--c); color: var(--c); border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
 .stage-chip.stage-exploration { --c: var(--exploration); }
 .stage-chip.stage-execution { --c: var(--execution); }
 .stage-counts { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.board-col-title .stage-chip { font-size: 13px; text-transform: none; letter-spacing: 0; }
+
 .threads { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .card.thread { --c: var(--concept); padding: 8px 10px 8px 12px; border-left: 4px solid var(--c); background: var(--panel-2); }
 .card.thread.stage-exploration { --c: var(--exploration); }
 .card.thread.stage-execution { --c: var(--execution); }
-.card.thread.is-done .thread-title { color: var(--muted); text-decoration: line-through; }
-.thread-head { display: flex; align-items: center; gap: 8px; }
-.thread-title { flex: 1; min-width: 0; background: none; border: 0; padding: 0; font: inherit; font-weight: 500; text-align: left; overflow-wrap: anywhere; cursor: pointer; color: inherit; }
-.thread-title:hover { color: var(--brass); }
-.thread-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.thread-meta:empty { display: none; }
+
 .thread .flag-note { margin: 6px 0 0; }
-.thread-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
-.thread-body .tasks { margin: 0; }
+
 .add-child { display: flex; gap: 6px; align-items: center; }
 .add-child select { width: auto; flex: none; font-size: 13px; padding: 4px 6px; }
-.add-child .add-row.compact { flex: 1; min-width: 0; }
+.add-child input { flex: 1; min-width: 0; }
 .folder-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .folder-row code { overflow-wrap: anywhere; }
 .file-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 10em; overflow-y: auto; }
 .kind-select { width: auto; font-size: 13px; padding: 3px 6px; }
-.board-head.plain { background: var(--panel); border: 1px solid var(--line); }
-.board-add-init { margin-left: auto; width: min(360px, 100%); }
+
 /* The bar at the top of Projects is made of crumbs: tags pointing right, each notched to take the one
    before. The last, where you are, runs to the right edge with the page's buttons inside it, in its
    item's colour and pattern. Shapes are solid fills (no drawn outline, whose slanted edges went ragged);
@@ -774,10 +697,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .node.is-done .node-title { color: var(--muted); text-decoration: line-through; }
 .node-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-icon { flex: none; }
-.node-icon.square { width: 11px; height: 11px; border-radius: 3px; background: hsl(var(--look-hue) 50% 45%); }
-.node-icon.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--concept); }
-.node-icon.dot.stage-exploration { background: var(--exploration); }
-.node-icon.dot.stage-execution { background: var(--execution); }
+
 .node-icon.file { font-size: 12px; }
 .node-stage { flex: none; font-size: 11px; color: var(--concept); }
 .node-stage.stage-exploration { color: var(--exploration); }

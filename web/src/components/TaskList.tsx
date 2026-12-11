@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Item } from '../../../shared/items.ts';
 import { TASK_MAX, type TaskEdit, type TaskLine } from '../../../shared/taskList.ts';
 import { api } from '../api.ts';
+import { useAction } from '../useAction.ts';
 
 /**
  * A project's, initiative's or thread's simple tasks: the checkbox lines of its folder's tasks.md, in
@@ -9,24 +10,13 @@ import { api } from '../api.ts';
  */
 export function TaskList({ item, onError }: { item: Item; onError: (m: string | null) => void }) {
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy, run: act } = useAction(onError);
   const [editing, setEditing] = useState<number | null>(null);
   const tasks = item.taskList;
   const open = tasks.filter((t) => !t.done).length;
 
-  const run = async (edit: TaskEdit) => {
-    setBusy(true);
-    try {
-      await api.editTaskList(item.id, edit);
-      onError(null);
-      return true;
-    } catch (err) {
-      onError((err as Error).message);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  // True if the edit went through.
+  const run = async (edit: TaskEdit) => (await act(() => api.editTaskList(item.id, edit).then(() => true))) ?? false;
   const add = async (e: FormEvent) => {
     e.preventDefault();
     if (!busy && text.trim() && (await run({ op: 'add', text }))) setText('');

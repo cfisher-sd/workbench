@@ -8,7 +8,7 @@ import { go, type Route } from '../route.ts';
 import { MeetingNotice } from './MeetingNotice.tsx';
 import type { Item } from '../../../shared/items.ts';
 import { lookOf } from '../../../shared/look.ts';
-import { projectFocus, projectList } from '../views/ProjectsView.tsx';
+import { projectFocus, projectList } from '../../../shared/projects.ts';
 import type { CSSProperties } from 'react';
 
 interface Props {

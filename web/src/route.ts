@@ -45,6 +45,11 @@ export function go(r: Route): void {
   window.location.hash = routeHash(r);
 }
 
+/** Shows an item on the Projects tab: its project, with it selected in the explorer and inspector. */
+export function showItem(id: string): void {
+  go({ kind: 'tab', tab: 'projects', focus: id });
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   useEffect(() => {

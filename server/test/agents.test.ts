@@ -407,8 +407,8 @@ describe('chats', () => {
     const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Shop' })).json();
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Bundles', parentId: init.id })).json();
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
-    expect((await call('POST', `/api/items/${proj.id}/explore`)).statusCode).toBe(400);
-    const chat = (await call('POST', `/api/items/${thread.id}/explore`)).json();
+    expect((await call('POST', `/api/items/${proj.id}/chat`)).statusCode).toBe(400);
+    const chat = (await call('POST', `/api/items/${thread.id}/chat`)).json();
     expect(chat).toMatchObject({ kind: 'chat', itemId: thread.id, terminal: true, worktree: path.join(dir, 'data', 'projects', 'Shop', 'Bundles') });
     const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');
     expect(rules).toContain(`This chat belongs to my Workbench thread “Bundles” (id ${thread.id}), under “Shop”.`);
@@ -420,18 +420,18 @@ describe('chats', () => {
     expect(rules).toContain(`(parentId ${init.id})`);
     expect(built.items.get(thread.id).links.some((l) => l.type === 'session' && l.sessionId === chat.id)).toBe(true);
     // Again: the same chat, running.
-    expect((await call('POST', `/api/items/${thread.id}/explore`)).json().id).toBe(chat.id);
+    expect((await call('POST', `/api/items/${thread.id}/chat`)).json().id).toBe(chat.id);
     await call('POST', `/api/agents/sessions/${chat.id}/close`);
     await until(() => built.agents.get(chat.id).terminal === false);
     // Closed: explore resumes it.
-    const back = (await call('POST', `/api/items/${thread.id}/explore`)).json();
+    const back = (await call('POST', `/api/items/${thread.id}/chat`)).json();
     expect(back).toMatchObject({ id: chat.id, terminal: true });
     expect((await call('GET', '/api/agents')).json().filter((s: { kind: string }) => s.kind === 'chat')).toHaveLength(1);
     await call('POST', `/api/agents/sessions/${chat.id}/close`);
     await until(() => built.agents.get(chat.id).terminal === false);
 
     // An initiative plans in a chat of its own, in its folder, adding under itself.
-    const plan = (await call('POST', `/api/items/${init.id}/explore`)).json();
+    const plan = (await call('POST', `/api/items/${init.id}/chat`)).json();
     expect(plan).toMatchObject({ kind: 'chat', itemId: init.id, worktree: path.join(dir, 'data', 'projects', 'Shop') });
     expect(plan.id).not.toBe(chat.id);
     const planRules = readFileSync(path.join(dir, 'data', 'sessions', plan.id, 'system.txt'), 'utf8');
@@ -444,7 +444,7 @@ describe('chats', () => {
   it('follows its item’s folder when it’s renamed, taking the conversation along', async () => {
     const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Home cooking' })).json();
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Small kitchen', parentId: init.id })).json();
-    const chat = (await call('POST', `/api/items/${thread.id}/explore`)).json();
+    const chat = (await call('POST', `/api/items/${thread.id}/chat`)).json();
     await call('POST', `/api/agents/sessions/${chat.id}/close`);
     await until(() => built.agents.get(chat.id).terminal === false);
     // What Claude Code saved, under the folder it ran in.

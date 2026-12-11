@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Draft, PrReview, ReviewEvent } from '../../../shared/prReview.ts';
 import { api } from '../api.ts';
+import { reportTo } from '../useAction.ts';
 import { go } from '../route.ts';
 import { ago } from '../time.ts';
 
@@ -165,7 +166,7 @@ export function PrReviewPage({ r }: { r: PrReview }) {
 
 function DraftRow({ r, d, onError }: { r: PrReview; d: Draft; onError: (m: string | null) => void }) {
   const [body, setBody] = useState(d.body);
-  const call = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
+  const call = reportTo(onError);
   const where = d.path ? `${d.path}${d.line ? `:${d.line}` : ''}` : 'General';
   return (
     <li className={`draft-row${d.include ? '' : ' off'}`}>

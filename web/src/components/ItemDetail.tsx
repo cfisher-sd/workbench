@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { canHold, descendantsOf, pathOf, ITEM_KINDS, lifecycleOf, LIFECYCLES, parseJiraRef, type Item, type ItemKind, type Lifecycle, type LinkDraft } from '../../../shared/items.ts';
 import { api } from '../api.ts';
+import { reportTo } from '../useAction.ts';
 import { go } from '../route.ts';
 import { CreateTicket } from './CreateTicket.tsx';
 import { LinkChips } from './LinkChips.tsx';
@@ -27,7 +28,7 @@ export function DescriptionField({ item, onError, rows }: { item: Item; onError:
         value={notes}
         placeholder="What it is, and why"
         onChange={(e) => setNotes(e.target.value)}
-        onBlur={() => notes !== item.notes && api.updateItem(item.id, { notes }).then(() => onError(null), (e: Error) => onError(e.message))}
+        onBlur={() => notes !== item.notes && reportTo(onError)(api.updateItem(item.id, { notes }))}
       />
     </label>
   );
@@ -56,7 +57,7 @@ export function ItemDetail({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creating, setCreating] = useState(false);
   const [made, setMade] = useState<string | null>(null);
-  const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
+  const act = reportTo(onError);
 
   const below = new Set(descendantsOf(items, item.id).map((i) => i.id));
   const parents = items.filter((i) => canHold(i.kind, item.kind) && i.id !== item.id && !below.has(i.id) && (i.status === 'open' || i.id === item.parentId));

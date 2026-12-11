@@ -755,12 +755,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
    */
   const followFolder = (id: string): void => {
     const s = agents.get(id);
-    if (s.kind !== 'chat' || !s.itemId) return;
-    const item = items.list().find((i) => i.id === s.itemId);
-    if (!item?.path) return;
-    const home = items.tree.abs(item.path);
+    const home = chatItem(s)?.home;
     const inProjects = s.worktree.startsWith(items.tree.root + path.sep);
-    if (home !== s.worktree && inProjects && !existsSync(s.worktree)) agents.moveChat(s.id, home);
+    if (home && home !== s.worktree && inProjects && !existsSync(s.worktree)) agents.moveChat(s.id, home);
   };
   app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/agents/sessions/:id/start', async (req) => {
     const { cols, rows } = req.body ?? {};
@@ -1081,13 +1078,17 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return { ok: true };
   });
 
-  // A chat: Claude Code in a folder, about an initiative or task or anything, with no branch.
-  /** A chat, about an item (in its folder, with it as context) or not. */
-  /** The project, initiative or thread a chat is about, if it runs in that item's folder; else null. */
-  function chatInFolder(s: Session): Item | null {
+  // A chat: Claude Code in a folder, about an item (in its folder, with it as context) or anything, with no branch.
+  /** The project, initiative or thread a chat is about, and where that item's folder is now; else null. */
+  function chatItem(s: Session): { item: Item; home: string } | null {
     if (s.kind !== 'chat' || !s.itemId) return null;
     const item = items.list().find((i) => i.id === s.itemId);
-    return item?.path && items.tree.abs(item.path) === s.worktree ? item : null;
+    return item?.path ? { item, home: items.tree.abs(item.path) } : null;
+  }
+  /** The item a chat is about, if it runs in that item's folder; else null. */
+  function chatInFolder(s: Session): Item | null {
+    const at = chatItem(s);
+    return at && at.home === s.worktree ? at.item : null;
   }
   /** What a chat about an item is told about it. */
   const chatContext = (item: Item): ChatContext => {
@@ -1126,7 +1127,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return startChat(b);
   });
   // A thread's or initiative's one chat, in its folder: made the first time, started (or resumed) if it isn't running.
-  app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/items/:id/explore', async (req, reply) => {
+  app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/items/:id/chat', async (req, reply) => {
     const item = items.get(req.params.id);
     if (!hasOwnChat(item.kind)) return reply.code(400).send({ error: 'Only a thread or an initiative has a chat of its own.' });
     const { cols, rows } = req.body ?? {};

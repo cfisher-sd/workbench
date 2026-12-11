@@ -153,7 +153,7 @@ describe('Workbench connector', () => {
     const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Home' })).json();
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Kitchen', parentId: init.id })).json();
     await call('POST', `/api/items/${thread.id}/task-list`, { op: 'add', text: 'Buy a knife' });
-    const s = (await call('POST', `/api/items/${thread.id}/explore`)).json();
+    const s = (await call('POST', `/api/items/${thread.id}/chat`)).json();
     const sessionDir = path.join(dir, 'data', 'sessions', s.id);
     const rules = readFileSync(path.join(sessionDir, 'system.txt'), 'utf8');
     expect(rules).toContain('When I say "add it to my tasks"');

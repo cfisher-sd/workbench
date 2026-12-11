@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense } from 'react';
 import type { Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
+import { useAction } from '../useAction.ts';
 import { go } from '../route.ts';
 import { ActivityChip } from '../views/AgentsView.tsx';
 
@@ -35,20 +36,8 @@ function ExploreIcon({ size = 40 }: { size?: number }) {
  */
 export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) {
   const planning = item.kind === 'initiative';
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await fn();
-      setError(null);
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const explore = () => act(() => api.exploreItem(item.id));
+  const { busy, error, run: act } = useAction();
+  const explore = () => act(() => api.openItemChat(item.id));
 
   if (!chat) {
     return (

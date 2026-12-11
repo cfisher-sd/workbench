@@ -1,5 +1,6 @@
 import { dueLabel, pathOf, type Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
+import { reportTo } from '../useAction.ts';
 import { TodayButton } from '../today.tsx';
 import { go } from '../route.ts';
 import { FlagNote } from './FlagNote.tsx';
@@ -23,7 +24,7 @@ export function TaskRow({ task, items, now, open, toggle, onError, showParent = 
   const done = task.status !== 'open';
   const overdue = !done && task.due !== null && dueLabel(task.due, now).startsWith('overdue');
   const path = showParent ? pathOf(items, task.id) : [];
-  const act = (p: Promise<unknown>) => p.then(() => onError(null), (e: Error) => onError(e.message));
+  const act = reportTo(onError);
   return (
     <li className={`task${done ? ' is-done' : ''}${task.status === 'dropped' ? ' is-dropped' : ''}${open ? ' is-open' : ''}`}>
       <div className="task-line">

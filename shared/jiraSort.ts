@@ -62,7 +62,6 @@ const quote = (s: string) => `“${s.length > 60 ? `${s.slice(0, 59)}…` : s}�
 
 export function suggestPlacements(inbox: readonly string[], tickets: Readonly<Record<string, JiraTicket>>, items: readonly Item[]): Suggestion[] {
   const inInbox = new Set(inbox);
-  const titleOf = (id: string) => items.find((i) => i.id === id)?.title ?? 'an item';
 
   // Epics with no home, and the inbox tickets under each.
   const groups = new Map<string, string[]>();
