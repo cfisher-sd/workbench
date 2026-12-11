@@ -896,3 +896,16 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 /* A fold chevron: points right when folded, down when open. */
 .chevron { display: block; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.12s; }
 .chevron.open { transform: rotate(45deg) translate(-2px, -2px); }
+/* The inspector's History tab, in its footer, and the panel it opens above the footer. */
+.foot-tabs { display: inline-flex; align-items: center; gap: 12px; }
+.foot-actions { display: inline-flex; align-items: center; gap: 6px; }
+.foot-tab { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
+.foot-tab:hover { color: var(--text); background: var(--panel-2); }
+.foot-tab.active { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+.chevron.up { transform: rotate(-135deg) translate(-1px, -1px); }
+.chevron.up.open { transform: rotate(45deg) translate(-2px, -2px); }
+.history-panel { flex: none; max-height: 38%; overflow-y: auto; border-top: 1px solid var(--line); background: var(--panel-2); padding: 10px 14px; }
+.history-panel ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.history-panel li { display: flex; gap: 12px; }
+.history-at { flex: none; width: 110px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.inspect-meta .importance { display: inline-flex; align-items: center; gap: 6px; }

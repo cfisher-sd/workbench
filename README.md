@@ -246,8 +246,10 @@ files, so it doesn't move a thread along.
   - **The inspector**, on the right, shows what you select (its name is the last breadcrumb, which
     holds ✎ to rename it in a dialog). A **project** shows its description (saved when you leave the
     box), its **Tasks** (its `tasks.md`), its **Children** (press one to go there) and an add box (a
-    name, then Enter, makes a folder item inside it). Every item then has the rest of its details: importance (an initiative), links,
-    Create in Jira, and Reopen once Jira has closed it. (Start session, Chat, Wrap up, Mark done and Drop
+    name, then Enter, makes a folder item inside it), then its links if it has any. There's no details
+    section: an initiative's **Importance** sits in the row at the top, and the footer holds the
+    **History** tab, which opens a panel above it listing what happened to the item, newest first (it
+    stays open or closed as you move between items). (Start session, Chat, Wrap up, Mark done and Drop
     stay on the Tasks tab's details, not here.)
     A **thread or initiative** shows its tasks first (a reminder belongs to no one stage), then its
     stages, each folded to its name and a count except the stage it's in now, which is open and in its
@@ -259,10 +261,10 @@ files, so it doesn't move a thread along.
     **Explore** opens exploration, and then **Work** opens execution (Work can't be pressed until it's
     explored). How far it's opened is kept as `stage:` in its `about.md`. A stage also shows by itself
     once it has what it holds: a chat, an artifact or a file opens exploration, a linked Jira ticket
-    execution. A description alone doesn't: that's the concept. Its details then hold only the rest.
+    execution. A description alone doesn't: that's the concept.
     Tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and still on
     the Tasks tab.
-    **Delete**, at the right of its footer, asks first, saying what goes with it: a folder item's folder
+    **Delete**, at the right of its footer (beside **Reopen** once it's closed), asks first, saying what goes with it: a folder item's folder
     goes to `.trash` in the projects folder with everything in it, and its tasks move up to what held it
     (or to Tasks). Afterwards what held it is selected.
     Its folder is the 📂 on its explorer row, and where it sits is changed by dragging, so neither shows

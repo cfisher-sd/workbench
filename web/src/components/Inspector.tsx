@@ -5,7 +5,9 @@ import { api } from '../api.ts';
 import { showItem } from '../route.ts';
 import { AddChild } from './AddChild.tsx';
 import { FlagNote } from './FlagNote.tsx';
-import { DescriptionField, ItemDetail } from './ItemDetail.tsx';
+import { DescriptionField } from './ItemDetail.tsx';
+import { LinkChips } from './LinkChips.tsx';
+import { reportTo } from '../useAction.ts';
 import { ItemIcon } from './ItemIcon.tsx';
 import { StageCounts } from './StageCounts.tsx';
 import { TaskList } from './TaskList.tsx';
@@ -13,7 +15,8 @@ import { ThreadStages } from './ThreadStages.tsx';
 
 /**
  * The inspector for one project, initiative or thread. A project: its description, tasks and children.
- * A thread or initiative: its tasks, then its stages (an initiative's children above them), then details.
+ * A thread or initiative: its tasks, then its stages (an initiative's children under its concept). An
+ * initiative's importance sits in the row at the top; its history is the tab under the inspector.
  */
 export function Inspector({ item, items, onError, openFile }: { item: Item; items: Item[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
   const under = folderChildren(items, item.id);
@@ -22,6 +25,17 @@ export function Inspector({ item, items, onError, openFile }: { item: Item; item
       <div className="inspect-meta">
         {item.status !== 'open' && <span className="pill">{item.status}</span>}
         {item.kind === 'project' && <StageCounts items={items} id={item.id} />}
+        {item.kind === 'initiative' && (
+          <label className="importance" title="Counts toward the day plan’s score for everything under it">
+            <span className="muted small">Importance</span>
+            <select value={item.importance ?? ''} onChange={(e) => void reportTo(onError)(api.updateItem(item.id, { importance: e.target.value ? (Number(e.target.value) as 1 | 2 | 3) : null }))}>
+              <option value="">Medium (not set)</option>
+              <option value="3">High</option>
+              <option value="2">Medium</option>
+              <option value="1">Low</option>
+            </select>
+          </label>
+        )}
         <FlagNote item={item} />
       </div>
 
@@ -55,6 +69,12 @@ export function Inspector({ item, items, onError, openFile }: { item: Item; item
               <AddChild parent={item} onError={onError} />
             </div>
           )}
+          {item.links.length > 0 && (
+            <section className="inspect-section">
+              <h3>Links</h3>
+              <LinkChips links={item.links} onRemove={(id) => void reportTo(onError)(api.removeLink(item.id, id))} />
+            </section>
+          )}
         </>
       ) : (
         <>
@@ -64,12 +84,7 @@ export function Inspector({ item, items, onError, openFile }: { item: Item; item
         </>
       )}
 
-      {/* Tracked tasks (dated, Jira-linked, from the Tasks tab) are kept but not shown here for now. */}
-
-      <section className="inspect-section">
-        <h3>Details</h3>
-        <ItemDetail item={item} items={items} onError={onError} onOpenFile={openFile} noDelete inspector />
-      </section>
+      {/* Tracked tasks (dated, Jira-linked, from the Tasks tab) are kept but not shown here for now. History is the tab under the inspector. */}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { reportTo } from '../useAction.ts';
 import { useSplit, useWidth } from '../useSplit.ts';
 import { AgentPane } from './AgentPane.tsx';
 import { dropClass, useDrag, type Drag } from './explorerDrag.ts';
+import { HistoryPanel } from './HistoryPanel.tsx';
 import { FileView, Inspector } from './Inspector.tsx';
 import { DeleteDialog, NewItemDialog } from './ItemDialogs.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
@@ -28,6 +29,12 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
   const [adding, setAdding] = useState<Item | null>(null);
   // The item about to be deleted, in the dialog.
   const [deleting, setDeleting] = useState<Item | null>(null);
+  // The History tab under the inspector: open or not, kept across visits.
+  const [history, setHistory] = useState(() => localStorage.getItem('workbench.historyOpen') === '1');
+  const flipHistory = () => {
+    localStorage.setItem('workbench.historyOpen', history ? '0' : '1');
+    setHistory(!history);
+  };
   const shown = selected ?? project;
   const file = opened && opened.id === shown?.id ? opened.path : null;
 
@@ -138,12 +145,28 @@ export function ProjectExplorer({ project, selected, items, sessions }: { projec
             <p className="muted">Initiatives outside any project (from Jira, say). Select one to see it; move it into a project from its details.</p>
           )}
         </section>
+        {history && shown && <HistoryPanel item={shown} />}
         <div className="pane-foot">
-          <span aria-hidden="true">Inspector</span>
+          <span className="foot-tabs">
+            <span aria-hidden="true">Inspector</span>
+            {shown && (
+              <button type="button" className={`foot-tab${history ? ' active' : ''}`} aria-expanded={history} onClick={flipHistory} title={history ? 'Hide its history' : 'Show its history'}>
+                <span className={`chevron up${history ? ' open' : ''}`} aria-hidden="true" />
+                History
+              </button>
+            )}
+          </span>
           {shown && !file && (
-            <button type="button" className="btn small danger-quiet" title={`Delete ${shown.title}`} onClick={() => setDeleting(shown)}>
-              Delete
-            </button>
+            <span className="foot-actions">
+              {shown.status !== 'open' && (
+                <button type="button" className="btn small" onClick={() => void reportTo(setError)(api.updateItem(shown.id, { status: 'open' }))}>
+                  Reopen
+                </button>
+              )}
+              <button type="button" className="btn small danger-quiet" title={`Delete ${shown.title}`} onClick={() => setDeleting(shown)}>
+                Delete
+              </button>
+            </span>
           )}
         </div>
       </div>
