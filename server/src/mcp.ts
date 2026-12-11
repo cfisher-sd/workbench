@@ -23,6 +23,8 @@ export interface McpDeps {
   repos: () => { id: string; name: string }[];
   startAgent: (input: { repoId: string; itemId: string | null; title: string; instructions: string; fromSessionId: string }) => Promise<Session>;
   addItem: (input: { kind: 'thread' | 'initiative'; title: string; parentId: string; notes: string }) => Promise<{ id: string; title: string; path: string | null }>;
+  /** Whether the session is a chat about a project, initiative or thread, run in its folder. */
+  inFolder: (session: Session) => boolean;
 }
 
 const INSTRUCTIONS = `Workbench is the user's local work console. These tools see their projects, initiatives, threads and tracked tasks (projects hold initiatives; initiatives hold sub-initiatives, threads and tasks; threads hold tasks).
@@ -37,7 +39,12 @@ interface Tool {
   inputSchema: object;
 }
 
-export function toolsFor(session: Session, repos: { name: string }[]): Tool[] {
+/**
+ * The tools a session gets. A chat about a project, initiative or thread, run in its folder (`inFolder`),
+ * gets no propose_tasks: its tasks are its tasks.md, which it edits itself, and a review queue on
+ * another tab only sent its tasks astray.
+ */
+export function toolsFor(session: Session, repos: { name: string }[], inFolder = false): Tool[] {
   const tools: Tool[] = [
     {
       name: 'find_items',
@@ -98,6 +105,7 @@ export function toolsFor(session: Session, repos: { name: string }[]): Tool[] {
       },
     },
   ];
+  if (inFolder) tools.splice(tools.findIndex((t) => t.name === 'propose_tasks'), 1);
   if (session.kind === 'chat' && repos.length > 0) {
     tools.push({
       name: 'start_agent',
@@ -141,7 +149,7 @@ export async function handleRpc(msg: unknown, session: Session, deps: McpDeps): 
     case 'ping':
       return ok({});
     case 'tools/list':
-      return ok({ tools: toolsFor(session, deps.repos()) });
+      return ok({ tools: toolsFor(session, deps.repos(), deps.inFolder(session)) });
     case 'tools/call': {
       const name = params.name;
       const args = (params.arguments && typeof params.arguments === 'object' ? params.arguments : {}) as Record<string, unknown>;
@@ -166,6 +174,7 @@ async function callTool(name: string, args: Record<string, unknown>, session: Se
       return text(found.length ? JSON.stringify(found, null, 1) : 'No items match. Try fewer or other words, or an empty query for everything.');
     }
     case 'propose_tasks': {
+      if (deps.inFolder(session)) throw new Error('Not from this chat: its tasks are the tasks.md in its folder. Add a line there for each, `- [ ] text`.');
       const tasks = Array.isArray(args.tasks) ? args.tasks : [];
       const p = await deps.propose(session, typeof args.summary === 'string' ? args.summary : '', tasks);
       const adds = p.rows.filter((r) => r.addToId).length;

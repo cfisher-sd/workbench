@@ -149,6 +149,27 @@ describe('Workbench connector', () => {
     expect((await tool('add_item', { kind: 'task', title: 'X', parentId: init.id })).text).toContain('thread or initiative');
   });
 
+  it('gives a thread’s chat its tasks.md, not propose_tasks', async () => {
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Home' })).json();
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Kitchen', parentId: init.id })).json();
+    await call('POST', `/api/items/${thread.id}/task-list`, { op: 'add', text: 'Buy a knife' });
+    const s = (await call('POST', `/api/items/${thread.id}/explore`)).json();
+    const sessionDir = path.join(dir, 'data', 'sessions', s.id);
+    const rules = readFileSync(path.join(sessionDir, 'system.txt'), 'utf8');
+    expect(rules).toContain('When I say "add it to my tasks"');
+    expect(rules).toContain('- [ ] Buy a knife');
+    expect(rules).toContain('never put them on “Home”');
+    const token = JSON.parse(readFileSync(path.join(sessionDir, 'mcp.json'), 'utf8')).mcpServers.workbench.env.WORKBENCH_TOKEN as string;
+    const rpc = (method: string, params?: object) => built.app.inject({ method: 'POST', url: `/api/mcp/${s.id}`, headers: { ...headers, 'x-workbench-token': token }, payload: { jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) } });
+    const names = (await rpc('tools/list')).json().result.tools.map((t: { name: string }) => t.name);
+    expect(names).not.toContain('propose_tasks');
+    expect(names).toContain('add_item');
+    const r = (await rpc('tools/call', { name: 'propose_tasks', arguments: { summary: 'x', tasks: [{ title: 'y' }] } })).json().result;
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain('tasks.md');
+    await call('POST', `/api/agents/sessions/${s.id}/close`);
+  });
+
   it('starts an agent session from a chat, linked to the task', async () => {
     const { tool } = await chat();
     const task = (await call('POST', '/api/items', { kind: 'task', title: 'Fix the login bug' })).json();

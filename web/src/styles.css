@@ -908,3 +908,4 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* The task list's header: its name, and done/total on the right. */
 .task-list-head { display: flex; align-items: baseline; justify-content: space-between; }
 .task-tally { font-family: var(--mono); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.node-add svg { display: block; }

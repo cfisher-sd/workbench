@@ -227,10 +227,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     claudeProjects: opts.claudeProjects,
     // A chat about a project, initiative or thread, in its folder: the rules for working there, as they are now.
     standing: (s) => {
-      if (s.kind !== 'chat' || !s.itemId) return null;
-      const item = items.list().find((i) => i.id === s.itemId);
-      if (!item?.path || items.tree.abs(item.path) !== s.worktree) return null;
-      return chatRules(chatContext(item), s.worktree);
+      const item = chatInFolder(s);
+      return item ? chatRules(chatContext(item), s.worktree) : null;
     },
     settings: () => settings.get().agents,
     onChange: (sessions) => {
@@ -983,6 +981,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       repos: () => settings.get().agents.repos.filter((r) => r.hostsWorktrees).map((r) => ({ id: r.id, name: r.name })),
       startAgent: (i) => startAgentSession({ repoId: i.repoId, itemId: i.itemId ?? undefined, title: i.title || undefined, notes: i.instructions }),
       addItem: (i) => items.add({ kind: i.kind, title: i.title, parentId: i.parentId, notes: i.notes }),
+      inFolder: (s) => chatInFolder(s) !== null,
     });
     return answer ? answer : reply.code(204).send();
   });
@@ -1084,6 +1083,12 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // A chat: Claude Code in a folder, about an initiative or task or anything, with no branch.
   /** A chat, about an item (in its folder, with it as context) or not. */
+  /** The project, initiative or thread a chat is about, if it runs in that item's folder; else null. */
+  function chatInFolder(s: Session): Item | null {
+    if (s.kind !== 'chat' || !s.itemId) return null;
+    const item = items.list().find((i) => i.id === s.itemId);
+    return item?.path && items.tree.abs(item.path) === s.worktree ? item : null;
+  }
   /** What a chat about an item is told about it. */
   const chatContext = (item: Item): ChatContext => {
     const all = items.list();
@@ -1102,6 +1107,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       tickets: item.links.flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: tickets[l.key]?.summary, status: tickets[l.key]?.status, url: l.url }] : [])),
       links: item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])),
       home: item.path ? items.tree.abs(item.path) : null,
+      tasks: item.taskList.map((t) => ({ done: t.done, text: t.text })),
     };
   };
   const startChat = async (b: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown }) => {

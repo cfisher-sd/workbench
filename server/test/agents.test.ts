@@ -413,7 +413,8 @@ describe('chats', () => {
     const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');
     expect(rules).toContain(`This chat belongs to my Workbench thread “Bundles” (id ${thread.id}), under “Shop”.`);
     expect(rules).toContain('body of thread.md');
-    expect(rules).toContain('Its tasks are tasks.md in this folder');
+    expect(rules).toContain('This thread’s tasks are the file tasks.md in this folder');
+    expect(rules).toContain('It has no tasks yet.');
     expect(rules).toContain('never put them on “Shop”');
     expect(rules).toContain(`add_item to make a new thread`);
     expect(rules).toContain(`(parentId ${init.id})`);

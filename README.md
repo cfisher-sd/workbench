@@ -490,7 +490,7 @@ an MCP server called `workbench`, so you can say "turn my Slack and reviews into
 draft swap work and start an agent on the first part":
 
 - `find_items` searches your items (tasks, threads, initiatives and projects) (title, Jira keys, parent, notes). It runs without asking.
-- `propose_tasks` sends one batch of tracked tasks (under an initiative or thread, or added to an item) to the Assistant tab. It runs without asking, because nothing changes
+- `propose_tasks` sends one batch of tracked tasks (under an initiative or thread, or added to an item) to the Assistant tab. A chat about a project, initiative or thread doesn't get it (its tasks are its `tasks.md`, which its rules explain in detail, with the list as it stands). It runs without asking, because nothing changes
   until you press **Add**. A row pointing at an item that doesn't exist, or a task as a parent, sends
   the batch back to Claude to fix.
 - `start_agent` (chats only) starts an agent session in one of your repos, linked to a task, with the

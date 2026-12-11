@@ -395,6 +395,8 @@ export interface ChatContext {
   links: { label: string; url: string }[];
   /** Its own folder (a project's, initiative's or thread's), when the chat runs there. */
   home?: string | null;
+  /** Its simple tasks (its folder's tasks.md) as they stand. */
+  tasks?: { done: boolean; text: string }[];
 }
 
 /** The folder under ~/.claude/projects where Claude Code keeps the conversations it had in `folder`. */
@@ -454,6 +456,28 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
   return lines.join('\n');
 }
 
+/** How a chat about a project, initiative or thread keeps its tasks: its folder's tasks.md, as it stands. */
+function taskRules(c: ChatContext, folder: string): string[] {
+  const owner = `this ${c.kind}`;
+  const tasks = c.tasks ?? [];
+  const shown = tasks.slice(0, 40);
+  return [
+    `Tasks. ${cap(owner)}’s tasks are the file ${TASKS_FILE} in this folder (${folder}/${TASKS_FILE}). Workbench shows that file as ${owner}’s Tasks checklist, and picks up your edits straight away.`,
+    `- One task per line, a checkbox and a short line saying what to do, under about 80 characters: \`- [ ] Buy an 8" chef’s knife\`. Done is \`- [x] Buy an 8" chef’s knife\`. Nothing else goes on the line: no dates, prices, links or notes. If a task needs detail (which model, why, a link), put that in a notes file here (say shopping-notes.md) and keep the line short.`,
+    `- When I say "add it to my tasks", "my task list", "my to-dos", "remind me to…", "make me a checklist" or "a shopping list", I mean: add lines to ${TASKS_FILE}. Make the file if it isn’t there. Don’t write a separate list file instead, and don’t use a Workbench tool for it: there isn’t one, editing the file is how.`,
+    `- Read ${TASKS_FILE} before you change it, and leave the lines you aren’t changing exactly as they are (Workbench finds a task by its text). Tick a task by changing [ ] to [x]; remove one by deleting its line. A heading or two to group them is fine.`,
+    `- They’re ${owner}’s own: never put them on ${c.parentRef ? `“${c.parentRef.title}”` : 'what holds it'} or anywhere else.`,
+    `- After you change the list, tell me in a line or two what you added, ticked or removed.`,
+    tasks.length === 0
+      ? `It has no tasks yet.`
+      : `Its tasks when this chat started (read the file for the current list):\n${shown.map((t) => `${t.done ? '- [x]' : '- [ ]'} ${t.text}`).join('\n')}${tasks.length > shown.length ? `\n…and ${tasks.length - shown.length} more` : ''}`,
+  ];
+}
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 /**
  * The standing rules for a chat about a project, initiative or thread that runs in its folder: given to
  * Claude Code as an extra system prompt each time the chat starts or resumes, so they're current (its
@@ -482,12 +506,7 @@ export function chatRules(c: ChatContext, folder: string): string {
       );
     }
   }
-  if (c.kind !== 'task') {
-    out.push(
-      '',
-      `Its tasks are ${TASKS_FILE} in this folder: simple reminders and to-dos, one per line, \`- [ ] text\`, ticked as \`- [x] text\` when done, and nothing else on the line (no dates, links or notes; put detail in another file). When I ask for tasks, a to-do list, a checklist or a shopping list here, add them to ${TASKS_FILE} (make it if it isn’t there), and tick or remove them there. They’re this ${c.kind}’s own: never put them on ${c.parentRef ? `“${c.parentRef.title}”` : 'what holds it'}. Not propose_tasks: that’s for tracked, dated tasks reviewed on the Assistant tab.`,
-    );
-  }
+  if (c.kind !== 'task') out.push('', ...taskRules(c, folder));
   return out.join('\n');
 }
 
