@@ -418,7 +418,7 @@ session** on the Agents tab.
   given up after 8 seconds), and its links sorted by kind, each with how to read it: Slack threads
   with the Slack tools, Confluence pages with the Atlassian tools, pull requests with `gh`. It also says
   where it is, which folders it has, to commit only on its branch, not to push, and to start with a
-  plan. The session's page draws that terminal with xterm.js: watch it and type into it there.
+  plan. The session's page draws that terminal with xterm.js: watch it and type into it there. **Shift+Enter** starts a new line in Claude's prompt (it's sent as Esc+Enter, as Claude Code's `/terminal-setup` does for other terminals); Ctrl+Z is ignored, since nothing could bring a suspended Claude back.
   Leaving the page, or closing the browser tab, only detaches; the next page that opens it gets the
   screen as it is. A Workbench restart ends every terminal (Claude saves its conversation).
 - **What Claude is doing** comes from Claude Code's hooks. Each session's Claude gets a settings file

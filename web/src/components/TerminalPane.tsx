@@ -52,8 +52,20 @@ export function TerminalPane({ sessionId, onEnded }: { sessionId: string; onEnde
     };
     ws.onclose = () => setState((s) => (s === 'live' ? 'lost' : s));
     const typing = term.onData((d) => send({ t: 'in', d }));
-    // Ctrl+Z would suspend claude with no shell to bring it back.
-    term.attachCustomKeyEventHandler((e) => !(e.ctrlKey && e.key === 'z'));
+    term.attachCustomKeyEventHandler((e) => {
+      // Ctrl+Z would suspend claude with no shell to bring it back.
+      if (e.ctrlKey && e.key === 'z') return false;
+      // Shift+Enter is a new line in Claude Code's prompt, but xterm sends it as a plain Enter (submit).
+      // Send Esc+Enter instead, which Claude Code reads as a new line (what /terminal-setup sets up elsewhere).
+      if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.type === 'keydown') {
+          e.preventDefault();
+          send({ t: 'in', d: '\x1b\r' });
+        }
+        return false;
+      }
+      return true;
+    });
     const ro = new ResizeObserver(() => {
       fit.fit();
       sendSize();
