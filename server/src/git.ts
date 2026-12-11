@@ -197,46 +197,6 @@ export class Git {
   }
 
   /**
-   * Puts `branch` (made in a worktree of the checkout at `source`) into the checkout at `target`, to try it
-   * there. Changes to tracked files in `target` are stashed first (and put back if the switch fails).
-   * If `target` is the same repository as `source`, the branch can't be checked out twice, so `target`
-   * gets its commit with a detached HEAD. Otherwise the branch is fetched from `source` (fast-forward
-   * only: a copy in `target` with commits of its own is left alone) and switched to.
-   */
-  async checkoutForTest(source: string, branch: string, target: string, step: (s: string) => void): Promise<{ previous: string; stashed: string | null; detached: boolean }> {
-    const same = (await this.commonDir(source)) === (await this.commonDir(target));
-    const current = (await this.git(target, ['branch', '--show-current'])).trim();
-    const previous = current || (await this.git(target, ['rev-parse', '--short', 'HEAD'])).trim();
-    if (!same) {
-      step(`Fetching ${branch}`);
-      try {
-        await this.git(target, ['fetch', '--no-tags', source, current === branch ? branch : `${branch}:${branch}`], 10 * MIN);
-      } catch (err) {
-        if (err instanceof GitError && /non-fast-forward|rejected/.test(err.message)) {
-          throw new GitError(`${branch} in ${target} has commits the worktree's doesn't. Push or drop them there first.`);
-        }
-        throw err;
-      }
-    }
-    let stashed: string | null = null;
-    if ((await this.git(target, ['status', '--porcelain', '--untracked-files=no'], 2 * MIN)).trim()) {
-      stashed = `workbench: before testing ${branch}`;
-      step('Stashing its changes');
-      await this.git(target, ['stash', 'push', '-m', stashed], 5 * MIN);
-    }
-    step(`Checking out ${branch}`);
-    try {
-      if (same) await this.git(target, ['switch', '--detach', branch], 30 * MIN);
-      else if (current === branch) await this.git(target, ['merge', '--ff-only', 'FETCH_HEAD'], 30 * MIN);
-      else await this.git(target, ['switch', branch], 30 * MIN);
-    } catch (err) {
-      if (stashed) await this.quiet(target, ['stash', 'pop'], 5 * MIN);
-      throw err;
-    }
-    return { previous, stashed, detached: same };
-  }
-
-  /**
    * Puts a checkout on a branch for an agent to work in it directly. `base`: a new branch from
    * origin/<base>; else an existing one, fetched first from `source` when that's another clone (the
    * worktree it was in). The checkout's tracked changes are stashed first, and put back if the switch fails.

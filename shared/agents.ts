@@ -33,7 +33,7 @@ export interface Repo {
   presets: SparsePreset[];
   /**
    * The Unity project inside the checkout, like `CubeUnity`; empty when it has none. A checkout with one
-   * is a place to test a work item's branch: "Test in <name>" checks the branch out there and opens Unity.
+   * is a place an agent can work directly: "Move to <name>" moves it there and opens Unity.
    */
   unityProject: string;
   /** The server's solution inside the checkout, like `Backend/CubeBackend.sln`, opened in Rider beside Unity when testing; empty for none. */

@@ -1345,40 +1345,24 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (typeof file !== 'string' || !file || file.length > 1000) return reply.code(400).send({ error: 'Which file?' });
     return agents.diff(req.params.id, file);
   });
-  // Test locally: a work session's branch checked out in a checkout with a Unity project, then Unity opened on it.
-  // Answers { uncommitted } without doing anything when the worktree has changes that wouldn't come along.
-  // An agent moves out of its worktree into a checkout of yours, to use the Unity Editor there.
+  // An agent moves out of its worktree into a checkout of yours, to use the Unity Editor there: then Unity
+  // (if the checkout has a Unity project) and the server's solution are opened on it. The move is done once it
+  // answers; if Unity or the solution doesn't open, it says why rather than failing.
   app.post<{ Params: { id: string }; Body: { repoId?: unknown } }>('/api/agents/sessions/:id/move-in', async (req, reply) => {
     if (typeof req.body?.repoId !== 'string') return reply.code(400).send({ error: 'Which checkout?' });
-    return agents.moveIn(req.params.id, req.body.repoId);
-  });
-  app.post<{ Params: { id: string }; Body: { repoId?: unknown; force?: unknown } }>('/api/agents/sessions/:id/test', async (req, reply) => {
-    const s = agents.get(req.params.id);
-    const repos = settings.get().agents.repos;
-    const host = repos.find((r) => r.id === s.repoId);
-    if (s.kind !== 'agent' || !s.branch || !s.worktree || !host) return reply.code(400).send({ error: 'Only an agent session’s branch can be tested.' });
-    const target = repos.find((r) => r.id === req.body?.repoId && r.unityProject);
-    if (!target) return reply.code(400).send({ error: 'Pick a checkout with a Unity project (Settings → Agents).' });
-    if (realPath(target.path) === realPath(s.worktree)) return reply.code(400).send({ error: 'That’s the session’s own worktree.' });
-    const left = await git.uncommitted(s.worktree);
-    if (left > 0 && req.body?.force !== true) return { uncommitted: left };
-    const done = await git.checkoutForTest(host.path, s.branch, target.path, () => undefined);
-    // The checkout happened; if Unity or the server's solution doesn't open, say why rather than failing the whole thing.
+    const moved = await agents.moveIn(req.params.id, req.body.repoId);
+    const target = settings.get().agents.repos.find((r) => r.id === req.body?.repoId);
+    if (!target) return moved;
     const why = (err: unknown) => (err instanceof Error ? err.message : String(err));
     const [unity, server] = await Promise.all([
-      (opts.openUnity ?? openUnity)(path.join(target.path, target.unityProject)).then((u) => ({ u, e: null }), (e: unknown) => ({ u: null, e: why(e) })),
+      target.unityProject
+        ? (opts.openUnity ?? openUnity)(path.join(target.path, target.unityProject)).then((u) => ({ u, e: null }), (e: unknown) => ({ u: null, e: why(e) }))
+        : Promise.resolve({ u: null, e: null }),
       target.serverProject
         ? (opts.openSolution ?? openSolution)(path.join(target.path, target.serverProject)).then((a) => ({ a, e: null }), (e: unknown) => ({ a: null, e: why(e) }))
         : Promise.resolve(null),
     ]);
-    return {
-      ...done,
-      branch: s.branch,
-      target: target.name,
-      unity: unity.u,
-      unityError: unity.e,
-      server: server ? { file: target.serverProject, app: server.a, error: server.e } : null,
-    };
+    return { ...moved, target: target.name, unity: unity.u, unityError: unity.e, server: server ? { file: target.serverProject, app: server.a, error: server.e } : null };
   });
   app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/push', async (req) => {
     await agents.push(req.params.id);

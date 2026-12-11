@@ -9,8 +9,8 @@ import { buildApp, type App } from '../src/app.ts';
 import { Git } from '../src/git.ts';
 import { MemorySecrets } from '../src/secrets.ts';
 
-// Test locally: a worktree's branch checked out in another checkout (a separate clone, or the worktree's
-// own host), with that checkout's changes stashed, then Unity opened on it.
+// Moving an agent to a checkout of yours with a Unity project (a separate clone of the one hosting its
+// worktree): its branch goes there, then Unity and the server's solution are opened on it.
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env }).trim();
@@ -57,67 +57,7 @@ describe('unityVersionOf', () => {
   });
 });
 
-describe('checkoutForTest', () => {
-  const g = new Git();
-  const step = () => undefined;
-
-  it('fetches the branch into another clone and switches to it', async () => {
-    const r = await g.checkoutForTest(host, B, other, step);
-    expect(r).toEqual({ previous: 'main', stashed: null, detached: false });
-    expect(git(other, 'branch', '--show-current')).toBe(B);
-    expect(readFileSync(path.join(other, 'a.cs'), 'utf8')).toBe('a\nlabel\n');
-  });
-
-  it('stashes the clone’s changes first, and fast-forwards when it’s already on the branch', async () => {
-    writeFileSync(path.join(other, 'a.cs'), 'mine\n');
-    const r = await g.checkoutForTest(host, B, other, step);
-    expect(r.stashed).toBe(`workbench: before testing ${B}`);
-    expect(git(other, 'stash', 'list')).toContain(`workbench: before testing ${B}`);
-    // The agent commits more; pressing it again brings that along.
-    writeFileSync(path.join(tree, 'b.cs'), 'b\n');
-    git(tree, 'add', 'b.cs');
-    git(tree, 'commit', '-q', '-m', 'More');
-    const again = await g.checkoutForTest(host, B, other, step);
-    expect(again).toEqual({ previous: B, stashed: null, detached: false });
-    expect(readFileSync(path.join(other, 'b.cs'), 'utf8')).toBe('b\n');
-  });
-
-  it('won’t overwrite commits the clone made on the branch', async () => {
-    await g.checkoutForTest(host, B, other, step);
-    git(other, 'switch', '-q', 'main');
-    git(other, 'switch', '-q', B);
-    writeFileSync(path.join(other, 'c.cs'), 'c\n');
-    git(other, 'add', 'c.cs');
-    git(other, 'commit', '-q', '-m', 'Tweak while testing');
-    git(other, 'switch', '-q', 'main');
-    writeFileSync(path.join(tree, 'a.cs'), 'a\nlabel\nmore\n');
-    git(tree, 'commit', '-q', '-am', 'Agent moves on');
-    await expect(g.checkoutForTest(host, B, other, step)).rejects.toThrow(/has commits the worktree's doesn't/);
-    expect(git(other, 'branch', '--show-current')).toBe('main');
-  });
-
-  it('uses a detached HEAD in the worktree’s own host, where the branch is already checked out', async () => {
-    const r = await g.checkoutForTest(host, B, host, step);
-    expect(r).toEqual({ previous: 'main', stashed: null, detached: true });
-    expect(git(host, 'branch', '--show-current')).toBe('');
-    expect(git(host, 'rev-parse', 'HEAD')).toBe(git(tree, 'rev-parse', 'HEAD'));
-  });
-
-  it('puts the stash back when the switch fails', async () => {
-    writeFileSync(path.join(other, 'a.cs'), 'mine\n');
-    // An untracked file the branch would overwrite makes the switch fail.
-    writeFileSync(path.join(tree, 'new.cs'), 'theirs\n');
-    git(tree, 'add', 'new.cs');
-    git(tree, 'commit', '-q', '-m', 'New file');
-    writeFileSync(path.join(other, 'new.cs'), 'in the way\n');
-    await expect(g.checkoutForTest(host, B, other, step)).rejects.toThrow();
-    expect(git(other, 'branch', '--show-current')).toBe('main');
-    expect(readFileSync(path.join(other, 'a.cs'), 'utf8')).toBe('mine\n');
-    expect(git(other, 'stash', 'list')).toBe('');
-  });
-});
-
-describe('POST /api/agents/sessions/:id/test', () => {
+describe('POST /api/agents/sessions/:id/move-in', () => {
   const PORT = 4998;
   const headers = { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}` };
   let built: App;
@@ -146,25 +86,28 @@ describe('POST /api/agents/sessions/:id/test', () => {
     await built.app.close();
   });
 
-  it('asks first about uncommitted changes, then checks the branch out and opens Unity', async () => {
+  it('refuses while the worktree has uncommitted changes, then moves the agent and opens Unity', async () => {
     const made = await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Label', ticket: 'SNAP-2' });
     expect(made.statusCode).toBe(200);
     await built.agents.settled();
     const s = (await call('GET', '/api/agents')).json().find((x: { id: string }) => x.id === made.json().id);
     expect(s.status).not.toBe('failed');
+    await call('POST', `/api/agents/sessions/${s.id}/close`);
+    for (const end = Date.now() + 5000; built.agents.get(s.id).terminal && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));
     writeFileSync(path.join(s.worktree, 'a.cs'), 'a\nwip\n');
-    const asked = await call('POST', `/api/agents/sessions/${s.id}/test`, { repoId: 'cube' });
-    expect(asked.json()).toEqual({ uncommitted: 1 });
+    const refused = await call('POST', `/api/agents/sessions/${s.id}/move-in`, { repoId: 'cube' });
+    expect(refused.statusCode).toBe(409);
     expect(opened).toEqual([]);
     expect(git(other, 'branch', '--show-current')).toBe('main');
 
-    const done = await call('POST', `/api/agents/sessions/${s.id}/test`, { repoId: 'cube', force: true });
+    git(s.worktree, 'commit', '-q', '-am', 'wip');
+    const done = await call('POST', `/api/agents/sessions/${s.id}/move-in`, { repoId: 'cube' });
     expect(done.statusCode).toBe(200);
-    expect(done.json()).toMatchObject({ branch: s.branch, target: 'cube', previous: 'main', detached: false, unity: { version: '6000.0.84f1', already: false }, unityError: null, server: { file: 'Backend/App.sln', app: 'Rider', error: null } });
+    expect(done.json()).toMatchObject({ target: 'cube', previous: 'main', session: { inPlace: true, worktree: other, repoId: 'cube' }, unity: { version: '6000.0.84f1', already: false }, unityError: null, server: { file: 'Backend/App.sln', app: 'Rider', error: null } });
     expect(git(other, 'branch', '--show-current')).toBe(s.branch);
     expect(opened.sort()).toEqual([path.join(other, 'Backend/App.sln'), path.join(other, 'Unity')]);
 
-    // A checkout without a Unity project isn't a place to test.
-    expect((await call('POST', `/api/agents/sessions/${s.id}/test`, { repoId: 'cube2' })).statusCode).toBe(400);
+    // Once there, it can't move in again.
+    expect((await call('POST', `/api/agents/sessions/${s.id}/move-in`, { repoId: 'cube2' })).statusCode).toBe(400);
   });
 });

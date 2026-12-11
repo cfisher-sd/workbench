@@ -311,19 +311,19 @@ files, so it doesn't move a thread along.
     there (its standing rules tell it to stay on its branch, use Unity's `unity` CLI or a Unity MCP server
     to check prefab and component changes, and not stash or switch branches). The checkout's own changes
     are stashed first; only one agent works in a checkout at a time; and finishing or removing the agent
-    never removes the checkout. An agent already in a worktree can **move** there from its inspector
-    (Agent → work directly in <checkout>): with Claude closed and its work committed, the worktree goes
-    (the branch stays), the checkout is switched to the branch (its changes stashed), and the conversation
-    comes along, so Resume carries on there (Claude starts in the checkout, and its rules tell it the old worktree is gone). **Test in <checkout>** (one button per repo with a
-    Unity project, under its agent's branch) tries the agent's work in Unity in one press: it checks the
-    branch out in that checkout and opens Unity on it (the editor version the project asks for, from Unity
-    Hub; if Unity already has it open, it's brought forward and picks the change up). That environment's card then shows under the button, compact as on the Environments tab (what it's on, marked when it's the agent's branch; its server and Unity, with their buttons), until you close it with × (which one is remembered per agent). Until you've chosen one, an environment that already has the agent's branch checked out (by name, or detached at its tip, as cube2 is after testing there) shows by itself. Only what's committed
-    comes along, so if the worktree has uncommitted changes it asks first. The checkout's own changes are
-    stashed (`workbench: before testing <branch>`; put back if the switch fails) and it says what branch it
-    was on. If the checkout has a server solution, that opens in Rider too. In a separate clone the branch is fetched from the worktree's repo and switched to (pressing
-    again after the agent commits more fast-forwards it; commits of your own there on that branch are never
-    overwritten). The checkout hosting the worktree can't have the branch out twice, so it gets the
-    branch's commit with a detached HEAD instead. A thread or initiative closes once all its work
+    never removes the checkout. An agent already in a worktree can **move** there with **Move to
+    <checkout>** in its inspector (one button per repo with a Unity project, under its branch; shown only
+    while it's in a worktree). It asks first, and needs Claude closed and the worktree's work committed
+    (otherwise it says which files aren't). Then the worktree goes (the branch stays), the checkout's own
+    changes are stashed and it's switched to the branch (fetched from the worktree's repo when it's
+    another clone), the conversation comes along, so Resume carries on there (Claude starts in the
+    checkout, and its rules tell it the old worktree is gone), and Unity opens on it (the editor version
+    the project asks for, from Unity Hub; if Unity already has it open, it's brought forward: refresh it
+    to pick up the change), with the server solution in Rider if the checkout has one. That
+    environment's card then shows under the buttons, compact as on the Environments tab (what it's on,
+    marked when it's the agent's branch; its server and Unity, with their buttons), until you close it
+    with × (which one is remembered per agent). Until you've chosen one, the checkout the agent works
+    in, or one that has its branch checked out, shows by itself. A thread or initiative closes once all its work
     items' tickets are done in Jira. Tickets linked straight on a thread by an older Workbench moved to
     work items when it started.
     Other tracked tasks (from the Tasks tab) aren't shown in the inspector for now; they're kept, and
@@ -610,8 +610,8 @@ Sessions started before this existed get it the next time you Resume them.
 The **Environments** tab shows your checkouts that have a server solution or a Unity project (Settings
 → Agents), like cube and cube2, as places to run things, side by side, each the full height of the
 window (a running server's output takes the room that's left). Each card says what it's on (branch, or the
-commit when detached, and how many files are changed), and (after **Test in** on a work item, that
-environment's card shows in its inspector too, compact, until you close it with ×):
+commit when detached, and how many files are changed), and (the one a work item's agent works in
+shows in its inspector too, compact, until you close it with ×):
 
 - **Server:** whether the local server is running from that checkout, and who started it (here, in
   Rider, or elsewhere), with its pid and how long it's been up. **Run server** builds and runs it with

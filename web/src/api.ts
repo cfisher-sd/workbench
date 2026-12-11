@@ -107,11 +107,6 @@ export const api = {
   stopServer: (id: string) => request<{ ok: true }>('POST', `/api/environments/${encodeURIComponent(id)}/server/stop`, {}),
   openRider: (id: string) => request<{ app: string }>('POST', `/api/environments/${encodeURIComponent(id)}/rider`, {}),
   openEnvUnity: (id: string) => request<{ version: string; already: boolean }>('POST', `/api/environments/${encodeURIComponent(id)}/unity`, {}),
-  testSession: (id: string, repoId: string, force = false) =>
-    request<
-      | { uncommitted: number }
-      | { branch: string; target: string; previous: string; stashed: string | null; detached: boolean; unity: { version: string; already: boolean } | null; unityError: string | null; server: { file: string; app: string | null; error: string | null } | null }
-    >('POST', `/api/agents/sessions/${encodeURIComponent(id)}/test`, { repoId, force }),
   removeSession: (id: string, o: { worktree: boolean; branch: boolean }) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/remove`, o),
   slack: () => request<SlackState>('GET', '/api/slack'),
   refreshSlack: () => request<SlackState>('POST', '/api/slack/refresh', {}),
@@ -132,7 +127,12 @@ export const api = {
   startWrapUp: (b: { itemId?: string; sessionId?: string }) => request<WrapUp>('POST', '/api/wrapups', b),
   ticketPrs: (key: string, fresh = false) => request<{ prs: PullRequest[]; error: string | null }>('GET', `/api/jira/prs?key=${encodeURIComponent(key)}${fresh ? '&fresh=1' : ''}`),
   clarifications: (key: string) => request<Clarification[]>('GET', `/api/jira/clarifications?key=${encodeURIComponent(key)}`),
-  moveIn: (id: string, repoId: string) => request<{ session: Session; previous: string; stashed: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/move-in`, { repoId }),
+  moveIn: (id: string, repoId: string) =>
+    request<{ session: Session; previous: string; stashed: string | null; target: string; unity: { version: string; already: boolean } | null; unityError: string | null; server: { file: string; app: string | null; error: string | null } | null }>(
+      'POST',
+      `/api/agents/sessions/${encodeURIComponent(id)}/move-in`,
+      { repoId },
+    ),
   startTicket: (key: string) => request<{ moved: boolean; ticket: JiraTicket | null }>('POST', '/api/jira/start', { key }),
   jiraTransitions: (key: string) => request<JiraTransition[]>('GET', `/api/jira/transitions?key=${encodeURIComponent(key)}`),
   wrapUpJira: (id: string, b: { key: string; transitionId: string | null; transitionName: string | null; comment: string }) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/jira`, b),
