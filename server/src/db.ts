@@ -193,6 +193,8 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (ticket, url)
   );
   `,
+  // 13: an agent can work directly in a checkout (cube, cube2) instead of a worktree of its own.
+  `ALTER TABLE sessions ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

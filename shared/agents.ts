@@ -85,8 +85,14 @@ export interface Session {
   repoId: string;
   /** Empty for a chat. */
   branch: string;
-  /** Where Claude runs: the worktree, or a chat's folder. */
+  /** Where Claude runs: the worktree, or a chat's folder; for an agent working in place, the checkout itself. */
   worktree: string;
+  /**
+   * The agent works directly in a checkout of yours (cube, say), on its branch there, not in a worktree
+   * of its own: so the Unity Editor that has that checkout open is its to check its work in. Finishing
+   * or removing it never removes the checkout.
+   */
+  inPlace: boolean;
   /** Sparse folders, or empty for a full worktree. */
   dirs: string[];
   /** The initiative or task it's for, if any. */
@@ -299,6 +305,8 @@ export function sessionPrompt(opts: {
   branch: string;
   worktree: string;
   dirs: string[];
+  /** Working directly in the repo's checkout, not a worktree. */
+  inPlace?: boolean;
 }): string {
   const lines = [`Work on: ${opts.title}`];
   if (opts.notes.trim()) lines.push('', 'Notes:', opts.notes.trim());
@@ -331,7 +339,12 @@ export function sessionPrompt(opts: {
   if (kinds.confluence.length) lines.push('', 'Confluence pages (read them with the Atlassian tools):', ...kinds.confluence);
   if (kinds.pr.length) lines.push('', 'Pull requests (read them with `gh pr view <url>` and `gh pr diff <url>`):', ...kinds.pr);
   if (kinds.other.length) lines.push('', 'Links:', ...kinds.other);
-  lines.push('', `You're in a git worktree of ${opts.repo.name} at ${opts.worktree}, on branch ${opts.branch}, made from origin/${opts.repo.base}.`);
+  lines.push(
+    '',
+    opts.inPlace
+      ? `You're working directly in my ${opts.repo.name} checkout at ${opts.worktree} (not a worktree), on branch ${opts.branch}, made from origin/${opts.repo.base}.`
+      : `You're in a git worktree of ${opts.repo.name} at ${opts.worktree}, on branch ${opts.branch}, made from origin/${opts.repo.base}.`,
+  );
   if (opts.dirs.length > 0) {
     lines.push(
       `It's a sparse checkout: only ${opts.dirs.join(', ')} and the files at the root are here. If you need another folder, add it with \`git sparse-checkout add <folder>\` and say so.`,
@@ -342,6 +355,25 @@ export function sessionPrompt(opts: {
     '',
     'Start by reading what’s relevant and telling me your plan, then wait for me to say go.',
   );
+  return lines.join('\n');
+}
+
+/**
+ * Standing rules for an agent working directly in a checkout of mine (each time Claude starts, so one
+ * moved in from a worktree gets them on Resume): it's my checkout, and Unity may have it open.
+ */
+export function inPlaceRules(repo: Pick<Repo, 'name' | 'path' | 'unityProject'>, branch: string): string {
+  const lines = [
+    `You're working directly in my ${repo.name} checkout at ${repo.path}, on branch ${branch}: not a worktree of your own. It's the checkout I run and test in, so:`,
+    `- Stay on ${branch}. Don't switch branches, stash, reset, or clean here: my editor and tools follow this checkout.`,
+    '- Commit your work on the branch as you go, as you would in a worktree.',
+  ];
+  if (repo.unityProject) {
+    lines.push(
+      `- The Unity project is ${repo.unityProject}, and my Unity Editor usually has it open. Check your changes in it instead of guessing: with Unity's \`unity\` CLI (\`unity command --project-path ${repo.unityProject} editor status\` says whether the Editor can take commands; the repo's AGENTS.md may say more), or a Unity MCP server if one is connected. For a prefab or component field, set it through the Editor where you can, or read it back through the Editor after editing the YAML: a property path that doesn't match is silently ignored.`,
+      '- Unity reimports a changed file when its window is focused. Tell me if it needs a refresh or a domain reload, and close any prefab you edit by hand in Prefab Mode first.',
+    );
+  }
   return lines.join('\n');
 }
 

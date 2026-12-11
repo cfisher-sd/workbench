@@ -305,7 +305,16 @@ files, so it doesn't move a thread along.
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
     without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents
-    tab's form for a branch or folders of your own. **Test in <checkout>** (one button per repo with a
+    tab's form for a branch or folders of your own. Beside the repo, **in a new worktree** can be changed
+    to **directly in <checkout>** (any repo with a Unity project): then the agent works on its branch in
+    that checkout itself, not a worktree, so it can check its work in the Unity Editor you have open
+    there (its standing rules tell it to stay on its branch, use Unity's `unity` CLI or a Unity MCP server
+    to check prefab and component changes, and not stash or switch branches). The checkout's own changes
+    are stashed first; only one agent works in a checkout at a time; and finishing or removing the agent
+    never removes the checkout. An agent already in a worktree can **move** there from its inspector
+    (Agent → work directly in <checkout>): with Claude closed and its work committed, the worktree goes
+    (the branch stays), the checkout is switched to the branch (its changes stashed), and the conversation
+    comes along, so Resume carries on there. **Test in <checkout>** (one button per repo with a
     Unity project, under its agent's branch) tries the agent's work in Unity in one press: it checks the
     branch out in that checkout and opens Unity on it (the editor version the project asks for, from Unity
     Hub; if Unity already has it open, it's brought forward and picks the change up). That environment's card then shows under the button, compact as on the Environments tab (what it's on, marked when it's the agent's branch; its server and Unity, with their buttons), until you close it with × (which one is remembered per agent). Until you've chosen one, an environment that already has the agent's branch checked out (by name, or detached at its tip, as cube2 is after testing there) shows by itself. Only what's committed

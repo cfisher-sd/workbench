@@ -30,6 +30,8 @@ export interface NewSession {
   dirs?: string[];
   itemId?: string | null;
   workItemId?: string | null;
+  /** Work directly in this repo's checkout (its id), on the branch there, instead of a new worktree. */
+  inPlace?: string | null;
   /** Written once the branch, worktree and folders are known. */
   prompt: (s: Omit<Session, 'prompt'>) => string;
 }
@@ -54,6 +56,7 @@ interface Row {
   pr: string | null;
   kind: Session['kind'];
   day: string | null;
+  in_place: number;
 }
 
 function fromRow(r: Row): Session {
@@ -77,6 +80,7 @@ function fromRow(r: Row): Session {
     repoId: r.repo_id,
     branch: r.branch,
     worktree: r.worktree,
+    inPlace: r.in_place === 1,
     dirs,
     itemId: r.item_id,
     workItemId: r.work_item_id,
@@ -160,10 +164,11 @@ export class AgentService {
   private write(s: Session): void {
     if (this.stopping) return;
     this.deps.db.run(
-      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind, day)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET title = excluded.title, status = excluded.status, note = excluded.note, started_at = excluded.started_at, updated_at = excluded.updated_at, pr = excluded.pr`,
-      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind, s.day,
+      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind, day, in_place)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET title = excluded.title, status = excluded.status, note = excluded.note, started_at = excluded.started_at, updated_at = excluded.updated_at, pr = excluded.pr,
+         repo_id = excluded.repo_id, worktree = excluded.worktree, dirs = excluded.dirs, in_place = excluded.in_place`,
+      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind, s.day, s.inPlace ? 1 : 0,
     );
     const i = this.sessions.findIndex((x) => x.id === s.id);
     this.sessions = i < 0 ? [...this.sessions, s] : this.sessions.map((x) => (x.id === s.id ? s : x));
@@ -179,24 +184,27 @@ export class AgentService {
   /** Starts making the worktree and returns at once; the session moves from creating to ready or failed. */
   create(input: NewSession): Session {
     const repo = this.repo(input.repoId);
-    if (!repo.hostsWorktrees) throw new AgentError(400, `${repo.name} doesn’t make worktrees. Pick a repo that does, or turn it on in Settings → Agents.`);
+    const place = input.inPlace ? this.repo(input.inPlace) : null;
+    if (place) this.checkoutFree(place);
+    else if (!repo.hostsWorktrees) throw new AgentError(400, `${repo.name} doesn’t make worktrees. Pick a repo that does, or turn it on in Settings → Agents.`);
     const title = input.title.trim().replace(/\s+/g, ' ').slice(0, 200);
     if (!title) throw new AgentError(400, 'A session needs a title.');
     const ticket = input.ticket && /^[A-Z][A-Z0-9]+-\d+$/.test(input.ticket) ? input.ticket : null;
     const branch = (input.branch?.trim() || branchName(repo.branchPrefix, ticket, title)).toLowerCase();
     if (!isValidBranch(branch)) throw new AgentError(400, `“${branch}” isn’t a branch name git takes.`);
     if (this.sessions.some((s) => s.branch === branch && s.repoId === repo.id)) throw new AgentError(409, `A session already uses ${branch}.`);
-    const dirs = repo.sparse ? (input.dirs ? cleanDirs(input.dirs) : repo.defaultDirs) : [];
-    if (repo.sparse && dirs.length === 0) throw new AgentError(400, 'Pick at least one folder for the sparse worktree.');
+    const dirs = !place && repo.sparse ? (input.dirs ? cleanDirs(input.dirs) : repo.defaultDirs) : [];
+    if (!place && repo.sparse && dirs.length === 0) throw new AgentError(400, 'Pick at least one folder for the sparse worktree.');
     const at = this.now();
     const base: Omit<Session, 'prompt'> = {
       id: randomUUID(),
       kind: 'agent',
       claudeId: randomUUID(),
       title,
-      repoId: repo.id,
+      repoId: place?.id ?? repo.id,
       branch,
-      worktree: worktreePath(repo, branch),
+      worktree: place ? place.path : worktreePath(repo, branch),
+      inPlace: place !== null,
       dirs,
       itemId: input.itemId ?? null,
       workItemId: input.workItemId ?? null,
@@ -215,8 +223,9 @@ export class AgentService {
     };
     const session: Session = { ...base, prompt: input.prompt(base) };
     this.write(session);
-    const job = this.deps.git
-      .addWorktree(repo, branch, session.worktree, dirs, (step) => this.patch(session.id, { note: step }))
+    const step = (note: string) => void this.patch(session.id, { note });
+    const making = place ? this.deps.git.workIn(place.path, branch, { base: place.base || repo.base }, step) : this.deps.git.addWorktree(repo, branch, session.worktree, dirs, step);
+    const job = making
       .then(
         () => {
           this.patch(session.id, { status: 'ready', note: null });
@@ -256,6 +265,7 @@ export class AgentService {
       worktree: folder,
       dirs: [],
       itemId: input.itemId,
+      inPlace: false,
       workItemId: null,
       ticket: null,
       prompt: input.prompt,
@@ -284,6 +294,12 @@ export class AgentService {
     const s = this.get(id);
     if (s.kind !== 'chat' || s.worktree === folder) return s;
     if (this.deps.terms.has(id)) throw new AgentError(409, 'Close the chat before moving it.');
+    this.moveConversation(s, folder);
+    return this.patch(id, { worktree: folder });
+  }
+
+  /** Claude Code files a conversation under the folder it ran in: it goes to `folder`'s place, so Resume finds it there. */
+  private moveConversation(s: Session, folder: string): void {
     const root = this.deps.claudeProjects ?? path.join(os.homedir(), '.claude', 'projects');
     const file = `${s.claudeId}.jsonl`;
     const to = path.join(root, claudeProjectDir(folder));
@@ -303,7 +319,48 @@ export class AgentService {
       const own = path.join(from, s.claudeId);
       if (existsSync(own) && !existsSync(path.join(to, s.claudeId))) renameSync(own, path.join(to, s.claudeId));
     }
-    return this.patch(id, { worktree: folder });
+  }
+
+  /** A checkout an agent can start (or move) in: no other session works there, and it's a git checkout. */
+  private checkoutFree(place: Repo, except?: string): void {
+    const there = realPath(place.path);
+    const other = this.sessions.find((x) => x.id !== except && x.kind === 'agent' && x.status !== 'failed' && realPath(x.worktree) === there);
+    if (other) throw new AgentError(409, `“${other.title}” already works in ${place.name}. Finish it or move it out first.`);
+    if (!existsSync(place.path)) throw new AgentError(400, `There’s no checkout at ${place.path}.`);
+  }
+
+  /**
+   * Moves an agent out of its worktree into one of your checkouts (cube2, say), so it can use the Unity
+   * Editor that has it open. Claude must be closed and the worktree clean (commit first): the worktree is
+   * taken away (its branch kept), the checkout put on the branch (its own changes stashed), and the
+   * conversation moved, so Resume carries on there.
+   */
+  async moveIn(id: string, repoId: string): Promise<{ session: Session; previous: string; stashed: string | null }> {
+    const s = this.workable(id);
+    if (s.inPlace) throw new AgentError(400, 'It already works in a checkout.');
+    const place = this.repo(repoId);
+    this.checkoutFree(place, id);
+    if (this.deps.terms.has(id)) throw new AgentError(409, 'Close Claude first: it moves while it isn’t running.');
+    const host = this.repo(s.repoId);
+    const changed = await this.gitCall(this.deps.git.dirty(s.worktree));
+    if (changed.length > 0) {
+      throw new AgentError(409, `Its worktree has ${changed.length} uncommitted change${changed.length === 1 ? '' : 's'} (${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', …' : ''}). Ask it to commit, or drop them, then move it.`);
+    }
+    const from = s.worktree;
+    const sameRepo = realPath(host.path) === realPath(place.path) || (await this.gitCall(this.deps.git.sameRepo(host.path, place.path)));
+    // The branch can be out in one worktree of a repo only: the worktree goes first. From another
+    // clone, the branch is fetched from the worktree before it goes.
+    let r: { previous: string; stashed: string | null };
+    if (sameRepo) {
+      await this.gitCall(this.deps.git.dropWorktree(host.path, from));
+      r = await this.gitCall(this.deps.git.workIn(place.path, s.branch, {}, () => undefined));
+    } else {
+      r = await this.gitCall(this.deps.git.workIn(place.path, s.branch, { source: from }, () => undefined));
+      await this.gitCall(this.deps.git.dropWorktree(host.path, from));
+    }
+    this.moveConversation(s, place.path);
+    const session = this.patch(id, { worktree: place.path, repoId: place.id, inPlace: true, dirs: [] });
+    return { session, ...r };
   }
 
   /** Waits for every worktree being made (tests, and shutdown). */
@@ -434,8 +491,9 @@ export class AgentService {
     if (s.status === 'creating') throw new AgentError(400, 'Wait until its worktree is made.');
     if (this.deps.terms.has(id)) throw new AgentError(400, 'Claude is still running. Close it first.');
     let note: string | null = null;
-    // A chat's folder isn't Workbench's: only the chat goes.
-    if (s.kind === 'agent' && opts.worktree && s.status === 'ready' && existsSync(s.worktree)) {
+    // A chat's folder isn't Workbench's, nor a checkout an agent worked in: only the session goes.
+    const checkout = s.inPlace || this.deps.settings().repos.some((r) => realPath(r.path) === realPath(s.worktree));
+    if (s.kind === 'agent' && !checkout && opts.worktree && s.status === 'ready' && existsSync(s.worktree)) {
       try {
         const r = await this.deps.git.removeWorktree(this.repo(s.repoId), s.worktree, opts.branch, s.pr?.state === 'MERGED');
         if (r.keptBranch) note = `Kept ${r.keptBranch}: it has commits that aren’t merged.`;

@@ -109,14 +109,19 @@ export function WorkAgentPane({ item, session, repos }: { item: Item; session: S
   const hosts = repos.filter((r) => r.hostsWorktrees);
   const [repoId, setRepoId] = useState(() => localStorage.getItem('workbench.workRepo') ?? '');
   const repo = hosts.find((r) => r.id === repoId) ?? hosts[0];
+  // Where it works: '' a new worktree; else a checkout of yours (one with a Unity project), directly.
+  const places = repos.filter((r) => r.unityProject);
+  const [where, setWhere] = useState(() => localStorage.getItem('workbench.workWhere') ?? '');
+  const place = places.find((r) => r.id === where) ?? null;
   const { busy, error, run: act } = useAction();
   // The session started but the ticket didn't move: said under the terminal, not blocking anything.
   const [ticketError, setTicketError] = useState<string | null>(null);
   const start = () => {
     if (!repo) return;
     localStorage.setItem('workbench.workRepo', repo.id);
+    localStorage.setItem('workbench.workWhere', place?.id ?? '');
     void act(async () => {
-      const s = await api.startSession({ repoId: repo.id, itemId: item.id, dirs: repo.sparse ? repo.defaultDirs : undefined });
+      const s = await api.startSession({ repoId: repo.id, itemId: item.id, inPlace: place?.id ?? null, dirs: !place && repo.sparse ? repo.defaultDirs : undefined });
       // Work has started: a To Do ticket moves to In Progress (Workbench does it, not the agent).
       const key = keyOf(item);
       if (/^[A-Z][A-Z0-9]+-\d+$/.test(key)) await api.startTicket(key).catch((err: unknown) => setTicketError(err instanceof Error ? err.message : String(err)));
@@ -134,15 +139,31 @@ export function WorkAgentPane({ item, session, repos }: { item: Item; session: S
             <span className="muted small explore-hint">None of your repos makes worktrees. Turn it on for one in Settings → Agents.</span>
           ) : (
             <>
-              <span className="muted small explore-hint">A Claude Code session on a branch of its own, in a new worktree, starting from the ticket and what its thread knows.</span>
+              <span className="muted small explore-hint">
+                {place
+                  ? `A Claude Code session on a branch of its own, directly in ${place.name}: it can check its work in the Unity Editor you have open there. ${place.name}’s changes are stashed first.`
+                  : 'A Claude Code session on a branch of its own, in a new worktree, starting from the ticket and what its thread knows.'}
+              </span>
               <span className="work-start">
-                <select aria-label="Repo" value={repo?.id ?? ''} onChange={(e) => setRepoId(e.target.value)} disabled={busy}>
-                  {hosts.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
+                {!place && (
+                  <select aria-label="Repo" value={repo?.id ?? ''} onChange={(e) => setRepoId(e.target.value)} disabled={busy}>
+                    {hosts.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {places.length > 0 && (
+                  <select aria-label="Where it works" value={place?.id ?? ''} onChange={(e) => setWhere(e.target.value)} disabled={busy}>
+                    <option value="">in a new worktree</option>
+                    {places.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        directly in {r.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button type="button" className="btn primary" disabled={busy || item.status !== 'open'} onClick={start}>
                   Start
                 </button>

@@ -231,6 +231,58 @@ describe('sessions', () => {
     expect(existsSync(path.join(dir, 'data', 'sessions', s.id))).toBe(false);
   });
 
+  it('works directly in a checkout when asked: its changes stashed, one agent at a time, never removed', async () => {
+    writeFileSync(path.join(host, 'README.md'), 'mine\n');
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Tooltip', ticket: 'SNAP-5', inPlace: 'cube2' })).json();
+    expect(s).toMatchObject({ worktree: host, inPlace: true, dirs: [], branch: 'cfish/snap-5-tooltip' });
+    expect(s.prompt).toContain(`working directly in my cube2 checkout at ${host}`);
+    await built.agents.settled();
+    expect(built.agents.get(s.id)).toMatchObject({ status: 'ready', terminal: true });
+    expect(git(host, 'branch', '--show-current').trim()).toBe('cfish/snap-5-tooltip');
+    expect(git(host, 'stash', 'list')).toContain('workbench: before cfish/snap-5-tooltip');
+    expect(readFileSync(path.join(host, 'README.md'), 'utf8')).toBe('root\n');
+    // Its standing rules say whose checkout it is.
+    expect(readFileSync(path.join(dir, 'data', 'sessions', s.id, 'system.txt'), 'utf8')).toContain('Stay on cfish/snap-5-tooltip');
+
+    const second = await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Other', inPlace: 'cube2' });
+    expect(second.json().error).toMatch(/“Tooltip” already works in cube2/);
+
+    await closeClaude(s.id);
+    expect((await call('POST', `/api/agents/sessions/${s.id}/finish`)).statusCode).toBe(200);
+    expect(existsSync(path.join(host, '.git'))).toBe(true);
+    expect(git(host, 'branch', '--show-current').trim()).toBe('cfish/snap-5-tooltip');
+  });
+
+  it('moves an agent from its worktree into a checkout, conversation and all', async () => {
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-6' })).json();
+    await built.agents.settled();
+    const move = () => call('POST', `/api/agents/sessions/${s.id}/move-in`, { repoId: 'cube2' });
+    expect((await move()).json().error).toMatch(/Close Claude first/);
+    await closeClaude(s.id);
+    writeFileSync(path.join(s.worktree, 'Backend', 'a.cs'), 'fixed\n');
+    expect((await move()).json().error).toMatch(/1 uncommitted change \(Backend\/a.cs\)/);
+    git(s.worktree, 'commit', '-q', '-am', 'fix');
+    const projects = path.join(dir, 'claude-projects');
+    const oldDir = path.join(projects, s.worktree.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(oldDir, { recursive: true });
+    writeFileSync(path.join(oldDir, `${s.claudeId}.jsonl`), '{}\n');
+    writeFileSync(path.join(host, 'README.md'), 'mine\n');
+
+    const r = await move();
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ previous: 'main', stashed: 'workbench: before cfish/snap-6-caret', session: { worktree: host, inPlace: true, dirs: [] } });
+    expect(existsSync(s.worktree)).toBe(false);
+    expect(git(host, 'branch', '--show-current').trim()).toBe('cfish/snap-6-caret');
+    expect(readFileSync(path.join(host, 'Backend', 'a.cs'), 'utf8')).toBe('fixed\n');
+    expect(existsSync(path.join(projects, host.replace(/[^a-zA-Z0-9]/g, '-'), `${s.claudeId}.jsonl`))).toBe(true);
+    // It's kept that way through a restart of Workbench.
+    built.agents.load();
+    expect(built.agents.get(s.id)).toMatchObject({ worktree: host, inPlace: true });
+    const back = (await call('POST', `/api/agents/sessions/${s.id}/start`)).json();
+    expect(back).toMatchObject({ worktree: host, terminal: true });
+    await closeClaude(s.id);
+  });
+
   it('checks a folder before it becomes a repo', async () => {
     expect((await call('POST', '/api/agents/check-repo', { path: host })).json()).toMatchObject({ ok: true });
     expect((await call('POST', '/api/agents/check-repo', { path: dir })).json()).toMatchObject({ ok: false });

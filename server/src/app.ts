@@ -9,7 +9,7 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import { localDay, pathOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
-import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
+import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, inPlaceRules, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
 import { jiraKeyOf, publishedArtifact } from '../../shared/artifacts.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
@@ -273,6 +273,10 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     claudeProjects: opts.claudeProjects,
     // A chat about a project, initiative or thread, in its folder: the rules for working there, as they are now.
     standing: (s) => {
+      if (s.kind === 'agent' && s.inPlace) {
+        const repo = settings.get().agents.repos.find((r) => r.id === s.repoId);
+        return repo ? inPlaceRules(repo, s.branch) : null;
+      }
       const item = chatInFolder(s);
       return item ? chatRules(chatContext(item), s.worktree) : null;
     },
@@ -803,7 +807,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.get('/api/agents', async () => agents.list());
   // A session for an initiative or task, a Workshop item, or on its own. Its prompt is written here,
   // from the item's notes and linked tickets.
-  type SessionBody = { repoId?: unknown; title?: unknown; ticket?: unknown; branch?: unknown; dirs?: unknown; itemId?: unknown; workItemId?: unknown; notes?: unknown };
+  type SessionBody = { inPlace?: unknown; repoId?: unknown; title?: unknown; ticket?: unknown; branch?: unknown; dirs?: unknown; itemId?: unknown; workItemId?: unknown; notes?: unknown };
   async function startAgentSession(b: SessionBody): Promise<Session> {
     if (typeof b.repoId !== 'string') throw new AgentError(400, 'Pick a repo.');
     const repo = agents.repo(b.repoId);
@@ -844,7 +848,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       dirs: Array.isArray(b.dirs) ? (b.dirs as string[]) : undefined,
       itemId: item?.id ?? null,
       workItemId: work?.id ?? null,
-      prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, details, links, repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs }),
+      inPlace: typeof b.inPlace === 'string' && b.inPlace ? b.inPlace : null,
+      prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, details, links, repo: s.inPlace ? agents.repo(s.repoId) : repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs, inPlace: s.inPlace }),
     });
     if (item) await items.addLink(item.id, { type: 'session', sessionId: session.id });
     return session;
@@ -1342,6 +1347,11 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
   // Test locally: a work session's branch checked out in a checkout with a Unity project, then Unity opened on it.
   // Answers { uncommitted } without doing anything when the worktree has changes that wouldn't come along.
+  // An agent moves out of its worktree into a checkout of yours, to use the Unity Editor there.
+  app.post<{ Params: { id: string }; Body: { repoId?: unknown } }>('/api/agents/sessions/:id/move-in', async (req, reply) => {
+    if (typeof req.body?.repoId !== 'string') return reply.code(400).send({ error: 'Which checkout?' });
+    return agents.moveIn(req.params.id, req.body.repoId);
+  });
   app.post<{ Params: { id: string }; Body: { repoId?: unknown; force?: unknown } }>('/api/agents/sessions/:id/test', async (req, reply) => {
     const s = agents.get(req.params.id);
     const repos = settings.get().agents.repos;

@@ -236,6 +236,60 @@ export class Git {
     return { previous, stashed, detached: same };
   }
 
+  /**
+   * Puts a checkout on a branch for an agent to work in it directly. `base`: a new branch from
+   * origin/<base>; else an existing one, fetched first from `source` when that's another clone (the
+   * worktree it was in). The checkout's tracked changes are stashed first, and put back if the switch fails.
+   */
+  async workIn(target: string, branch: string, o: { base?: string; source?: string }, step: (s: string) => void): Promise<{ previous: string; stashed: string | null }> {
+    const current = (await this.git(target, ['branch', '--show-current'])).trim();
+    const previous = current || (await this.git(target, ['rev-parse', '--short', 'HEAD'])).trim();
+    if (o.base) {
+      step(`Fetching origin/${o.base}`);
+      await this.git(target, ['fetch', 'origin', o.base], 10 * MIN);
+      if (await this.hasBranch(target, branch)) throw new GitError(`Branch ${branch} already exists in ${target}.`);
+    } else if (o.source && (await this.commonDir(o.source)) !== (await this.commonDir(target))) {
+      step(`Fetching ${branch}`);
+      try {
+        await this.git(target, ['fetch', '--no-tags', o.source, current === branch ? branch : `${branch}:${branch}`], 10 * MIN);
+      } catch (err) {
+        if (err instanceof GitError && /non-fast-forward|rejected/.test(err.message)) throw new GitError(`${branch} in ${target} has commits the worktree's doesn't. Push or drop them there first.`);
+        throw err;
+      }
+    }
+    let stashed: string | null = null;
+    if ((await this.git(target, ['status', '--porcelain', '--untracked-files=no'], 2 * MIN)).trim()) {
+      stashed = `workbench: before ${branch}`;
+      step('Stashing its changes');
+      await this.git(target, ['stash', 'push', '-m', stashed], 5 * MIN);
+    }
+    step(`Checking out ${branch}`);
+    try {
+      if (o.base) await this.git(target, ['switch', '--no-track', '-c', branch, `origin/${o.base}`], 30 * MIN);
+      else if (current !== branch) await this.git(target, ['switch', branch], 30 * MIN);
+      else if (o.source) await this.git(target, ['merge', '--ff-only', 'FETCH_HEAD'], 30 * MIN);
+    } catch (err) {
+      if (stashed) await this.quiet(target, ['stash', 'pop'], 5 * MIN);
+      throw err;
+    }
+    return { previous, stashed };
+  }
+
+  /** Whether two checkouts are of one repository (a worktree and the checkout hosting it). */
+  async sameRepo(a: string, b: string): Promise<boolean> {
+    return (await this.commonDir(a)) === (await this.commonDir(b));
+  }
+
+  /** Files that differ in a worktree, untracked ones included (what would stop `git worktree remove`). */
+  async dirty(dir: string): Promise<string[]> {
+    return (await this.git(dir, ['status', '--porcelain'], 2 * MIN)).split('\n').filter(Boolean).map((l) => l.slice(3));
+  }
+
+  /** Takes a worktree away, keeping its branch. Refuses one with changes. */
+  async dropWorktree(host: string, dest: string): Promise<void> {
+    await this.git(host, ['worktree', 'remove', dest], 10 * MIN);
+  }
+
   /** `refs/heads/<b>` exists in the repo. */
   async hasBranch(repoPath: string, branch: string): Promise<boolean> {
     return (await this.quiet(repoPath, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])) !== null;
