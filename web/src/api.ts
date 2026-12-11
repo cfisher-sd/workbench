@@ -5,7 +5,7 @@ import type { Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
 import type { TaskEdit } from '../../shared/taskList.ts';
-import type { BranchChanges, Session, WorktreeInfo } from '../../shared/agents.ts';
+import type { BranchChanges, PullRequest, Session, WorktreeInfo } from '../../shared/agents.ts';
 import type { ReviewState } from '../../shared/reviews.ts';
 import type { SlackState } from '../../shared/slack.ts';
 import type { Proposal } from '../../shared/proposals.ts';
@@ -129,6 +129,7 @@ export const api = {
   markPlan: (ref: string, mark: PlanMark | null) => request<PlanState>('POST', '/api/assistant/plan/mark', { ref, mark }),
   wrapups: () => request<WrapUp[]>('GET', '/api/wrapups'),
   startWrapUp: (b: { itemId?: string; sessionId?: string }) => request<WrapUp>('POST', '/api/wrapups', b),
+  ticketPrs: (key: string, fresh = false) => request<{ prs: PullRequest[]; error: string | null }>('GET', `/api/jira/prs?key=${encodeURIComponent(key)}${fresh ? '&fresh=1' : ''}`),
   startTicket: (key: string) => request<{ moved: boolean; ticket: JiraTicket | null }>('POST', '/api/jira/start', { key }),
   jiraTransitions: (key: string) => request<JiraTransition[]>('GET', `/api/jira/transitions?key=${encodeURIComponent(key)}`),
   wrapUpJira: (id: string, b: { key: string; transitionId: string | null; transitionName: string | null; comment: string }) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/jira`, b),

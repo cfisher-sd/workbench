@@ -10,6 +10,7 @@
   --brass-dim: #8a6a2f;
   --green: #5fd38a;
   --red: #ff6a5f;
+  --qa: #b39ae6;
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   color-scheme: dark;
@@ -931,6 +932,24 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-start { display: inline-flex; gap: 8px; align-items: center; margin-top: 6px; }
 .work-summary { margin: 4px 0; font-weight: 600; font-size: 15px; }
 .work-inspect .inspect-section:first-child { border-top: 0; margin-top: 0; }
+.bucket-qa .work-bucket-head { color: var(--qa); }
+.bucket-qa .work-card { box-shadow: inset 3px 0 0 var(--qa); }
+.bucket-qa .work-card:hover { box-shadow: inset 3px 0 0 var(--qa), 0 6px 18px rgb(0 0 0 / 25%); }
+.ticket-prs { border: 1px solid var(--line); border-left: 3px solid var(--brass); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); }
+.ticket-prs.stage-qa { border-left-color: var(--qa); }
+.ticket-prs h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ticket-prs.stage-review h3 { color: var(--brass); }
+.ticket-prs.stage-qa h3 { color: var(--qa); }
+.ticket-prs-refresh { font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.ticket-pr-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ticket-pr { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.ticket-pr:hover { background: var(--panel); }
+.ticket-pr:hover .ticket-pr-title { text-decoration: underline; }
+.ticket-pr-num { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
+.ticket-pr-title { flex: 1; min-width: 0; font-weight: 600; }
+.pr-state { flex: none; font-size: 11px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+.pr-state.pr-open, .pr-state.pr-draft { border-color: var(--brass-dim); color: var(--brass); }
+.pr-state.pr-merged { border-color: #2f6b47; color: var(--green); }
 
 .tab-project-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: color-mix(in srgb, var(--text) 55%, var(--panel)); }
 .item-icon { flex: none; color: color-mix(in srgb, var(--text) 82%, var(--panel)); }

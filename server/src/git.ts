@@ -186,6 +186,11 @@ export class Git {
     return (await this.git(dir, ['status', '--porcelain'], 2 * MIN)).split('\n').filter(Boolean).length;
   }
 
+  /** Where a checkout's origin remote points. */
+  async origin(dir: string): Promise<string> {
+    return (await this.git(dir, ['remote', 'get-url', 'origin'])).trim();
+  }
+
   /** The repository a checkout belongs to: its common git folder, so a worktree and its host match. */
   private async commonDir(dir: string): Promise<string> {
     return realPath(path.resolve(dir, (await this.git(dir, ['rev-parse', '--git-common-dir'])).trim()));

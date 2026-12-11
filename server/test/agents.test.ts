@@ -58,6 +58,7 @@ beforeEach(async () => {
       'printf "%s\\n" "$*" >> "$d/gh-log"',
       'case "$1 $2" in',
       '  "pr view") if [ -f "$d/gh-state" ]; then cat "$d/gh-state"; else echo "no pull requests found for branch \\"$3\\"" >&2; exit 1; fi ;;',
+      '  "pr list") if [ -f "$d/gh-list" ]; then cat "$d/gh-list"; else echo "[]"; fi ;;',
       '  "search prs") if [ -f "$d/gh-reviews" ]; then cat "$d/gh-reviews"; else echo "[]"; fi ;;',
       '  "pr create") echo \'{"number":7,"url":"https://github.com/o/r/pull/7","title":"T","state":"OPEN","isDraft":true}\' > "$d/gh-state"; echo https://github.com/o/r/pull/7 ;;',
       'esac',
@@ -74,6 +75,35 @@ afterEach(async () => {
   await built.agents.settled();
   await built.app.close();
   await rm(dir, { recursive: true, force: true });
+});
+
+describe('a ticket’s pull requests', () => {
+  it('finds them on GitHub by the key in their title or branch, once per repo, open first', async () => {
+    // A second checkout of the same repo isn't asked again.
+    git(dir, 'clone', '-q', path.join(dir, 'origin'), path.join(dir, 'cube'));
+    const settings = (await call('GET', '/api/settings')).json();
+    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo(), repo({ id: 'cube', name: 'cube', path: path.join(dir, 'cube') })] } });
+    writeFileSync(
+      path.join(dir, 'gh-list'),
+      JSON.stringify([
+        { number: 40, url: 'https://github.com/o/r/pull/40', title: 'SNAP-12: first go', state: 'MERGED', isDraft: false, headRefName: 'cfish/snap-12-fix' },
+        { number: 41, url: 'https://github.com/o/r/pull/41', title: 'Follow-up', state: 'OPEN', isDraft: false, headRefName: 'cfish/snap-12-more' },
+        { number: 42, url: 'https://github.com/o/r/pull/42', title: 'SNAP-123 is another ticket', state: 'OPEN', isDraft: false, headRefName: 'cfish/snap-123' },
+      ]),
+    );
+    const res = await call('GET', '/api/jira/prs?key=SNAP-12');
+    expect(res.statusCode).toBe(200);
+    expect(res.json().error).toBeNull();
+    expect(res.json().prs.map((p: { number: number }) => p.number)).toEqual([41, 40]);
+    const log = () => readFileSync(path.join(dir, 'gh-log'), 'utf8').split('\n').filter((l) => l.startsWith('pr list'));
+    expect(log()).toEqual(['pr list --state all --search SNAP-12 --json number,url,title,state,isDraft,headRefName --limit 20']);
+    // Kept for a while, unless asked fresh.
+    await call('GET', '/api/jira/prs?key=SNAP-12');
+    expect(log()).toHaveLength(1);
+    await call('GET', '/api/jira/prs?key=SNAP-12&fresh=1');
+    expect(log()).toHaveLength(2);
+    expect((await call('GET', '/api/jira/prs?key=nope')).statusCode).toBe(400);
+  });
 });
 
 describe('naming', () => {

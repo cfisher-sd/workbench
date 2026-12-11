@@ -2,6 +2,7 @@
 // token. Every call runs gh with an argument list, in the session's worktree so gh knows the repo.
 
 import { normalizePr, type PullRequest } from '../../shared/agents.ts';
+import { mentionsKey } from '../../shared/work.ts';
 import { normalizeReviews, type ReviewRequest } from '../../shared/reviews.ts';
 import { run, type Runner } from './exec.ts';
 
@@ -40,6 +41,16 @@ export class GitHub {
       if (err instanceof GitHubError && /no pull requests? found/i.test(err.message)) return null;
       throw err;
     }
+  }
+
+  /** The repo's pull requests, open or not, whose title or branch names a Jira ticket; newest first. */
+  async forTicket(cwd: string, key: string, now: string): Promise<PullRequest[]> {
+    const out = await this.gh(cwd, ['pr', 'list', '--state', 'all', '--search', key, '--json', `${FIELDS},headRefName`, '--limit', '20']);
+    const rows = JSON.parse(out) as { title?: unknown; headRefName?: unknown }[];
+    return (Array.isArray(rows) ? rows : [])
+      .filter((r) => mentionsKey(String(r.title ?? ''), key) || mentionsKey(String(r.headRefName ?? ''), key))
+      .flatMap((r) => normalizePr(r, now) ?? [])
+      .sort((a, b) => b.number - a.number);
   }
 
   /** Open pull requests waiting on your review, across GitHub. */

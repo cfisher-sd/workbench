@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { Repo, Session } from '../../../shared/agents.ts';
+import { useEffect, useState } from 'react';
+import type { PullRequest, Repo, Session } from '../../../shared/agents.ts';
+import { ticketStage } from '../../../shared/work.ts';
 import { api } from '../api.ts';
 import { ConfirmDialog } from './ItemDialogs.tsx';
 import type { Item } from '../../../shared/items.ts';
@@ -9,14 +10,16 @@ import { DescriptionField } from './ItemDetail.tsx';
 import { keyOf } from './WorkList.tsx';
 
 /**
- * A work item in the inspector: its Jira ticket (summary, status, assignee, opening Jira), notes for its
- * agent, and what its agent made (branch, PR). Its agent is the panel beside it.
+ * A work item in the inspector: its Jira ticket (summary, status, assignee, opening Jira), its pull
+ * requests once the ticket is in review or QA, notes for its agent, and what its agent made (branch, PR).
+ * Its agent is the panel beside it.
  */
 export function WorkInspector({ item, thread, session, repos, onError }: { item: Item; thread: Item | null; session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void }) {
   const key = keyOf(item);
   const ticket = useTicket(key);
   const link = item.links.find((l) => l.type === 'jira');
   const url = ticket?.url ?? (link?.type === 'jira' ? link.url : null);
+  const stage = ticket && !ticket.missing ? ticketStage(ticket) : null;
   return (
     <div className="inspect work-inspect">
       <section className="inspect-section work-ticket">
@@ -43,6 +46,8 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
         )}
       </section>
 
+      {stage && <TicketPrs ticketKey={key} stage={stage} status={ticket!.status} />}
+
       <section className="inspect-section">
         <h3>Notes for its agent</h3>
         <DescriptionField key={item.id} item={item} onError={onError} rows={3} bare placeholder="Anything its agent should know beyond the ticket and the thread" />
@@ -68,6 +73,53 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
         </section>
       )}
     </div>
+  );
+}
+
+const PR_STATE: Record<PullRequest['state'], string> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };
+
+/**
+ * A ticket's pull requests, shown while it's in review or QA: found on GitHub by its key in their title or
+ * branch (and its agent's own), open ones first.
+ */
+function TicketPrs({ ticketKey, stage, status }: { ticketKey: string; stage: 'review' | 'qa'; status: string }) {
+  const [found, setFound] = useState<{ prs: PullRequest[]; error: string | null } | null>(null);
+  const [looking, setLooking] = useState(false);
+  const look = (fresh: boolean) => {
+    setLooking(true);
+    api
+      .ticketPrs(ticketKey, fresh)
+      .then(setFound, (err: unknown) => setFound({ prs: [], error: err instanceof Error ? err.message : String(err) }))
+      .finally(() => setLooking(false));
+  };
+  useEffect(() => look(false), [ticketKey]);
+  return (
+    <section className={`inspect-section ticket-prs stage-${stage}`} aria-label="Pull requests">
+      <h3>
+        {stage === 'qa' ? 'Ready for QA' : 'In review'}
+        <button type="button" className="link-btn ticket-prs-refresh" disabled={looking} onClick={() => look(true)} title="Ask GitHub again">
+          {looking ? 'Looking…' : 'Refresh'}
+        </button>
+      </h3>
+      {stage === 'qa' && <p className="muted small">It’s {status}: its pull request is in; QA tests it next.</p>}
+      {found === null ? (
+        <p className="muted small">Looking for its pull request on GitHub…</p>
+      ) : found.prs.length === 0 ? (
+        <p className="muted small">{found.error ? <span className="error-text">GitHub: {found.error}</span> : `No pull request on GitHub names ${ticketKey} in its title or branch.`}</p>
+      ) : (
+        <ul className="ticket-pr-list">
+          {found.prs.map((pr) => (
+            <li key={pr.url}>
+              <a className="ticket-pr" href={pr.url} target="_blank" rel="noreferrer noopener">
+                <span className="ticket-pr-num">#{pr.number}</span>
+                <span className="ticket-pr-title">{pr.title || pr.url}</span>
+                <span className={`pr-state pr-${pr.draft && pr.state === 'OPEN' ? 'draft' : PR_STATE[pr.state]}`}>{pr.draft && pr.state === 'OPEN' ? 'draft' : PR_STATE[pr.state]}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

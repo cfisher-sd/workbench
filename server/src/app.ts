@@ -9,7 +9,7 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import { localDay, pathOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
-import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type Repo, type Session } from '../../shared/agents.ts';
+import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
 import { jiraKeyOf, publishedArtifact } from '../../shared/artifacts.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
@@ -957,6 +957,37 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const t = startTransition(await jiraSvc.transitions(key));
     if (!t) return reply.code(409).send({ error: `Jira has no move to In Progress for ${key} from where it is.` });
     return { moved: true, ticket: await jiraSvc.transition(key, t.id) };
+  });
+  // A ticket's pull requests: searched for in each checkout's GitHub repo (by key in the title or branch),
+  // plus its agent's, kept a couple of minutes so opening tickets doesn't keep asking GitHub.
+  const ticketPrs = new Map<string, { at: number; prs: PullRequest[] }>();
+  app.get<{ Querystring: { key?: string; fresh?: string } }>('/api/jira/prs', async (req, reply) => {
+    const key = req.query.key ?? '';
+    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return reply.code(400).send({ error: 'That isn’t a Jira key.' });
+    const hit = ticketPrs.get(key);
+    if (hit && !req.query.fresh && Date.now() - hit.at < 120_000) return { prs: hit.prs, error: null };
+    const now = new Date().toISOString();
+    const found = new Map<string, PullRequest>();
+    for (const s of agents.list()) if (s.ticket === key && s.pr) found.set(s.pr.url, s.pr);
+    let error: string | null = null;
+    // Checkouts of the same repo give the same answer: ask in one of each, by origin.
+    const asked = new Set<string>();
+    for (const repo of settings.get().agents.repos) {
+      if (!existsSync(repo.path)) continue;
+      const origin = await git.origin(repo.path).catch(() => repo.path);
+      if (asked.has(origin)) continue;
+      asked.add(origin);
+      try {
+        for (const pr of await github.forTicket(repo.path, key, now)) found.set(pr.url, pr);
+      } catch (err) {
+        error = (err as Error).message;
+      }
+    }
+    // Open ones first, then newest.
+    const rank = (p: PullRequest) => (p.state === 'OPEN' ? 0 : p.state === 'MERGED' ? 1 : 2);
+    const prs = [...found.values()].sort((a, b) => rank(a) - rank(b) || b.number - a.number);
+    if (!error) ticketPrs.set(key, { at: Date.now(), prs });
+    return { prs, error };
   });
   app.get<{ Querystring: { key?: string } }>('/api/jira/transitions', async (req, reply) => {
     const key = req.query.key ?? '';

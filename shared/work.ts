@@ -1,20 +1,43 @@
-// A thread's work items in buckets by their Jira status: To do, In progress, Done. Jira decides the
-// bucket; you decide the order within one (kept as the tasks' order among their siblings).
+// A thread's work items in buckets by their Jira status: To do, In progress, Ready for QA, Done. Jira
+// decides the bucket; you decide the order within one (kept as the tasks' order among their siblings).
 
 import type { JiraTicket } from './jira.ts';
 import type { Item } from './items.ts';
 
-export type WorkBucket = 'todo' | 'doing' | 'done';
+export type WorkBucket = 'todo' | 'doing' | 'qa' | 'done';
 export const WORK_BUCKETS: readonly { bucket: WorkBucket; title: string }[] = [
   { bucket: 'todo', title: 'To do' },
   { bucket: 'doing', title: 'In progress' },
+  { bucket: 'qa', title: 'Ready for QA' },
   { bucket: 'done', title: 'Done' },
 ];
 
-/** Where a work item goes: by its ticket's status category, else (Jira not heard from) by its own status. */
-export function workBucket(item: Pick<Item, 'status'>, ticket: Pick<JiraTicket, 'category' | 'missing'> | undefined): WorkBucket {
-  if (ticket && !ticket.missing) return ticket.category === 'done' ? 'done' : ticket.category === 'indeterminate' ? 'doing' : 'todo';
+/**
+ * Where an in-progress ticket is past the coding, from its status's name (workflows name them their own
+ * way): 'qa' waiting on or in QA ("Ready for QA", "In QA", "Testing"), 'review' its pull request in
+ * review ("Ready For Review", "In PR", "Code Review"); else null.
+ */
+export function ticketStage(t: Pick<JiraTicket, 'status' | 'category'>): 'review' | 'qa' | null {
+  if (t.category !== 'indeterminate') return null;
+  if (/\bqa\b|\btest(ing)?\b|\bverif/i.test(t.status)) return 'qa';
+  if (/\breview\b|\bpr\b|pull request/i.test(t.status)) return 'review';
+  return null;
+}
+
+/** Where a work item goes: by its ticket's status, else (Jira not heard from) by its own status. */
+export function workBucket(item: Pick<Item, 'status'>, ticket: Pick<JiraTicket, 'status' | 'category' | 'missing'> | undefined): WorkBucket {
+  if (ticket && !ticket.missing) {
+    if (ticket.category === 'done') return 'done';
+    if (ticket.category === 'new') return 'todo';
+    return ticketStage(ticket) === 'qa' ? 'qa' : 'doing';
+  }
   return item.status === 'open' ? 'todo' : 'done';
+}
+
+/** A ticket's key as a whole word in a PR's title or branch ("SNAP-12" isn't in "snap-123-fix"). */
+export function mentionsKey(text: string, key: string): boolean {
+  const k = key.replace(/[^A-Za-z0-9-]/g, '');
+  return k !== '' && new RegExp(`(^|[^A-Za-z0-9])${k}(?![0-9])`, 'i').test(text);
 }
 
 /**

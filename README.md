@@ -279,13 +279,17 @@ files, so it doesn't move a thread along.
     Each is a tracked task under it holding the ticket, named after the ticket's summary; there's no
     folder for it (its agent works in a worktree of your repo, not the projects folder), and no work
     item without a ticket (a to-do without one belongs in Tasks). Work shows them as cards in
-    buckets by the ticket's status in Jira: **To do**, **In progress**, **Done**. Jira decides the bucket
+    buckets by the ticket's status in Jira: **To do**, **In progress**, **Ready for QA** (an in-progress
+    status naming QA or testing, such as Ready for QA, In QA or Testing), **Done**. Jira decides the bucket
     (moving a card between buckets would change the ticket, so that's done in Jira); drag a card up or
     down within its bucket to put them in your order (a line shows where). Each card shows the summary,
     then key · status · assignee (and its PR), with a dot for what its agent is doing, and lifts when you
     point at it; × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
     breadcrumbs end in its key; Escape goes back to the thread): its ticket, notes for its agent, and its
-    agent's branch and PR. Its agent panel starts **its agent**: pick a repo and **Start** makes a Claude
+    agent's branch and PR. While the ticket is in review (a status naming review or PR, such as Ready For
+    Review or In PR) or in QA, a panel under the ticket links its pull requests: found on GitHub with `gh`
+    by the key in their title or branch (asked once per repo, kept two minutes; **Refresh** asks again),
+    plus its agent's own, open ones first, each with its state. Its agent panel starts **its agent**: pick a repo and **Start** makes a Claude
     Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
     without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents
