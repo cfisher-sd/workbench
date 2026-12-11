@@ -337,9 +337,9 @@ function Node({
         <button type="button" id={`node-${item.id}`} className={`node node-${item.kind}${done ? ' is-done' : ''}`} onClick={() => showItem(item.id)} onDoubleClick={() => hasKids && flip(item.id)}
           title={stage ? `${item.title} · ${STAGE_TITLES[stage]}` : undefined}
         >
+          <RowStatus item={item} items={items} />
           <span className="node-title">{item.title}</span>
           {stage && <span className="visually-hidden">, {STAGE_TITLES[stage]}</span>}
-          <RowStatus item={item} items={items} />
           {!open && lights.within.has(item.id) && <ChatDot light={lights.within.get(item.id)!} inside />}
           {lights.own.has(item.id) && <ChatDot light={lights.own.get(item.id)!} />}
           {item.flag && <span className="node-flag" title={item.flag.text} aria-label="Flagged" />}

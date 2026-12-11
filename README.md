@@ -232,8 +232,8 @@ files, so it doesn't move a thread along.
   - **The explorer**, on the left, is laid out like its folder, starting at the project's initiatives (the project itself is the breadcrumb above, which opens it in the inspector): its initiatives, their
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
-    files (▸ unfolds them). Rows carry no icons, only, at the
-    right, what's left: a square with the count of unticked tasks, and a wrench with the count of
+    files (▸ unfolds them). Rows carry no icons, only, just before the
+    name, what's left: a square with the count of unticked tasks, and a wrench with the count of
     work items not done. A row's stage (violet parent, grey concept, blue exploration, green work) is
     named when you point at it. An initiative looks like a thread: it is one, holding others.
     Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
