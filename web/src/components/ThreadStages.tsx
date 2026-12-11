@@ -81,12 +81,12 @@ function Stage({ stage, current, count, action, children }: { stage: Lifecycle; 
       <summary>
         <span className="stage-name">{title}</span>
         {stage === current && <span className="muted small">now</span>}
-        {count !== null && <span className="count">{count}</span>}
         {action && (
           <span className="stage-actions" onClick={(e) => e.preventDefault()}>
             {action}
           </span>
         )}
+        {count !== null && <span className="count">{count}</span>}
       </summary>
       <div className="stage-body">{children}</div>
     </details>
