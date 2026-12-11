@@ -259,7 +259,7 @@ export class ProjectTree {
       const trash = path.join(this.root, TRASH);
       mkdirSync(trash, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      renameSync(this.abs(dir), path.join(trash, `${stamp} ${path.basename(dir)}`));
+      renameSync(this.abs(dir), path.join(trash, `${stamp}-${path.basename(dir)}`));
     }
 
     return next.map((i) => {

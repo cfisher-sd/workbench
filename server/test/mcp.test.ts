@@ -143,7 +143,7 @@ describe('Workbench connector', () => {
     expect(r.text).toContain('Made the thread “Swap rules”');
     const made = (await call('GET', '/api/items')).json().find((i: { title: string }) => i.title === 'Swap rules');
     expect(made).toMatchObject({ kind: 'thread', parentId: init.id, notes: 'Which cards can swap' });
-    expect(readFileSync(path.join(dir, 'data', 'projects', 'Snap', 'Draft swap', 'Swap rules', 'thread.md'), 'utf8')).toContain('Which cards can swap');
+    expect(readFileSync(path.join(dir, 'data', 'projects', 'Snap', 'Draft-swap', 'Swap-rules', 'thread.md'), 'utf8')).toContain('Which cards can swap');
     expect((await tool('add_item', { kind: 'initiative', title: 'Sub', parentId: init.id })).isError).toBe(false);
     expect((await tool('add_item', { kind: 'thread', title: 'Loose', parentId: proj.id })).isError).toBe(true);
     expect((await tool('add_item', { kind: 'task', title: 'X', parentId: init.id })).text).toContain('thread or initiative');

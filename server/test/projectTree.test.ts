@@ -31,8 +31,8 @@ describe('projects folder', () => {
     const init = await store.add({ kind: 'initiative', title: 'Draft swap', parentId: proj.id });
     const thread = await store.add({ kind: 'thread', title: 'Pick UI', parentId: init.id, links: [{ type: 'jira', key: 'SNAP-9' }] });
     const task = await store.add({ kind: 'task', title: 'Ask design', parentId: thread.id });
-    expect(thread.path).toBe(path.join('Snap', 'Draft swap', 'Pick UI'));
-    expect(read('Snap', 'Draft swap', 'Pick UI', 'thread.md')).toContain('jira: SNAP-9');
+    expect(thread.path).toBe(path.join('Snap', 'Draft-swap', 'Pick-UI'));
+    expect(read('Snap', 'Draft-swap', 'Pick-UI', 'thread.md')).toContain('jira: SNAP-9');
     expect(db.all('SELECT id FROM items')).toHaveLength(1);
 
     const again = await load();
@@ -74,13 +74,24 @@ describe('projects folder', () => {
 
     // Same name as a sibling: the folder gets a number.
     const e2 = await store.add({ kind: 'thread', title: 'E', parentId: b.id });
-    expect(e2.path).toBe(path.join('P', 'B', 'E 2'));
+    expect(e2.path).toBe(path.join('P', 'B', 'E-2'));
 
     await store.remove(e.id);
     expect(existsSync(path.join(root, 'P', 'B', 'E'))).toBe(false);
     const trashed = readdirSync(path.join(root, '.trash'));
     expect(trashed).toHaveLength(1);
     expect(existsSync(path.join(root, '.trash', trashed[0]!, 'plan.md'))).toBe(true);
+  });
+
+  it('names folders without spaces, and renames an old one that has them', async () => {
+    mkdirSync(path.join(root, 'P', 'Home cooking'), { recursive: true });
+    writeFileSync(path.join(root, 'P', 'project.md'), '---\nid: p1\ntitle: P\nstatus: open\n---\n');
+    writeFileSync(path.join(root, 'P', 'Home cooking', 'initiative.md'), '---\nid: i1\ntitle: Home cooking\nstatus: open\n---\n');
+    const store = await load();
+    const t = await store.add({ kind: 'thread', title: 'Equipping a small kitchen', parentId: 'i1' });
+    expect(t.path).toBe(path.join('P', 'Home-cooking', 'Equipping-a-small-kitchen'));
+    expect(store.get('i1').title).toBe('Home cooking');
+    expect(existsSync(path.join(root, 'P', 'Home cooking'))).toBe(false);
   });
 
   it('picks up changes made outside: new folders, edited files, new files', async () => {

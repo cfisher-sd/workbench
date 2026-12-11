@@ -45,10 +45,16 @@ describe('project files', () => {
   });
 
   it('names folders after titles', () => {
-    expect(folderName('A/B: c?')).toBe('A B c');
+    expect(folderName('A/B: c?')).toBe('A-B-c');
+    expect(folderName('  Equipping  a small kitchen ')).toBe('Equipping-a-small-kitchen');
+    expect(folderName('Swap - rules')).toBe('Swap-rules');
+    expect(folderName('TheWheel')).toBe('TheWheel');
     expect(folderName('...')).toBe('Untitled');
-    expect(uniqueName('Shop', new Set(['shop', 'Shop 2']))).toBe('Shop 3');
-    expect(nameFits('Shop 2', 'Shop')).toBe(true);
+    expect(folderName('- -')).toBe('Untitled');
+    expect(uniqueName('Shop', new Set(['shop', 'Shop-2']))).toBe('Shop-3');
+    expect(nameFits('Shop-2', 'Shop')).toBe(true);
+    expect(nameFits('Shop 2', 'Shop')).toBe(false);
+    expect(nameFits('Home cooking', 'Home cooking')).toBe(false);
     expect(nameFits('Shopping', 'Shop')).toBe(false);
   });
 

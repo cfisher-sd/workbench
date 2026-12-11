@@ -38,26 +38,27 @@ export function kindForBareFolder(parent: ItemKind | null): FileKind | null {
 export function folderName(title: string): string {
   const name = title
     .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, ' ')
-    .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^\.+/, '')
+    .replace(/\s+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[.-]+/, '')
     .slice(0, 80)
-    .trim();
+    .replace(/-+$/, '');
   return name || 'Untitled';
 }
 
-/** `name`, or "name 2", "name 3"… whichever isn't taken. Case-insensitive, as macOS folders are. */
+/** `name`, or "name-2", "name-3"… whichever isn't taken. Case-insensitive, as macOS folders are. */
 export function uniqueName(name: string, taken: ReadonlySet<string>): string {
   const lower = new Set([...taken].map((t) => t.toLowerCase()));
   if (!lower.has(name.toLowerCase())) return name;
-  for (let n = 2; ; n++) if (!lower.has(`${name} ${n}`.toLowerCase())) return `${name} ${n}`;
+  for (let n = 2; ; n++) if (!lower.has(`${name}-${n}`.toLowerCase())) return `${name}-${n}`;
 }
 
-/** Whether a folder's name still fits its title, so no rename is needed: "Title" or "Title 2". */
+/** Whether a folder's name still fits its title, so no rename is needed: "Title" or "Title-2". */
 export function nameFits(name: string, title: string): boolean {
   const base = folderName(title).toLowerCase();
   const n = name.toLowerCase();
-  return n === base || (n.startsWith(`${base} `) && /^\d+$/.test(n.slice(base.length + 1)));
+  return n === base || (n.startsWith(`${base}-`) && /^\d+$/.test(n.slice(base.length + 1)));
 }
 
 /** The fields a folder's file keeps. History and flags stay in the database. */

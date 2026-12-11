@@ -42,7 +42,7 @@ describe('items API', () => {
 
     // The task is a row; the initiative is a folder.
     expect(built.db.all('SELECT id FROM items')).toHaveLength(1);
-    expect(existsSync(path.join(dir, 'projects', 'Shop revamp', 'initiative.md'))).toBe(true);
+    expect(existsSync(path.join(dir, 'projects', 'Shop-revamp', 'initiative.md'))).toBe(true);
     expect(built.db.all<{ jira_key: string }>('SELECT jira_key FROM item_links ORDER BY position').map((l) => l.jira_key)).toEqual(['SNAP-1', 'SNAP-2']);
     await built.app.close();
     built = await make();

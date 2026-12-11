@@ -3,9 +3,10 @@
 // the session shows its step meanwhile. Kept in the sessions table.
 
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { branchName, cleanDirs, isValidBranch, normalizePr, prRequest, worktreePath, type Activity, type AgentSettings, type BranchChanges, type PullRequest, type Repo, type Session, type WorktreeInfo } from '../../shared/agents.ts';
+import { branchName, claudeProjectDir, cleanDirs, isValidBranch, normalizePr, prRequest, worktreePath, type Activity, type AgentSettings, type BranchChanges, type PullRequest, type Repo, type Session, type WorktreeInfo } from '../../shared/agents.ts';
 import type { Db } from './db.ts';
 import { cleanEnv } from './exec.ts';
 import { GitError, realPath, type Git } from './git.ts';
@@ -112,6 +113,8 @@ export class AgentService {
     onChange: (sessions: Session[]) => void;
     /** What runs as `claude`: tests use a stand-in. */
     claudeBin?: string;
+    /** Where Claude Code keeps its conversations, a folder per working folder: ~/.claude/projects. */
+    claudeProjects?: string;
     now?: () => Date;
   };
 
@@ -264,6 +267,37 @@ export class AgentService {
     };
     this.write(chat);
     return this.startTerminal(chat.id);
+  }
+
+  /**
+   * Moves a chat that isn't running to another folder (its item's folder was renamed or moved), taking
+   * its conversation along: Claude Code files a conversation under the folder it ran in, so the
+   * transcript (and any folder of its own beside it) moves to the new folder's place in ~/.claude/projects.
+   */
+  moveChat(id: string, folder: string): Session {
+    const s = this.get(id);
+    if (s.kind !== 'chat' || s.worktree === folder) return s;
+    if (this.deps.terms.has(id)) throw new AgentError(409, 'Close the chat before moving it.');
+    const root = this.deps.claudeProjects ?? path.join(os.homedir(), '.claude', 'projects');
+    const file = `${s.claudeId}.jsonl`;
+    const to = path.join(root, claudeProjectDir(folder));
+    // Where it is now: where it ran, else wherever Claude Code has it.
+    let from: string | null = path.join(root, claudeProjectDir(s.worktree));
+    if (!existsSync(path.join(from, file))) {
+      from = null;
+      try {
+        for (const d of readdirSync(root)) if (existsSync(path.join(root, d, file))) from = path.join(root, d);
+      } catch {
+        // No conversations at all yet.
+      }
+    }
+    if (from && from !== to && !existsSync(path.join(to, file))) {
+      mkdirSync(to, { recursive: true });
+      renameSync(path.join(from, file), path.join(to, file));
+      const own = path.join(from, s.claudeId);
+      if (existsSync(own) && !existsSync(path.join(to, s.claudeId))) renameSync(own, path.join(to, s.claudeId));
+    }
+    return this.patch(id, { worktree: folder });
   }
 
   /** Waits for every worktree being made (tests, and shutdown). */

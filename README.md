@@ -173,8 +173,8 @@ Projects, initiatives and threads are folders in the projects folder, `~/Workben
 ```
 ~/Workbench/
   Snap/                     project.md
-    Draft swap/             initiative.md
-      Pick the UI/          thread.md, tasks.md, plus anything else: notes.md, plan.md, mockups/…
+    Draft-swap/             initiative.md
+      Pick-the-UI/          thread.md, tasks.md, plus anything else: notes.md, plan.md, mockups/…
 ```
 
 Each folder's own file (`project.md`, `initiative.md`, `thread.md`; threads were once entries, and an
@@ -183,8 +183,9 @@ old `entry.md` is renamed when it's read) holds its fields as YAML frontmatter
 `url:` + `label:`, and so on) and its notes as the body. The id lives in the file, so renaming or moving
 a folder in Finder keeps the item. Workbench watches the folder: edit a file, add a file, or make a
 folder and it shows up straight away. A folder you make with no file of its own becomes a project at the
-top, an initiative inside a project, a thread inside an initiative, and gets its file. Renaming an item
-renames its folder; moving it moves the folder with everything inside. Deleting one moves its folder
+top, an initiative inside a project, a thread inside an initiative, and gets its file. A folder is named after its item's title with hyphens for spaces (`Draft-swap`; a clash
+gets `-2`), and an older folder with spaces in its name is renamed that way the next time Workbench saves.
+Renaming an item renames its folder; moving it moves the folder with everything inside. Deleting one moves its folder
 (and everything in it) to `~/Workbench/.trash`, and its tasks move up to the nearest initiative.
 Tracked tasks (below), and every item's history and flags, stay in the database.
 
@@ -245,6 +246,9 @@ files, so it doesn't move a thread along.
     threads or sub-initiatives with the connector's `add_item` (without asking). A thread's chat
     explores that one line of work in depth; an initiative's plans: where it stands, what's missing and
     how it splits into threads, reading its threads' folders but leaving the digging to their own chats.
+    A chat follows its item's folder: if the folder was renamed or moved since it last ran, Resume moves
+    it there first, with its conversation (Claude Code files conversations by folder, in
+    `~/.claude/projects`).
     In the explorer, a row with a chat has a light for it: **red, pulsing** when it needs you (a
     permission or a question), **green** when it's finished its turn, **brass, breathing** while it
     works, grey at the prompt, a hollow ring when it isn't running. A folded row shows a ring in the

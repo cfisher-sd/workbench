@@ -68,6 +68,8 @@ export interface AppOptions {
   fetchImpl?: typeof fetch;
   /** What runs as `claude` in a session's terminal. Tests pass a stand-in script. */
   claudeBin?: string;
+  /** Where Claude Code keeps conversations (~/.claude/projects); tests use their own. */
+  claudeProjects?: string;
   /** What runs sd-code-review: tests use a stand-in. */
   pythonBin?: string;
   /** What the Claude bridge (Slack) runs as `claude`: tests use a stand-in. */
@@ -222,6 +224,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     terms: new TerminalHost(),
     port: opts.port,
     claudeBin: opts.claudeBin,
+    claudeProjects: opts.claudeProjects,
     settings: () => settings.get().agents,
     onChange: (sessions) => {
       hub.publish({ type: 'agents', sessions });
@@ -741,8 +744,22 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return session;
   }
   app.post<{ Body: SessionBody }>('/api/agents/sessions', async (req) => startAgentSession(req.body ?? {}));
+  /**
+   * A chat about a project, initiative or thread that ran in its folder follows that folder when it's
+   * renamed or moved: before it starts again, it (and its conversation) moves to where the item is now.
+   */
+  const followFolder = (id: string): void => {
+    const s = agents.get(id);
+    if (s.kind !== 'chat' || !s.itemId) return;
+    const item = items.list().find((i) => i.id === s.itemId);
+    if (!item?.path) return;
+    const home = items.tree.abs(item.path);
+    const inProjects = s.worktree.startsWith(items.tree.root + path.sep);
+    if (home !== s.worktree && inProjects && !existsSync(s.worktree)) agents.moveChat(s.id, home);
+  };
   app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/agents/sessions/:id/start', async (req) => {
     const { cols, rows } = req.body ?? {};
+    followFolder(req.params.id);
     return agents.startTerminal(req.params.id, typeof cols === 'number' && typeof rows === 'number' ? { cols, rows } : undefined);
   });
   app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/interrupt', async (req) => {
@@ -1099,7 +1116,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const size = typeof cols === 'number' && typeof rows === 'number' ? { cols, rows } : undefined;
     const had = ownChat(agents.list(), item.id);
     if (!had) return startChat({ itemId: item.id });
-    return had.terminal ? had : agents.startTerminal(had.id, size);
+    if (had.terminal) return had;
+    followFolder(had.id);
+    return agents.startTerminal(had.id, size);
   });
   // Finishing: what the branch holds, its pull request, and cleaning up once it's merged.
   app.get<{ Params: { id: string } }>('/api/agents/sessions/:id/changes', async (req) => {

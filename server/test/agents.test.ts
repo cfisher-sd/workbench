@@ -65,7 +65,7 @@ beforeEach(async () => {
     ].join('\n'),
     { mode: 0o755 },
   );
-  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: fakeGh });
+  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: fakeGh, claudeProjects: path.join(dir, 'claude-projects') });
   const settings = (await call('GET', '/api/settings')).json();
   await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo()], permissionMode: 'auto' } });
 });
@@ -376,7 +376,7 @@ describe('chats', () => {
     const chat = (await call('POST', '/api/agents/chats', { itemId: init.id, question: 'What’s left?' })).json();
     expect(chat).toMatchObject({ kind: 'chat', title: 'Chat: Shop revamp', status: 'ready', terminal: true, branch: '', repoId: '' });
     // About an initiative: its own folder in the projects folder.
-    expect(chat.worktree).toBe(path.join(dir, 'data', 'projects', 'Shop revamp'));
+    expect(chat.worktree).toBe(path.join(dir, 'data', 'projects', 'Shop-revamp'));
     expect(chat.prompt).toContain('its initiative.md holds its details');
     expect(chat.prompt).toContain('my initiative “Shop revamp”');
     expect(chat.prompt).toContain('- Task: Bundle API (open)');
@@ -430,6 +430,31 @@ describe('chats', () => {
     expect(plan.prompt).toContain(`(parentId ${init.id})`);
     await call('POST', `/api/agents/sessions/${plan.id}/close`);
     await until(() => built.agents.get(plan.id).terminal === false);
+  });
+
+  it('follows its item’s folder when it’s renamed, taking the conversation along', async () => {
+    const init = (await call('POST', '/api/items', { kind: 'initiative', title: 'Home cooking' })).json();
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Small kitchen', parentId: init.id })).json();
+    const chat = (await call('POST', `/api/items/${thread.id}/explore`)).json();
+    await call('POST', `/api/agents/sessions/${chat.id}/close`);
+    await until(() => built.agents.get(chat.id).terminal === false);
+    // What Claude Code saved, under the folder it ran in.
+    const projects = path.join(dir, 'claude-projects');
+    const oldDir = path.join(projects, chat.worktree.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(path.join(oldDir, chat.claudeId), { recursive: true });
+    writeFileSync(path.join(oldDir, `${chat.claudeId}.jsonl`), '{}\n');
+
+    await call('PUT', `/api/items/${init.id}`, { title: 'Cooking at home' });
+    const home = path.join(dir, 'data', 'projects', 'Cooking-at-home', 'Small-kitchen');
+    expect(existsSync(chat.worktree)).toBe(false);
+    const back = (await call('POST', `/api/agents/sessions/${chat.id}/start`)).json();
+    expect(back).toMatchObject({ id: chat.id, worktree: home, terminal: true });
+    const newDir = path.join(projects, home.replace(/[^a-zA-Z0-9]/g, '-'));
+    expect(existsSync(path.join(newDir, `${chat.claudeId}.jsonl`))).toBe(true);
+    expect(existsSync(path.join(newDir, chat.claudeId))).toBe(true);
+    expect(existsSync(path.join(oldDir, `${chat.claudeId}.jsonl`))).toBe(false);
+    await call('POST', `/api/agents/sessions/${chat.id}/close`);
+    await until(() => built.agents.get(chat.id).terminal === false);
   });
 
   it('refuses a folder that isn’t there', async () => {

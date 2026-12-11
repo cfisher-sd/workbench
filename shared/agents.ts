@@ -397,6 +397,11 @@ export interface ChatContext {
   home?: string | null;
 }
 
+/** The folder under ~/.claude/projects where Claude Code keeps the conversations it had in `folder`. */
+export function claudeProjectDir(folder: string): string {
+  return folder.replace(/[^a-zA-Z0-9]/g, '-');
+}
+
 /** Whether an item has a chat of its own in the agent panel: a thread (to explore it) or an initiative (to plan it). */
 export function hasOwnChat(kind: string): boolean {
   return kind === 'thread' || kind === 'initiative';
