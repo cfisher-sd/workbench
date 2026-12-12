@@ -210,6 +210,12 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
       );
     }
   }, [holderIds]);
+  // Why the holder is done, if it is: what the check found, or what it already knows (a merged or closed PR).
+  const doneOf = (h: Session): string | null => {
+    const c = checks[h.id] ?? '';
+    if (c.startsWith('done: ')) return c.slice(6);
+    return h.pr && h.pr.state !== 'OPEN' ? `PR #${h.pr.number} is ${h.pr.state.toLowerCase()}` : null;
+  };
   const [parking, setParking] = useState<{ repo: Repo; holder: Session } | null>(null);
   const [parked, setParked] = useState<string | null>(null);
   const closed = item.status !== 'open';
@@ -275,9 +281,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                         {(() => {
                           const c = checks[taken.id] ?? 'checking';
                           const who = taken.ticket ?? 'It';
-                          // What it already knows counts too: a merged or closed PR is done, whatever the check says.
-                          const prDone = taken.pr && taken.pr.state !== 'OPEN' ? `PR #${taken.pr.number} is ${taken.pr.state.toLowerCase()}` : null;
-                          const done = c.startsWith('done: ') ? c.slice(6) : prDone;
+                          const done = doneOf(taken);
                           if (done) return `${who} is done (${done})${taken.terminal ? ': it leaves once its Claude is closed' : ''}.`;
                           if (c === 'checking') return `Checking whether ${who} is done…`;
                           if (c.startsWith('failed: ')) return `Couldn’t check whether ${who} is done: ${c.slice(8)}`;
@@ -290,7 +294,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                   ],
                   taken ? (
                     <button type="button" className="btn" disabled={busy || closed || taken.status !== 'ready'} onClick={() => setParking({ repo: r, holder: taken })}>
-                      Park {taken.ticket ?? 'its'} agent and start here
+                      {doneOf(taken) ? (taken.terminal ? `Close ${taken.ticket ?? 'its'} Claude and start here` : 'Start here') : `Park ${taken.ticket ?? 'its'} agent and start here`}
                     </button>
                   ) : (
                     <button type="button" className={`btn${last === `in:${r.id}` ? ' primary' : ''}`} disabled={busy || closed} onClick={() => start(r, true)}>
@@ -338,8 +342,8 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
       </div>
       {parking && (
         <ConfirmDialog
-          title={`Park ${parking.holder.ticket ?? parking.holder.title}’s agent and start here?`}
-          yes="Park it and start"
+          title={doneOf(parking.holder) ? `${parking.holder.ticket ?? parking.holder.title} is done: start here?` : `Park ${parking.holder.ticket ?? parking.holder.title}’s agent and start here?`}
+          yes={doneOf(parking.holder) ? 'Start here' : 'Park it and start'}
           close={() => setParking(null)}
           confirm={async () => {
             setParked(null);
@@ -356,6 +360,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
             {parking.holder.ticket ?? parking.holder.title}’s agent stops working in {parking.repo.name}, and this one starts there on a branch of its own.
           </p>
           <ul className="small">
+            {doneOf(parking.holder) && <li>It’s done: {doneOf(parking.holder)}.</li>}
             {parking.holder.terminal && <li>Its Claude is closed. The conversation is saved.</li>}
             <li>It keeps its branch, commits{parking.holder.pr ? ` and PR #${parking.holder.pr.number}` : ''}. Resume it later and it gets a worktree of its own; or move it back to a checkout.</li>
             <li>Its work in {parking.repo.name} must be committed: if it isn’t, nothing happens and you’re told which files.</li>
