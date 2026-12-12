@@ -52,11 +52,11 @@ export function lingerKind(file: string, o: { touched: boolean; unityProject: st
   if (CODE.test(name)) return { kind: 'work', why: 'code or data, never Unity’s own churn' };
   const inUnity = o.unityProject !== '' && (file === o.unityProject || file.startsWith(`${o.unityProject}/`));
   if (!inUnity || !UNITY.test(name)) return { kind: 'unsure', why: 'not a kind of file Unity rewrites by itself' };
-  if (/ SDF\b[^/]*\.asset$/i.test(name)) return { kind: 'noise', why: 'a TextMeshPro font asset: Unity adds glyphs to it as text shows' };
+  if (/ SDF\b[^/]*\.asset$/i.test(name)) return { kind: 'noise', why: 'a TextMeshPro font asset, which Unity adds glyphs to as text shows' };
   if (/\.mat$/i.test(name) && o.changed && o.changed.length > 0 && o.changed.every((l) => RENDER_QUEUE.test(l))) {
     return { kind: 'noise', why: 'only its render queue changed, which code sets as it runs' };
   }
-  return { kind: 'unsure', why: 'a Unity asset its branch didn’t change: often Unity’s churn, but check' };
+  return { kind: 'unsure', why: 'a Unity asset its branch didn’t change, often Unity’s churn but worth a look' };
 }
 
 /** Thrown away by default: only what's surely Unity's churn. */

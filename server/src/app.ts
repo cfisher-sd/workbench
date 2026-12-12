@@ -326,7 +326,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   const doneWhy = (s: Session): string | null => {
     if (s.pr?.state === 'MERGED' || s.pr?.state === 'CLOSED') return `PR #${s.pr.number} is ${s.pr.state.toLowerCase()}`;
     const t = s.ticket ? jiraSvc.get().tickets[s.ticket] : undefined;
-    if (t && !t.missing && (t.category === 'done' || ticketStage(t) === 'qa')) return `${s.ticket} is in ${t.status}`;
+    if (t && !t.missing && (t.category === 'done' || ticketStage(t) === 'qa')) return `its ticket is in ${t.status}`;
     return null;
   };
   // Freed when it *becomes* done while working there (an agent moved in on purpose to fix a ticket in QA

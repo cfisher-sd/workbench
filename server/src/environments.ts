@@ -403,7 +403,7 @@ export class EnvironmentService {
       if (status !== 'M' && status !== 'D') continue;
       // A material's changed lines tell render-queue churn from a real edit.
       const changed = /\.mat$/i.test(file) && status === 'M' ? (await g.git(env.path, ['diff', 'HEAD', '-U0', '--', file]).catch(() => '')).split('\n').filter((l) => /^[-+](?![-+])/.test(l)).map((l) => l.slice(1)) : undefined;
-      const { kind, why } = status === 'D' ? { kind: 'unsure' as const, why: 'deleted: Unity doesn’t delete files by itself' } : lingerKind(file, { touched: touched.has(file), unityProject: env.unityProject, changed });
+      const { kind, why } = status === 'D' ? { kind: 'unsure' as const, why: 'deleted, and Unity doesn’t delete files by itself' } : lingerKind(file, { touched: touched.has(file), unityProject: env.unityProject, changed });
       files.push({ path: file, status, kind, why, ...(counts.get(file) ?? { added: 0, removed: 0 }) });
     }
     return { branch, files, discarded: this.discardedList(env.id) };
