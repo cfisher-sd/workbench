@@ -1023,6 +1023,9 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 /* A terminal with files dragged over it. */
 .terminal.drop-over { border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }
 
-/* A ticket's Jira type, before its key or status: a quiet tag, a Bug's red. */
+/* A ticket's Jira type, before its key or status: an icon (a Bug's a red bug), or its name in a quiet tag. */
 .ticket-type { display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 16px; color: var(--muted); vertical-align: 1px; }
-.ticket-type.type-bug { border-color: color-mix(in srgb, var(--red) 55%, transparent); background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.ticket-type-icon { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 5px; border-radius: 4px; vertical-align: -4px; color: var(--muted); }
+.ticket-type-icon.type-bug { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.ticket-type-icon.type-story { color: var(--green); }
+.ticket-type-icon.type-epic { color: var(--qa); }
