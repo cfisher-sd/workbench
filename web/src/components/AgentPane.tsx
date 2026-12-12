@@ -206,7 +206,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
       setChecks((c) => ({ ...c, [h.id]: 'checking' }));
       api.checkDone(h.id).then(
         (r) => setChecks((c) => ({ ...c, [h.id]: r.done ? `done: ${r.done}` : 'not done' })),
-        () => setChecks((c) => ({ ...c, [h.id]: 'not done' })),
+        (err: unknown) => setChecks((c) => ({ ...c, [h.id]: `failed: ${err instanceof Error ? err.message : String(err)}` })),
       );
     }
   }, [holderIds]);
@@ -272,11 +272,17 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                     taken ? (
                       <>
                         <strong className="warn-text">{taken.ticket ?? taken.title}’s agent works here now.</strong>{' '}
-                        {checks[taken.id] === 'checking'
-                          ? `Checking whether ${taken.ticket ?? 'it'}’s done…`
-                          : checks[taken.id]?.startsWith('done')
-                            ? `${taken.ticket ?? 'It'} is done (${checks[taken.id]!.slice(6)})${taken.terminal ? ', but its Claude is open' : ''}.`
-                            : `${taken.ticket ?? 'It'} isn’t done${taken.pr ? ` (PR #${taken.pr.number} ${taken.pr.state.toLowerCase()})` : ''}.`}
+                        {(() => {
+                          const c = checks[taken.id] ?? 'checking';
+                          const who = taken.ticket ?? 'It';
+                          // What it already knows counts too: a merged or closed PR is done, whatever the check says.
+                          const prDone = taken.pr && taken.pr.state !== 'OPEN' ? `PR #${taken.pr.number} is ${taken.pr.state.toLowerCase()}` : null;
+                          const done = c.startsWith('done: ') ? c.slice(6) : prDone;
+                          if (done) return `${who} is done (${done})${taken.terminal ? ': it leaves once its Claude is closed' : ''}.`;
+                          if (c === 'checking') return `Checking whether ${who} is done…`;
+                          if (c.startsWith('failed: ')) return `Couldn’t check whether ${who} is done: ${c.slice(8)}`;
+                          return `${who} isn’t done${taken.pr ? ` (PR #${taken.pr.number} open)` : ' (no PR yet)'}.`;
+                        })()}
                       </>
                     ) : (
                       'One agent at a time; don’t switch its branch while it works.'
