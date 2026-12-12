@@ -110,11 +110,6 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
     <article className={`env-card${running ? ' is-running' : ''}${compact ? ' compact' : ''}`}>
       <header className="env-head">
         <h2>{env.name}</h2>
-        {close && (
-          <button type="button" className="check-remove env-close" aria-label={`Close ${env.name}`} title="Close" onClick={close}>
-            ×
-          </button>
-        )}
         {!compact && <code className="path small">{env.path}</code>}
       </header>
       <p className="env-line">
@@ -206,6 +201,14 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
         </section>
       )}
 
+      <footer className="pane-foot">
+        <span aria-hidden="true">Environment</span>
+        {close && (
+          <button type="button" className="btn small" title="Hide it here. Nothing stops: its server and Unity keep running." onClick={close}>
+            Hide
+          </button>
+        )}
+      </footer>
       {swap && (
         <ConfirmDialog
           title={`Stop ${swap.name}’s server and run ${env.name}’s?`}

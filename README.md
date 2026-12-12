@@ -326,8 +326,9 @@ files, so it doesn't move a thread along.
     the project asks for, from Unity Hub; if Unity already has it open, it's brought forward: refresh it
     to pick up the change), with the server solution in Rider if the checkout has one. That
     environment's card then shows under the buttons, compact as on the Environments tab (what it's on,
-    marked when it's the agent's branch; its server and Unity, with their buttons), until you close it
-    with × (which one is remembered per agent). Until you've chosen one, the checkout the agent works
+    marked when it's the agent's branch; its server and Unity, with their buttons), until you **Hide** it
+    from its footer (only the card goes: nothing stops; **Show <checkout>'s environment** brings it
+    back; which one is remembered per agent). The Move buttons go once its PR is merged. Until you've chosen one, the checkout the agent works
     in, or one that has its branch checked out, shows by itself. A thread or initiative closes once all its work
     items' tickets are done in Jira. Tickets linked straight on a thread by an older Workbench moved to
     work items when it started.
@@ -616,7 +617,8 @@ The **Environments** tab shows your checkouts that have a server solution or a U
 → Agents), like cube and cube2, as places to run things, side by side, each the full height of the
 window (a running server's output takes the room that's left). Each card says what it's on (branch, or the
 commit when detached, and how many files are changed), and (the one a work item's agent works in
-shows in its inspector too, compact, until you close it with ×):
+shows in its inspector too, compact, until you hide it). Each card has a footer like the panels' (all
+footers are one height):
 
 - **Server:** whether the local server is running from that checkout, and who started it (here, in
   Rider, or elsewhere), with its pid and how long it's been up. **Run server** builds and runs it with

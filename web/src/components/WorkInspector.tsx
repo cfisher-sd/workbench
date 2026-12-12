@@ -275,16 +275,18 @@ type Moved = Awaited<ReturnType<typeof api.moveIn>>;
  * worktree: it moves there to work on its branch directly in that checkout (the worktree goes, the
  * checkout's own changes are stashed, the conversation comes along), and Unity (and the server solution)
  * open on it. Asks first; needs Claude closed and the worktree committed. The checkout's environment then
- * shows here, compact as on the Environments tab, until you close it; which one is kept per agent.
+ * shows here, compact as on the Environments tab, until you hide it (only the card: nothing stops); which one is kept per agent.
  */
 function MoveTo({ session, repos, onError }: { session: Session; repos: readonly Repo[]; onError: (m: string | null) => void }) {
-  const targets = session.inPlace ? [] : repos.filter((r) => r.unityProject && r.path !== session.worktree);
+  const targets = session.inPlace || session.pr?.state === 'MERGED' ? [] : repos.filter((r) => r.unityProject && r.path !== session.worktree);
   const remember = `workbench.testEnv.${session.id}`;
   // The environment shown; '' once you've closed it; null: never chosen, so the checkout it works in, or one
   // that has its branch checked out, shows by itself.
   const [chosen, setChosen] = useState<string | null>(() => localStorage.getItem(remember));
   const { envs, error, act, refresh } = useEnvironments();
-  const showing = chosen !== null ? chosen || null : session.inPlace ? session.repoId : (envs?.find((e) => repos.some((r) => r.id === e.id && r.unityProject) && hasBranch(e, session.branch))?.id ?? null);
+  // Where it shows by itself: the checkout it works in, or one that has its branch out.
+  const own = session.inPlace ? session.repoId : (envs?.find((e) => repos.some((r) => r.id === e.id && r.unityProject) && hasBranch(e, session.branch))?.id ?? null);
+  const showing = chosen !== null ? chosen || null : own;
   const [asking, setAsking] = useState<Repo | null>(null);
   const [done, setDone] = useState<Moved | null>(null);
   const show = (id: string) => {
@@ -310,6 +312,13 @@ function MoveTo({ session, repos, onError }: { session: Session; repos: readonly
           {done.stashed && <> Its changes are stashed as “{done.stashed}”.</>}{' '}
           {done.unity ? (done.unity.already ? 'Unity was already open on it: switch to it and refresh (Ctrl+R) to pick up the change.' : `Opening Unity ${done.unity.version}.`) : <span className="error-text">Unity didn’t open: {done.unityError}</span>}
           {done.server && (done.server.app ? <> Opening <code>{done.server.file}</code> in {done.server.app}.</> : <span className="error-text"> {done.server.file} didn’t open: {done.server.error}</span>)} Resume to carry on.
+        </p>
+      )}
+      {!showing && own && (
+        <p className="small">
+          <button type="button" className="link-btn inline" onClick={() => show(own)}>
+            Show {repos.find((r) => r.id === own)?.name ?? own}’s environment
+          </button>
         </p>
       )}
       {showing && (
