@@ -143,6 +143,50 @@ describe('environments', () => {
     await until(async () => (await env()).runs[0].live === false);
   });
 
+  it('lists lingering changes in groups, throws away the ones picked (saved first), and brings them back', async () => {
+    const g = (...args: string[]) => execFileSync('git', ['-C', repoDir, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+    const fonts = path.join(repoDir, 'Unity', 'Assets', 'Fonts');
+    mkdirSync(fonts, { recursive: true });
+    writeFileSync(path.join(fonts, 'Body SDF.asset'), 'glyphs: []\n');
+    writeFileSync(path.join(fonts, 'Body.mat'), 'm_Name: Body\n  m_CustomRenderQueue: -1\n');
+    writeFileSync(path.join(fonts, 'Strings Shared Data.asset'), 'keys: []\n');
+    writeFileSync(path.join(repoDir, 'Backend', 'Game.cs'), 'class Game {}\n');
+    g('add', '.');
+    g('commit', '-q', '-m', 'first');
+    const settings = (await call('GET', '/api/settings')).json();
+    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: settings.agents.repos.map((r: Repo) => ({ ...r, unityProject: 'Unity' })) } });
+    // What Unity does as it runs, and an edit of yours.
+    writeFileSync(path.join(fonts, 'Body SDF.asset'), 'glyphs: [a, b]\n');
+    writeFileSync(path.join(fonts, 'Body.mat'), 'm_Name: Body\n  m_CustomRenderQueue: 3008\n');
+    writeFileSync(path.join(fonts, 'Strings Shared Data.asset'), 'keys: [x]\n');
+    writeFileSync(path.join(repoDir, 'Backend', 'Game.cs'), 'class Game { int score; }\n');
+    writeFileSync(path.join(repoDir, 'new.txt'), 'untracked\n');
+
+    const l = (await call('GET', '/api/environments/cube/lingering')).json();
+    expect(l).toMatchObject({ envId: 'cube', branch: 'main', holder: null, discarded: [] });
+    expect(l.files.map((f: { path: string; kind: string }) => [f.path, f.kind])).toEqual([
+      ['Backend/Game.cs', 'work'],
+      ['Unity/Assets/Fonts/Body SDF.asset', 'noise'],
+      ['Unity/Assets/Fonts/Body.mat', 'noise'],
+      ['Unity/Assets/Fonts/Strings Shared Data.asset', 'unsure'],
+    ]);
+    expect((await call('GET', `/api/environments/cube/lingering/diff?file=${encodeURIComponent('Unity/Assets/Fonts/Body.mat')}`)).json().text).toContain('+  m_CustomRenderQueue: 3008');
+    // Only files with lingering changes.
+    expect((await call('POST', '/api/environments/cube/discard', { files: ['new.txt'] })).statusCode).toBe(400);
+
+    const thrown = (await call('POST', '/api/environments/cube/discard', { files: ['Unity/Assets/Fonts/Body SDF.asset', 'Unity/Assets/Fonts/Body.mat'] })).json();
+    expect(thrown).toMatchObject({ branch: 'main', files: ['Unity/Assets/Fonts/Body SDF.asset', 'Unity/Assets/Fonts/Body.mat'] });
+    const after = (await call('GET', '/api/environments/cube/lingering')).json();
+    expect(after.files.map((f: { path: string }) => f.path)).toEqual(['Backend/Game.cs', 'Unity/Assets/Fonts/Strings Shared Data.asset']);
+    expect(after.discarded).toHaveLength(1);
+    expect(execFileSync('cat', [path.join(fonts, 'Body SDF.asset')], { encoding: 'utf8' })).toBe('glyphs: []\n');
+    expect(execFileSync('cat', [path.join(repoDir, 'new.txt')], { encoding: 'utf8' })).toBe('untracked\n');
+
+    expect((await call('POST', '/api/environments/cube/restore', { name: thrown.name })).json()).toEqual({ ok: true });
+    expect(execFileSync('cat', [path.join(fonts, 'Body SDF.asset')], { encoding: 'utf8' })).toBe('glyphs: [a, b]\n');
+    expect((await call('GET', '/api/environments/cube/lingering')).json().discarded).toEqual([]);
+  });
+
   it('stops a server something else started (Rider, say), and says what a configuration needs', async () => {
     const exe = path.join(repoDir, 'Backend/Services/App/bin/App');
     const p = spawn(exe, ['idle.js'], { stdio: 'ignore', cwd: path.dirname(exe) });

@@ -638,6 +638,17 @@ commit when detached, and how many files are changed), and (the one a work item'
 shows in its inspector too, compact, until you hide it). Each card has a footer like the panels' (all
 footers are one height):
 
+- **Lingering changes:** what's left uncommitted in a checkout (tracked files; new ones are left alone)
+  once no agent works there or the one there is done (PR merged or closed, ticket in QA) shows as a
+  prompt on its card (here and in the ticket inspector), never blocking anything. Each file is in a
+  group: **Unity noise** (TextMeshPro font assets Unity adds glyphs to, a material whose only change is
+  the render queue code sets), **Unsure** (other Unity assets its branch didn't change, deletions,
+  anything outside the Unity project that isn't code), and **Maybe work** (code or data, or a file the
+  branch changed since origin/<base>). Noise is ticked; you look at any file's diff, tick or untick, and
+  **Throw away** restores the ticked ones, saving them as a patch first (in the data folder,
+  `discarded/<checkout>/`, kept 30 days): **Thrown away before** lists them, with **Bring back** (git
+  apply; refused, changing nothing, if they no longer fit). A start card for a checkout with changes
+  says they're stashed when the agent starts, with **Review them** to go through them first.
 - **Restarting by itself:** a server Workbench runs restarts (stopped, rebuilt, run again with the same
   configuration) when an agent takes the checkout (started or moved there), and when the checkout's code
   or content changes: Workbench watches the checkout, waits until it's been quiet a few seconds and the

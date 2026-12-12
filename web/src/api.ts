@@ -1,3 +1,4 @@
+import type { DiscardedPatch, Lingering } from '../../shared/lingering.ts';
 import type { Health, LiveEvent } from '../../shared/api.ts';
 import type { CalendarState, GoogleStatus } from '../../shared/calendar.ts';
 import type { AlertState } from '../../shared/meetings.ts';
@@ -154,6 +155,10 @@ export const api = {
   diff: (id: string, file: string) => request<{ text: string; cut: boolean }>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/diff?file=${encodeURIComponent(file)}`),
   pushBranch: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/push`, {}),
   refreshPr: (id: string) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/pr/refresh`, {}),
+  lingering: (envId: string) => request<Lingering>('GET', `/api/environments/${encodeURIComponent(envId)}/lingering`),
+  lingeringDiff: (envId: string, file: string) => request<{ text: string }>('GET', `/api/environments/${encodeURIComponent(envId)}/lingering/diff?file=${encodeURIComponent(file)}`),
+  discard: (envId: string, files: string[]) => request<DiscardedPatch>('POST', `/api/environments/${encodeURIComponent(envId)}/discard`, { files }),
+  restoreDiscarded: (envId: string, name: string) => request<{ ok: true }>('POST', `/api/environments/${encodeURIComponent(envId)}/restore`, { name }),
   park: (id: string, closeClaude: boolean) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/park`, { closeClaude }),
   checkDone: (id: string) => request<{ session: Session; done: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/check-done`, {}),
   ship: (id: string, draft: boolean) =>

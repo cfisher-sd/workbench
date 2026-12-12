@@ -1,3 +1,4 @@
+import { LingeringPanel } from '../components/Lingering.tsx';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { EnvironmentInfo, ServerProcess, ServerRun } from '../../../shared/environments.ts';
 import { api } from '../api.ts';
@@ -125,6 +126,8 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
         {branch && hasBranch(env, branch) && <span className="env-has-branch"> · its branch</span>}
         {env.changes ? <span className="muted"> · {env.changes} changed file{env.changes === 1 ? '' : 's'}</span> : null}
       </p>
+
+      <LingeringPanel envId={env.id} envName={env.name} changes={env.changes} />
 
       {env.solution && (
         <section className="env-section env-server">

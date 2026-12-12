@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { ConfirmDialog } from './ItemDialogs.tsx';
+import { ConfirmDialog, Dialog } from './ItemDialogs.tsx';
+import { LingeringPanel } from './Lingering.tsx';
 import { sparseSummary } from '../../../shared/environments.ts';
 import type { Repo, Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
@@ -218,6 +219,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
   };
   const [parking, setParking] = useState<{ repo: Repo; holder: Session } | null>(null);
   const [parked, setParked] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<Repo | null>(null);
   const closed = item.status !== 'open';
   const card = (key: string, cls: string, title: string, lead: string, facts: ReactNode[], action: ReactNode) => (
     <article key={key} className={`start-card ${cls}${last === key ? ' is-last' : ''}`}>
@@ -270,7 +272,16 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                     env?.branch ? (
                       <>
                         Now on <code>{env.branch}</code>
-                        {env.changes ? `: its ${env.changes} changed file${env.changes === 1 ? ' is' : 's are'} stashed first` : ', nothing changed'}
+                        {env.changes ? (
+                          <>
+                            {' '}with {env.changes} lingering change{env.changes === 1 ? '' : 's'}, stashed when it starts.{' '}
+                            <button type="button" className="link-btn inline holder-link" onClick={() => setReviewing(r)}>
+                              Review them
+                            </button>
+                          </>
+                        ) : (
+                          ', nothing changed'
+                        )}
                       </>
                     ) : (
                       'Its own changes are stashed first'
@@ -349,6 +360,18 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
           More choices (branch, folders) on the Agents tab
         </button>
       </div>
+      {reviewing && (
+        <Dialog title={`Lingering changes in ${reviewing.name}`} close={() => setReviewing(null)}>
+          <div className="linger-dialog">
+            <LingeringPanel envId={reviewing.id} envName={reviewing.name} changes={envs?.find((e) => e.id === reviewing.id)?.changes ?? null} always />
+          </div>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => setReviewing(null)}>
+              Done
+            </button>
+          </div>
+        </Dialog>
+      )}
       {parking && (
         <ConfirmDialog
           title={doneOf(parking.holder) ? `${parking.holder.ticket ?? parking.holder.title} is done. Start here?` : `Park ${parking.holder.ticket ?? parking.holder.title}’s agent and start here?`}

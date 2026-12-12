@@ -3,9 +3,10 @@
 // going while Workbench restarts), and can be stopped whoever started it, Rider included.
 
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import type { Repo } from '../../shared/agents.ts';
+import { lingerKind, type DiscardedPatch, type LingeringFile } from '../../shared/lingering.ts';
 import { elapsedSeconds, parseEnvFile, parseRunConfig, type EnvironmentInfo, type RunConfig, type ServerProcess, type ServerRun } from '../../shared/environments.ts';
 import type { Db } from './db.ts';
 import { cleanEnv, run as runCmd, type Runner } from './exec.ts';
@@ -26,6 +27,8 @@ const KEEP_RUNS = 20;
 
 interface Deps {
   db: Db;
+  /** Workbench's data folder: changes thrown away are saved under discarded/ first. */
+  dataDir: string;
   git: Git;
   terms: Terminals;
   repos: () => readonly Repo[];
@@ -370,6 +373,111 @@ export class EnvironmentService {
     this.watchers.clear();
     for (const p of this.pending.values()) if (p.timer) clearTimeout(p.timer);
     this.pending.clear();
+  }
+
+  /**
+   * What's left uncommitted in the checkout (tracked files; new ones are left alone), each in its group
+   * (see lingerKind): files its branch changed since origin/<base> count as work.
+   */
+  async lingering(envId: string): Promise<{ branch: string | null; files: LingeringFile[]; discarded: DiscardedPatch[] }> {
+    const env = this.env(envId);
+    const g = this.deps.git;
+    const [nameStatus, numstat, branch] = await Promise.all([
+      g.git(env.path, ['diff', 'HEAD', '--name-status', '-z', '--no-renames'], 2 * 60_000),
+      g.git(env.path, ['diff', 'HEAD', '--numstat', '-z', '--no-renames'], 2 * 60_000),
+      g.git(env.path, ['branch', '--show-current']).then((s) => s.trim() || null, () => null),
+    ]);
+    const touched = new Set(
+      (await g.git(env.path, ['diff', '--name-only', '-z', `origin/${env.base}...HEAD`], 60_000).catch(() => '')).split('\0').filter(Boolean),
+    );
+    const counts = new Map<string, { added: number; removed: number }>();
+    for (const rec of numstat.split('\0').filter(Boolean)) {
+      const [a, r, ...rest] = rec.split('\t');
+      counts.set(rest.join('\t'), { added: Number(a) || 0, removed: Number(r) || 0 });
+    }
+    const parts = nameStatus.split('\0').filter(Boolean);
+    const files: LingeringFile[] = [];
+    for (let i = 0; i + 1 < parts.length; i += 2) {
+      const status = parts[i]![0];
+      const file = parts[i + 1]!;
+      if (status !== 'M' && status !== 'D') continue;
+      // A material's changed lines tell render-queue churn from a real edit.
+      const changed = /\.mat$/i.test(file) && status === 'M' ? (await g.git(env.path, ['diff', 'HEAD', '-U0', '--', file]).catch(() => '')).split('\n').filter((l) => /^[-+](?![-+])/.test(l)).map((l) => l.slice(1)) : undefined;
+      const { kind, why } = status === 'D' ? { kind: 'unsure' as const, why: 'deleted: Unity doesn’t delete files by itself' } : lingerKind(file, { touched: touched.has(file), unityProject: env.unityProject, changed });
+      files.push({ path: file, status, kind, why, ...(counts.get(file) ?? { added: 0, removed: 0 }) });
+    }
+    return { branch, files, discarded: this.discardedList(env.id) };
+  }
+
+  /** One lingering file's changes, to look at before throwing them away (at most 200 KB). */
+  async lingeringDiff(envId: string, file: string): Promise<string> {
+    const env = this.env(envId);
+    if (!(await this.lingering(envId)).files.some((f) => f.path === file)) throw new EnvError(404, 'That file has no lingering changes.');
+    const text = await this.deps.git.git(env.path, ['diff', 'HEAD', '--', file], 60_000);
+    return text.length > 200_000 ? `${text.slice(0, 200_000)}\n… (cut: ${Math.round(text.length / 1000)} KB in all)` : text;
+  }
+
+  private discardDir(envId: string): string {
+    return path.join(this.deps.dataDir, 'discarded', envId);
+  }
+
+  /** Changes thrown away from the checkout, newest first; those over 30 days old are let go. */
+  private discardedList(envId: string): DiscardedPatch[] {
+    const dir = this.discardDir(envId);
+    if (!existsSync(dir)) return [];
+    const out: DiscardedPatch[] = [];
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+      try {
+        const meta = JSON.parse(readFileSync(path.join(dir, f), 'utf8')) as DiscardedPatch;
+        if (Date.now() - Date.parse(meta.at) > 30 * 86_400_000) {
+          rmSync(path.join(dir, f), { force: true });
+          rmSync(path.join(dir, f.replace(/\.json$/, '.patch')), { force: true });
+        } else out.push(meta);
+      } catch {
+        // Unreadable: skipped.
+      }
+    }
+    return out.sort((a, b) => b.at.localeCompare(a.at));
+  }
+
+  /**
+   * Throws away lingering changes to `files`, saving them as a patch first (kept 30 days, to bring back).
+   * Only files with lingering changes now; anything else asked for is refused.
+   */
+  async discard(envId: string, files: readonly string[]): Promise<DiscardedPatch> {
+    const env = this.env(envId);
+    const now = await this.lingering(envId);
+    const known = new Set(now.files.map((f) => f.path));
+    const pick = [...new Set(files)];
+    if (pick.length === 0) throw new EnvError(400, 'Pick at least one file.');
+    const stray = pick.find((f) => !known.has(f));
+    if (stray) throw new EnvError(400, `${stray} has no lingering changes.`);
+    const g = this.deps.git;
+    const patch = await g.git(env.path, ['diff', 'HEAD', '--binary', '--', ...pick], 5 * 60_000);
+    const at = this.now();
+    const name = `${at.replace(/[:.]/g, '-')}-${randomUUID().slice(0, 6)}`;
+    const dir = this.discardDir(env.id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, `${name}.patch`), patch);
+    const meta: DiscardedPatch = { name, at, branch: now.branch, files: pick };
+    writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(meta, null, 2));
+    await g.git(env.path, ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...pick], 5 * 60_000);
+    return meta;
+  }
+
+  /** Puts changes thrown away back (git apply); refused, changing nothing, if they no longer fit. */
+  async restore(envId: string, name: string): Promise<void> {
+    const env = this.env(envId);
+    if (!/^[\w-]+$/.test(name)) throw new EnvError(400, 'No such patch.');
+    const file = path.join(this.discardDir(env.id), `${name}.patch`);
+    if (!existsSync(file)) throw new EnvError(404, 'That patch is gone (they’re kept 30 days).');
+    try {
+      await this.deps.git.git(env.path, ['apply', '--whitespace=nowarn', file], 5 * 60_000);
+    } catch (err) {
+      throw new EnvError(409, `It doesn’t fit what’s there now, so nothing changed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    rmSync(file, { force: true });
+    rmSync(path.join(this.discardDir(env.id), `${name}.json`), { force: true });
   }
 
   /** A run's terminal ended. */

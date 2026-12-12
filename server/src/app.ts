@@ -15,6 +15,7 @@ import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { handleRpc } from './mcp.ts';
 import { TicketNotes } from './ticketNotes.ts';
 import { ticketStage } from '../../shared/work.ts';
+import type { Lingering } from '../../shared/lingering.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
 import { PlanError, PlanService } from './plan.ts';
 import { WrapUpError, WrapUpService } from './wrapups.ts';
@@ -404,7 +405,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.addHook('onClose', async () => hub.closeAll());
   // Claude's terminals end (each saves its conversation), then the database closes: nothing writes after.
   // Environments: cube, cube2 and the like, running their server (in the terminal host too).
-  const environments = new EnvironmentService({ db, git, terms, repos: () => settings.get().agents.repos, settleMs: opts.settleMs });
+  const environments = new EnvironmentService({ db, dataDir: opts.dataDir, git, terms, repos: () => settings.get().agents.repos, settleMs: opts.settleMs });
   // A restart for changes waits while the agent working in that checkout is mid-turn.
   environments.busy = (envId) => agents.list().some((s) => s.kind === 'agent' && s.inPlace && s.repoId === envId && s.terminal && s.activity === 'working');
   // An agent taking a checkout (started or moved there, ready): its server restarts on that agent's branch.
@@ -1009,6 +1010,27 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return { ok: true };
   });
   app.post<{ Params: { id: string } }>('/api/environments/:id/rider', async (req) => ({ app: await (opts.openSolution ?? openSolution)(environments.solutionPath(req.params.id)) }));
+  // Lingering changes in a checkout: listed in groups, looked at, thrown away (saved as a patch first), brought back.
+  app.get<{ Params: { id: string } }>('/api/environments/:id/lingering', async (req): Promise<Lingering> => {
+    const found = await environments.lingering(req.params.id);
+    const h = agents.list().find((s) => s.kind === 'agent' && s.inPlace && s.repoId === req.params.id && s.status !== 'failed') ?? null;
+    return { envId: req.params.id, ...found, holder: h ? { sessionId: h.id, itemId: h.itemId, label: h.ticket ?? h.title, done: doneWhy(h) } : null };
+  });
+  app.get<{ Params: { id: string }; Querystring: { file?: string } }>('/api/environments/:id/lingering/diff', async (req, reply) => {
+    const file = req.query.file;
+    if (typeof file !== 'string' || !file || file.length > 1000) return reply.code(400).send({ error: 'Which file?' });
+    return { text: await environments.lingeringDiff(req.params.id, file) };
+  });
+  app.post<{ Params: { id: string }; Body: { files?: unknown } }>('/api/environments/:id/discard', async (req, reply) => {
+    const files = req.body?.files;
+    if (!Array.isArray(files) || !files.every((f) => typeof f === 'string')) return reply.code(400).send({ error: 'Which files?' });
+    return environments.discard(req.params.id, files as string[]);
+  });
+  app.post<{ Params: { id: string }; Body: { name?: unknown } }>('/api/environments/:id/restore', async (req, reply) => {
+    if (typeof req.body?.name !== 'string') return reply.code(400).send({ error: 'Which patch?' });
+    await environments.restore(req.params.id, req.body.name);
+    return { ok: true };
+  });
   app.post<{ Params: { id: string } }>('/api/environments/:id/unity', async (req) => (opts.openUnity ?? openUnity)(environments.unityPath(req.params.id)));
   // A server run's output.
   app.get<{ Params: { id: string } }>('/api/environments/runs/:id/term', { websocket: true }, (socket, req) => {
