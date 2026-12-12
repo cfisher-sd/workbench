@@ -266,6 +266,8 @@ describe('sessions', () => {
     expect((await park(true)).json().error).toMatch(/SNAP-7’s agent has 1 uncommitted change in cube2 \(Backend\/a.cs\)/);
     expect(built.agents.get(s.id).terminal).toBe(true);
     git(host, 'commit', '-q', '-am', 'caret');
+    // Leftovers that aren't code or data (Unity's churn, say) don't stop it: they're the checkout's.
+    writeFileSync(path.join(host, 'atlas.png'), 'x');
 
     // Parked: Claude closed, cube2 left as it is (on its branch), free for another agent.
     const parked = (await park(true)).json();

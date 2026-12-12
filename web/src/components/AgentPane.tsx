@@ -220,6 +220,8 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
   const [parking, setParking] = useState<{ repo: Repo; holder: Session } | null>(null);
   const [parked, setParked] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<Repo | null>(null);
+  // Starting in a checkout with lingering changes: asked first, with the list.
+  const [starting, setStarting] = useState<Repo | null>(null);
   const closed = item.status !== 'open';
   const card = (key: string, cls: string, title: string, lead: string, facts: ReactNode[], action: ReactNode) => (
     <article key={key} className={`start-card ${cls}${last === key ? ' is-last' : ''}`}>
@@ -317,7 +319,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                       {doneOf(taken) ? (taken.terminal ? `Close ${taken.ticket ?? 'its'} Claude and start here` : 'Start here') : `Park ${taken.ticket ?? 'its'} agent and start here`}
                     </button>
                   ) : (
-                    <button type="button" className={`btn${last === `in:${r.id}` ? ' primary' : ''}`} disabled={busy || closed} onClick={() => start(r, true)}>
+                    <button type="button" className={`btn${last === `in:${r.id}` ? ' primary' : ''}`} disabled={busy || closed} onClick={() => (env?.changes ? setStarting(r) : start(r, true))}>
                       Start in {r.name}
                     </button>
                   ),
@@ -360,6 +362,30 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
           More choices (branch, folders) on the Agents tab
         </button>
       </div>
+      {starting && (
+        <Dialog title={`Start in ${starting.name}?`} close={() => setStarting(null)}>
+          <p className="small">{starting.name} has changes left from before. Throw away what you don’t want first, or just start: what’s left is stashed, not lost.</p>
+          <div className="linger-dialog">
+            <LingeringPanel envId={starting.id} envName={starting.name} changes={envs?.find((e) => e.id === starting.id)?.changes ?? null} always />
+          </div>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => setStarting(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                const r = starting;
+                setStarting(null);
+                start(r, true);
+              }}
+            >
+              Start in {starting.name}
+            </button>
+          </div>
+        </Dialog>
+      )}
       {reviewing && (
         <Dialog title={`Lingering changes in ${reviewing.name}`} close={() => setReviewing(null)}>
           <div className="linger-dialog">
@@ -395,8 +421,11 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
             {doneOf(parking.holder) && <li>It’s done because {doneOf(parking.holder)}.</li>}
             {parking.holder.terminal && <li>Its Claude is closed. The conversation is saved.</li>}
             <li>It keeps its branch, commits{parking.holder.pr ? ` and PR #${parking.holder.pr.number}` : ''}. Resume it later and it gets a worktree of its own; or move it back to a checkout.</li>
-            <li>Its work in {parking.repo.name} must be committed: if it isn’t, nothing happens and you’re told which files.</li>
+            <li>Code or data it left uncommitted in {parking.repo.name} stops this, and you’re told which files. Unity’s leftovers don’t: what you don’t throw away below is stashed when this one starts.</li>
           </ul>
+          <div className="linger-dialog">
+            <LingeringPanel envId={parking.repo.id} envName={parking.repo.name} changes={envs?.find((e) => e.id === parking.repo.id)?.changes ?? null} always />
+          </div>
         </ConfirmDialog>
       )}
       <div className="pane-foot" aria-hidden="true">

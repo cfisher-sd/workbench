@@ -648,7 +648,7 @@ footers are one height):
   **Throw away** restores the ticked ones, saving them as a patch first (in the data folder,
   `discarded/<checkout>/`, kept 30 days): **Thrown away before** lists them, with **Bring back** (git
   apply; refused, changing nothing, if they no longer fit). A start card for a checkout with changes
-  says they're stashed when the agent starts, with **Review them** to go through them first.
+  says they're stashed when the agent starts, with **Review them**; **Start** there (and Park or Close-and-start) asks first, with the list, so you can throw away what you don't want before it starts. Park stops only for code or data left uncommitted, not Unity's leftovers.
 - **Restarting by itself:** a server Workbench runs restarts (stopped, rebuilt, run again with the same
   configuration) when an agent takes the checkout (started or moved there), and when the checkout's code
   or content changes: Workbench watches the checkout, waits until it's been quiet a few seconds and the
