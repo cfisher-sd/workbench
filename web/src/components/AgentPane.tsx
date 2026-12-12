@@ -282,9 +282,9 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                           const c = checks[taken.id] ?? 'checking';
                           const who = taken.ticket ?? 'It';
                           const done = doneOf(taken);
-                          if (done) return `${who} is done (${done})${taken.terminal ? ': it leaves once its Claude is closed' : ''}.`;
+                          if (done) return `${who} is done because ${done}. ${taken.terminal ? `Its Claude is still open, so ${r.name} stays in use until you close it.` : `${r.name} will be free in a moment.`}`;
                           if (c === 'checking') return `Checking whether ${who} is done…`;
-                          if (c.startsWith('failed: ')) return `Couldn’t check whether ${who} is done: ${c.slice(8)}`;
+                          if (c.startsWith('failed: ')) return `Couldn’t check whether ${who} is done (${c.slice(8)}).`;
                           return `${who} isn’t done${taken.pr ? ` (PR #${taken.pr.number} open)` : ' (no PR yet)'}.`;
                         })()}
                       </>
@@ -342,7 +342,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
       </div>
       {parking && (
         <ConfirmDialog
-          title={doneOf(parking.holder) ? `${parking.holder.ticket ?? parking.holder.title} is done: start here?` : `Park ${parking.holder.ticket ?? parking.holder.title}’s agent and start here?`}
+          title={doneOf(parking.holder) ? `${parking.holder.ticket ?? parking.holder.title} is done. Start here?` : `Park ${parking.holder.ticket ?? parking.holder.title}’s agent and start here?`}
           yes={doneOf(parking.holder) ? 'Start here' : 'Park it and start'}
           close={() => setParking(null)}
           confirm={async () => {
@@ -360,7 +360,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
             {parking.holder.ticket ?? parking.holder.title}’s agent stops working in {parking.repo.name}, and this one starts there on a branch of its own.
           </p>
           <ul className="small">
-            {doneOf(parking.holder) && <li>It’s done: {doneOf(parking.holder)}.</li>}
+            {doneOf(parking.holder) && <li>It’s done because {doneOf(parking.holder)}.</li>}
             {parking.holder.terminal && <li>Its Claude is closed. The conversation is saved.</li>}
             <li>It keeps its branch, commits{parking.holder.pr ? ` and PR #${parking.holder.pr.number}` : ''}. Resume it later and it gets a worktree of its own; or move it back to a checkout.</li>
             <li>Its work in {parking.repo.name} must be committed: if it isn’t, nothing happens and you’re told which files.</li>
