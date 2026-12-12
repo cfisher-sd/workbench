@@ -118,6 +118,8 @@ export interface EnvironmentInfo {
   heads: string[];
   /** Files changed (tracked only). */
   changes: number | null;
+  /** Its sparse-checkout patterns (`git sparse-checkout list`); null when it's a full checkout. */
+  sparse: string[] | null;
   unity: { project: string; open: boolean } | null;
   /** The server's solution, relative, if it has one. */
   solution: string | null;
@@ -126,4 +128,20 @@ export interface EnvironmentInfo {
   server: ServerProcess | null;
   /** Workbench's runs, newest first; a live one is building or running in its terminal. */
   runs: ServerRun[];
+}
+
+/**
+ * What a checkout holds, in words, from its sparse-checkout patterns (null: a full checkout). Cone mode
+ * lists folders it has ("only Backend, Tools"); a pattern list that takes everything ("/*") and leaves
+ * some out says what's left out ("all but CubeUnity/Assets/Cards").
+ */
+export function sparseSummary(patterns: readonly string[] | null): string {
+  if (patterns === null) return 'Full checkout: the whole repo.';
+  const clean = (p: string) => p.replace(/^!?\/+/, '').replace(/\/+\*?$/, '');
+  if (patterns.some((p) => p.trim() === '/*')) {
+    const out = patterns.filter((p) => p.startsWith('!')).map(clean).filter(Boolean);
+    return out.length === 0 ? 'Full checkout: the whole repo.' : `Sparse checkout: all but ${out.join(', ')}.`;
+  }
+  const dirs = patterns.map(clean).filter(Boolean);
+  return dirs.length === 0 ? 'Sparse checkout: only the files at the root.' : `Sparse checkout: only ${dirs.join(', ')} (and the files at the root).`;
 }

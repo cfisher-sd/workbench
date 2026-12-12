@@ -307,12 +307,18 @@ files, so it doesn't move a thread along.
     draft if you tick it), then does Jira's part at once: the PR goes into the description as above, and
     the ticket moves to **Ready For Review** (or the nearest review status Jira offers) unless Jira says
     it's already in review, QA or done. It says what happened to each; a Jira step that fails doesn't
-    undo the PR. With a PR already open the button is **Push**, sending new commits. The agent panel has **Start agent**: pick a repo and **Start** makes a Claude
-    Code session on a branch of its own in a new worktree (so a thread's tickets can all run at once,
-    without touching each other), prompted with the ticket, the thread's description, where its folder
+    undo the PR. With a PR already open the button is **Push**, sending new commits. The agent panel has **Start agent**: a large card for each place the agent could work, two across,
+    each with its own Start. **Directly in <checkout>** (cube, cube2: each repo with a Unity project)
+    and **New worktree from <repo>** (the same repos; with none, each repo that makes worktrees). Each
+    card says whether that folder is a sparse checkout (and what it holds or leaves out, from git's
+    sparse-checkout list) or full, whether Unity can open it (and, for a checkout, whether it's open now),
+    what the checkout is on now and that its changes are stashed first, and a checkout another agent
+    works in says so and can't be started in. The last choice you started with is marked, and its
+    button lit. A repo that doesn't make worktrees yet offers **Turn on worktrees and start**, which
+    sets that in Settings → Agents first. Starting makes a Claude Code session on a branch of its own
+    (in a worktree, so a thread's tickets can all run at once without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents
-    tab's form for a branch or folders of your own. Beside the repo, **in a new worktree** can be changed
-    to **directly in <checkout>** (any repo with a Unity project): then the agent works on its branch in
+    tab's form for a branch or folders of your own. Directly in a checkout, the agent works on its branch in
     that checkout itself, not a worktree, so it can check its work in the Unity Editor you have open
     there (its standing rules tell it to stay on its branch, use Unity's `unity` CLI or a Unity MCP server
     to check prefab and component changes, and not stash or switch branches). The checkout's own changes

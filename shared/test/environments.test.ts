@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elapsedSeconds, parseEnvFile, parseRunConfig } from '../environments.ts';
+import { elapsedSeconds, parseEnvFile, parseRunConfig, sparseSummary } from '../environments.ts';
 
 const XML = `<component name="ProjectRunConfigurationManager">
   <configuration default="false" name="CubeService.Local (Shop RunLocal)" type="DotNetProject" factoryName=".NET Project">
@@ -44,5 +44,14 @@ describe('elapsedSeconds', () => {
     expect(elapsedSeconds('02:03:04')).toBe(7384);
     expect(elapsedSeconds('1-00:00:01')).toBe(86401);
     expect(elapsedSeconds('x')).toBeNull();
+  });
+});
+
+describe('sparseSummary', () => {
+  it('says what a checkout holds', () => {
+    expect(sparseSummary(null)).toBe('Full checkout: the whole repo.');
+    expect(sparseSummary(['/*', '!/CubeUnity/Assets/Cards/', '!/CubeUnity/Assets/Baked/Cards/', '/CubeUnity/Assets/Baked/Cards/*_01/'])).toBe('Sparse checkout: all but CubeUnity/Assets/Cards, CubeUnity/Assets/Baked/Cards.');
+    expect(sparseSummary(['Backend', 'Tools/'])).toBe('Sparse checkout: only Backend, Tools (and the files at the root).');
+    expect(sparseSummary([])).toBe('Sparse checkout: only the files at the root.');
   });
 });
