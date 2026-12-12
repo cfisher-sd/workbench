@@ -5,7 +5,7 @@ import type { Repo, Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
-import { go } from '../route.ts';
+import { go, showItem } from '../route.ts';
 import { ActivityChip } from '../views/AgentsView.tsx';
 import { keyOf } from './WorkList.tsx';
 import { useEnvironments } from '../views/EnvironmentsView.tsx';
@@ -277,7 +277,16 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                     ),
                     taken ? (
                       <>
-                        <strong className="warn-text">{taken.ticket ?? taken.title}’s agent works here now.</strong>{' '}
+                        <strong className="warn-text">
+                          {taken.itemId ? (
+                            <button type="button" className="link-btn inline holder-link" title={`Open ${taken.ticket ?? taken.title}`} onClick={() => showItem(taken.itemId!)}>
+                              {taken.ticket ?? taken.title}
+                            </button>
+                          ) : (
+                            (taken.ticket ?? taken.title)
+                          )}
+                          ’s agent works here now.
+                        </strong>{' '}
                         {(() => {
                           const c = checks[taken.id] ?? 'checking';
                           const who = taken.ticket ?? 'It';

@@ -1052,3 +1052,5 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .start-action { margin-top: auto; padding-top: 4px; }
 .start-action .btn { width: 100%; padding: 9px 14px; }
 .start-more { align-self: flex-start; }
+.start-facts .holder-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--brass); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.start-facts .holder-link:hover { color: var(--text); }

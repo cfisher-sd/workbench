@@ -313,7 +313,7 @@ files, so it doesn't move a thread along.
     card says whether that folder is a sparse checkout (and what it holds or leaves out, from git's
     sparse-checkout list) or full, whether Unity can open it (and, for a checkout, whether it's open now),
     what the checkout is on now and that its changes are stashed first, and a checkout another agent
-    works in says so. Opening it asks right then whether that agent is done (its PR from GitHub, its
+    works in says so (its ticket links to that work item). Opening it asks right then whether that agent is done (its PR from GitHub, its
     ticket from Jira) and frees the checkout if it is; if not, **Park <ticket>'s agent and start here**
     (asks first) parks it, closing its Claude (the conversation is saved), and starts this one there.
     **Done** means its PR is merged or closed, or its ticket is in Ready for QA (or done). An agent
