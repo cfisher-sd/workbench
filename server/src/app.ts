@@ -85,6 +85,8 @@ export interface AppOptions {
   fetchImpl?: typeof fetch;
   /** What runs as `claude` in a session's terminal. Tests pass a stand-in script. */
   claudeBin?: string;
+  /** How long a checkout's files must be quiet before its server restarts for them (tests shorten it). */
+  settleMs?: number;
   /** Where Claude Code keeps conversations (~/.claude/projects); tests use their own. */
   claudeProjects?: string;
   /** What runs sd-code-review: tests use a stand-in. */
@@ -151,6 +153,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   await items.ticketsToWork();
   // Frees checkouts whose agent is done; set once the agents are up (Jira can change before then).
   let freeDoneCheckouts: () => void = () => undefined;
+  // Restarts a checkout's server when an agent takes it; set once the environments are up.
+  let noticeClaims: (sessions: readonly Session[]) => void = () => undefined;
   jira = new JiraService({
     db,
     settings: () => settings.get(),
@@ -308,6 +312,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       wrapMerged(sessions);
       prsToTickets(sessions);
       freeDoneCheckouts();
+      noticeClaims(sessions);
     },
     // A turn's clarifications go to its ticket as one comment.
     turnEnded: (s) => void ticketNotes.post(s.id),
@@ -399,7 +404,26 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.addHook('onClose', async () => hub.closeAll());
   // Claude's terminals end (each saves its conversation), then the database closes: nothing writes after.
   // Environments: cube, cube2 and the like, running their server (in the terminal host too).
-  const environments = new EnvironmentService({ db, git, terms, repos: () => settings.get().agents.repos });
+  const environments = new EnvironmentService({ db, git, terms, repos: () => settings.get().agents.repos, settleMs: opts.settleMs });
+  // A restart for changes waits while the agent working in that checkout is mid-turn.
+  environments.busy = (envId) => agents.list().some((s) => s.kind === 'agent' && s.inPlace && s.repoId === envId && s.terminal && s.activity === 'working');
+  // An agent taking a checkout (started or moved there, ready): its server restarts on that agent's branch.
+  const claims = new Map<string, string>();
+  noticeClaims = (sessions) => {
+    for (const s of sessions) {
+      const holds = s.kind === 'agent' && s.inPlace && s.status === 'ready';
+      if (!holds) {
+        claims.delete(s.id);
+        continue;
+      }
+      if (claims.get(s.id) === s.repoId) continue;
+      claims.set(s.id, s.repoId);
+      environments.schedule(s.repoId, `${s.ticket ?? s.title}’s agent took it`, { force: true });
+    }
+  };
+  // Those holding a checkout already aren't new claims.
+  for (const s of agents.list()) if (s.kind === 'agent' && s.inPlace && s.status === 'ready') claims.set(s.id, s.repoId);
+  app.addHook('onClose', async () => environments.close());
   // One handler for every terminal's end: a server run's, or a session's.
   terms.onExit((id, code) => (EnvironmentService.isTerm(id) ? environments.ended(id, code) : agents.ended(id, code)));
   // Terminals still running in the terminal host from before a restart are this Workbench's again.

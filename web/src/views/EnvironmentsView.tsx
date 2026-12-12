@@ -141,6 +141,14 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
               'Not running'
             )}
           </p>
+          {env.autoRestart && (
+            <p className={`small env-auto${env.autoRestart.error ? ' error-text' : ' muted'}`}>
+              {env.autoRestart.error
+                ? `Didn’t restart by itself ${since(env.autoRestart.at)} ago when ${env.autoRestart.why}, because ${env.autoRestart.error}.`
+                : `Restarted by itself ${since(env.autoRestart.at)} ago because ${env.autoRestart.why}.`}
+            </p>
+          )}
+          {!compact && <p className="small muted env-auto">When Workbench runs it, it restarts by itself when an agent takes {env.name}, and when its code or content changes (once the agent there finishes its turn).</p>}
           <div className="env-actions">
             {running ? (
               <button type="button" className="btn small danger-quiet" disabled={busy !== null} onClick={() => void doing('stop', () => api.stopServer(env.id))} title={env.server?.by === 'rider' ? 'Stops the server Rider is running, so you can run it here or again in Rider' : 'Stops the server'}>

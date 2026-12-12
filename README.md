@@ -638,6 +638,13 @@ commit when detached, and how many files are changed), and (the one a work item'
 shows in its inspector too, compact, until you hide it). Each card has a footer like the panels' (all
 footers are one height):
 
+- **Restarting by itself:** a server Workbench runs restarts (stopped, rebuilt, run again with the same
+  configuration) when an agent takes the checkout (started or moved there), and when the checkout's code
+  or content changes: Workbench watches the checkout, waits until it's been quiet a few seconds and the
+  agent working there has ended its turn, then restarts only if the commit, uncommitted changes or new
+  files (outside the Unity project) differ from what the server was started on, so build output, logs
+  and a file saved unchanged don't. The card says when it last did and why. One started in Rider or
+  elsewhere isn't Workbench's to restart: the card says so when an agent takes the checkout.
 - **Server:** whether the local server is running from that checkout, and who started it (here, in
   Rider, or elsewhere), with its pid and how long it's been up. **Run server** builds and runs it with
   one of Rider's run configurations from the repo (`Backend/.run/*.run.xml`: CubeService.Local, Shop

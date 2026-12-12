@@ -58,7 +58,7 @@ beforeEach(async () => {
   execFileSync('git', ['init', '-q', '-b', 'main', repoDir]);
   opened = [];
   others = [];
-  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, openSolution: async (f) => (opened.push(f), 'Rider') });
+  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, openSolution: async (f) => (opened.push(f), 'Rider'), settleMs: 300 });
   const repo: Repo = { id: 'cube', name: 'cube', path: repoDir, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: '', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: 'Backend/App.sln' };
   const settings = (await call('GET', '/api/settings')).json();
   await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo] } });
@@ -106,6 +106,41 @@ describe('environments', () => {
     expect(down.server).toBeNull();
     expect(down.runs[0]).toMatchObject({ config: 'App', live: false });
     expect(down.runs[0].endedAt).not.toBeNull();
+  });
+
+  it('restarts its server by itself when its code or content changes, or an agent takes it, not for noise', async () => {
+    const g = (...args: string[]) => execFileSync('git', ['-C', repoDir, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+    mkdirSync(path.join(repoDir, 'data'));
+    writeFileSync(path.join(repoDir, 'data', 'cards.json'), '{"a":1}\n');
+    writeFileSync(path.join(repoDir, '.gitignore'), '*.log\nbin/\n');
+    g('add', '.gitignore', 'data', 'Backend/App.sln');
+    g('commit', '-q', '-m', 'first');
+    await call('POST', '/api/environments/cube/server', { config: 'App' });
+    await until(async () => (await env()).server !== null);
+    const runs = async () => (await env()).runs.length;
+    expect(await runs()).toBe(1);
+
+    // Noise: build output and logs (and files changed back as they were) don't restart it.
+    writeFileSync(path.join(repoDir, 'Backend', 'Services', 'App', 'bin', 'out.dll'), 'x');
+    writeFileSync(path.join(repoDir, 'server.log'), 'hello\n');
+    writeFileSync(path.join(repoDir, 'data', 'cards.json'), '{"a":1}\n');
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(await runs()).toBe(1);
+    expect((await env()).autoRestart).toBeNull();
+
+    // Content changes: restarted, with the configuration it ran.
+    writeFileSync(path.join(repoDir, 'data', 'cards.json'), '{"a":2}\n');
+    await until(async () => (await runs()) === 2);
+    await until(async () => (await env()).server !== null);
+    expect((await env()).autoRestart).toMatchObject({ why: 'its code or content changed', error: null });
+    expect((await env()).runs[0]).toMatchObject({ config: 'App', live: true });
+
+    // An agent taking it: restarted whatever changed.
+    built.environments.schedule('cube', 'SNAP-1’s agent took it', { force: true });
+    await until(async () => (await runs()) === 3);
+    expect((await env()).autoRestart).toMatchObject({ why: 'SNAP-1’s agent took it', error: null });
+    await call('POST', '/api/environments/cube/server/stop');
+    await until(async () => (await env()).runs[0].live === false);
   });
 
   it('stops a server something else started (Rider, say), and says what a configuration needs', async () => {

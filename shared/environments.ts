@@ -128,6 +128,12 @@ export interface EnvironmentInfo {
   server: ServerProcess | null;
   /** Workbench's runs, newest first; a live one is building or running in its terminal. */
   runs: ServerRun[];
+  /**
+   * Its server restarts by itself when an agent takes the checkout, and when its code or content changes
+   * (once they settle, and once the agent there ends its turn). The last time it did, and why; or why it
+   * couldn't (started in Rider, say).
+   */
+  autoRestart: { at: string; why: string; error: string | null } | null;
 }
 
 /**

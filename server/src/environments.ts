@@ -2,8 +2,8 @@
 // things. The server runs from Rider's run configurations in the repo, in the terminal host (so it keeps
 // going while Workbench restarts), and can be stopped whoever started it, Rider included.
 
-import { randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import type { Repo } from '../../shared/agents.ts';
 import { elapsedSeconds, parseEnvFile, parseRunConfig, type EnvironmentInfo, type RunConfig, type ServerProcess, type ServerRun } from '../../shared/environments.ts';
@@ -33,6 +33,18 @@ interface Deps {
   now?: () => string;
   /** Stopping a server: how long it gets to exit before it's killed. */
   graceMs?: number;
+  /** How long a checkout's files must be quiet before its server restarts for them. */
+  settleMs?: number;
+}
+
+/** Folders whose changes never restart a server: git's, builds', editors', and the Unity client's (passed in). */
+const QUIET_DIRS = new Set(['.git', 'bin', 'obj', '.idea', '.vs', '.vscode', 'node_modules', 'Library', 'Temp', 'Logs']);
+function ignored(file: string, unityProject: string): boolean {
+  const parts = file.split(/[\\/]/);
+  if (parts.some((p) => QUIET_DIRS.has(p))) return true;
+  if (unityProject && (file === unityProject || file.startsWith(`${unityProject}/`))) return true;
+  const leaf = parts[parts.length - 1] ?? '';
+  return leaf === '.DS_Store' || leaf.endsWith('~') || leaf.endsWith('.swp') || leaf.endsWith('.log');
 }
 
 type RunRow = { id: string; env_id: string; config: string; started_at: string; ended_at: string | null; exit_code: number | null };
@@ -43,6 +55,16 @@ export class EnvironmentService {
   private readonly now: () => string;
   /** Git's answers per checkout for a few seconds: the tab asks often, and a big repo's status is slow. */
   private readonly gitCache = new Map<string, { at: number; branch: string | null; detached: boolean; heads: string[]; changes: number | null; sparse: string[] | null }>();
+
+  // Restarting by itself (see EnvironmentInfo.autoRestart).
+  private readonly auto = new Map<string, { at: string; why: string; error: string | null }>();
+  private readonly pending = new Map<string, { timer: NodeJS.Timeout | null; whys: Set<string>; force: boolean }>();
+  private readonly restarting = new Set<string>();
+  /** What each server was started on (see fingerprint), to tell real changes from noise. */
+  private readonly startedOn = new Map<string, string>();
+  private readonly watchers = new Map<string, FSWatcher>();
+  /** Set by the app: an agent working in the checkout is mid-turn, so a restart waits for its turn to end. */
+  busy: (envId: string) => boolean = () => false;
 
   constructor(deps: Deps) {
     this.deps = deps;
@@ -141,6 +163,7 @@ export class EnvironmentService {
   }
 
   async list(): Promise<EnvironmentInfo[]> {
+    this.watchAll();
     const servers = await this.servers();
     return Promise.all(
       this.envs().map(async (e): Promise<EnvironmentInfo> => {
@@ -160,6 +183,7 @@ export class EnvironmentService {
           configs: this.configs(e).map((c) => c.name),
           server: servers.find((s) => s.envId === e.id)?.proc ?? null,
           runs: this.runs(e.id),
+          autoRestart: this.auto.get(e.id) ?? null,
         };
       }),
     );
@@ -188,6 +212,8 @@ export class EnvironmentService {
       Object.assign(vars, parseEnvFile(readFileSync(f, 'utf8')));
     }
     Object.assign(vars, config.envs, { TERM: 'xterm-256color' });
+    this.watchAll();
+    this.startedOn.set(env.id, await this.fingerprint(env));
     const id = randomUUID();
     const startedAt = this.now();
     this.deps.db.run('INSERT INTO server_runs (id, env_id, config, started_at) VALUES (?, ?, ?, ?)', id, env.id, config.name, startedAt);
@@ -235,6 +261,115 @@ export class EnvironmentService {
         // Already gone.
       }
     }
+  }
+
+  /**
+   * Restarts the environment's server soon, if Workbench runs it: `force` (an agent took the checkout)
+   * whatever changed, else only if its code or content differs from what it was started on. Calls
+   * close together become one restart, after the checkout has been quiet for a few seconds and the agent
+   * working there has ended its turn.
+   */
+  schedule(envId: string, why: string, o: { force?: boolean } = {}): void {
+    const p = this.pending.get(envId) ?? { timer: null, whys: new Set<string>(), force: false };
+    if (p.timer) clearTimeout(p.timer);
+    p.whys.add(why);
+    p.force = p.force || o.force === true;
+    p.timer = setTimeout(() => void this.fire(envId), this.deps.settleMs ?? 5000);
+    p.timer.unref();
+    this.pending.set(envId, p);
+  }
+
+  private async fire(envId: string): Promise<void> {
+    const p = this.pending.get(envId);
+    if (!p) return;
+    if (this.restarting.has(envId) || this.busy(envId)) {
+      p.timer = setTimeout(() => void this.fire(envId), this.deps.settleMs ?? 5000);
+      p.timer.unref();
+      return;
+    }
+    this.pending.delete(envId);
+    this.restarting.add(envId);
+    try {
+      await this.restartFor(envId, [...p.whys], p.force);
+    } finally {
+      this.restarting.delete(envId);
+    }
+  }
+
+  private async restartFor(envId: string, whys: string[], force: boolean): Promise<void> {
+    const env = this.envs().find((e) => e.id === envId);
+    if (!env?.serverProject) return;
+    const why = whys.join(', ');
+    const live = this.deps.db.all<RunRow>('SELECT * FROM server_runs WHERE env_id = ? AND ended_at IS NULL ORDER BY started_at DESC', envId).find((r) => this.deps.terms.has(TERM_PREFIX + r.id));
+    if (!live) {
+      // Not Workbench's to restart: say so when an agent took the checkout.
+      const proc = (await this.servers()).find((s) => s.envId === envId)?.proc;
+      if (proc && force) this.auto.set(envId, { at: this.now(), why, error: `it was started ${proc.by === 'rider' ? 'in Rider' : 'outside Workbench'}, so restart it there` });
+      return;
+    }
+    if (!force && (await this.fingerprint(env)) === this.startedOn.get(envId)) return;
+    try {
+      await this.stop(envId);
+      await this.start(envId, live.config);
+      this.auto.set(envId, { at: this.now(), why, error: null });
+    } catch (err) {
+      this.auto.set(envId, { at: this.now(), why, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /**
+   * The checkout's code and content as they are: its commit, its uncommitted changes and its new files
+   * (with when each was last written), leaving out the Unity client.
+   */
+  private async fingerprint(env: Repo): Promise<string> {
+    const g = this.deps.git;
+    const only = ['--', '.', ...(env.unityProject ? [`:(exclude)${env.unityProject}`] : [])];
+    const [head, diff, added] = await Promise.all([
+      g.git(env.path, ['rev-parse', 'HEAD']).catch(() => ''),
+      g.git(env.path, ['diff', 'HEAD', '--binary', ...only], 2 * 60_000).catch(() => ''),
+      g.git(env.path, ['ls-files', '--others', '--exclude-standard', ...only], 60_000).catch(() => ''),
+    ]);
+    const h = createHash('sha1').update(head).update(diff);
+    for (const f of added.split('\n').filter(Boolean).slice(0, 2000)) {
+      let at = 0;
+      try {
+        at = statSync(path.join(env.path, f)).mtimeMs;
+      } catch {
+        // Gone again.
+      }
+      h.update(`${f}\0${at}\n`);
+    }
+    return h.digest('hex');
+  }
+
+  /** Watches each checkout with a server for changes to its code or content (see schedule). */
+  private watchAll(): void {
+    for (const env of this.envs()) {
+      if (!env.serverProject || this.watchers.has(env.id) || !existsSync(env.path)) continue;
+      try {
+        const w = watch(env.path, { recursive: true }, (_event, file) => {
+          if (file && !ignored(String(file), env.unityProject)) this.schedule(env.id, 'its code or content changed');
+        });
+        w.on('error', () => {
+          w.close();
+          this.watchers.delete(env.id);
+        });
+        w.unref();
+        this.watchers.set(env.id, w);
+        // A server already running (from before Workbench restarted): what's there now is what it runs.
+        if (!this.startedOn.has(env.id)) void this.fingerprint(env).then((f) => this.startedOn.has(env.id) || this.startedOn.set(env.id, f));
+      } catch {
+        // Can't watch it (gone, say): changes there don't restart it.
+      }
+    }
+  }
+
+  /** Workbench is stopping: no more watching or restarting. */
+  close(): void {
+    for (const w of this.watchers.values()) w.close();
+    this.watchers.clear();
+    for (const p of this.pending.values()) if (p.timer) clearTimeout(p.timer);
+    this.pending.clear();
   }
 
   /** A run's terminal ended. */

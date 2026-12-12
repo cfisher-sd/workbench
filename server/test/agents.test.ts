@@ -233,11 +233,15 @@ describe('sessions', () => {
 
   it('works directly in a checkout when asked: its changes stashed, one agent at a time, never removed', async () => {
     writeFileSync(path.join(host, 'README.md'), 'mine\n');
+    // Taking the checkout restarts its server (once it's ready, and once).
+    const restarts: string[] = [];
+    built.environments.schedule = (envId, why, o) => void restarts.push(`${envId}: ${why}${o?.force ? ' (forced)' : ''}`);
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Tooltip', ticket: 'SNAP-5', inPlace: 'cube2' })).json();
     expect(s).toMatchObject({ worktree: host, inPlace: true, dirs: [], branch: 'cfish/snap-5-tooltip' });
     expect(s.prompt).toContain(`working directly in my cube2 checkout at ${host}`);
     await built.agents.settled();
     expect(built.agents.get(s.id)).toMatchObject({ status: 'ready', terminal: true });
+    expect(restarts).toEqual(['cube2: SNAP-5’s agent took it (forced)']);
     expect(git(host, 'branch', '--show-current').trim()).toBe('cfish/snap-5-tooltip');
     expect(git(host, 'stash', 'list')).toContain('workbench: before cfish/snap-5-tooltip');
     expect(readFileSync(path.join(host, 'README.md'), 'utf8')).toBe('root\n');
