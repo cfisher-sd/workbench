@@ -246,6 +246,16 @@ export class Git {
   }
 
   /** Takes a worktree away, keeping its branch. Refuses one with changes. */
+  /**
+   * Lets go of `branch` in the checkout at `dir` if it has it out, so a worktree can take it: detached at
+   * the same commit, so no file changes (an editor open on it notices nothing).
+   */
+  async release(dir: string, branch: string): Promise<boolean> {
+    if ((await this.git(dir, ['branch', '--show-current'])).trim() !== branch) return false;
+    await this.git(dir, ['switch', '--detach'], 5 * MIN);
+    return true;
+  }
+
   async dropWorktree(host: string, dest: string): Promise<void> {
     await this.git(host, ['worktree', 'remove', dest], 10 * MIN);
   }
@@ -268,23 +278,28 @@ export class Git {
    * folders (plus the repo's hooks folder) and the root's files are checked out, and Git LFS fetches only
    * what's in them. If any step fails, what this call made is taken away again.
    */
-  async addWorktree(repo: Repo, branch: string, dest: string, dirs: string[], step: (s: string) => void): Promise<void> {
+  async addWorktree(repo: Repo, branch: string, dest: string, dirs: string[], step: (s: string) => void, o: { existing?: boolean } = {}): Promise<void> {
     if (existsSync(dest)) throw new GitError(`${dest} already exists.`);
-    step(`Fetching origin/${repo.base}`);
-    await this.git(repo.path, ['fetch', 'origin', repo.base], 10 * MIN);
-    if (await this.hasBranch(repo.path, branch)) throw new GitError(`Branch ${branch} already exists.`);
-    const base = `origin/${repo.base}`;
+    // `existing`: the branch is there already (an agent's, coming back from a checkout); else it's made from origin/<base>.
+    const on = o.existing ? [dest, branch] : ['--no-track', '-b', branch, dest, `origin/${repo.base}`];
+    if (o.existing) {
+      if (!(await this.hasBranch(repo.path, branch))) throw new GitError(`Branch ${branch} isn’t in ${repo.path}.`);
+    } else {
+      step(`Fetching origin/${repo.base}`);
+      await this.git(repo.path, ['fetch', 'origin', repo.base], 10 * MIN);
+      if (await this.hasBranch(repo.path, branch)) throw new GitError(`Branch ${branch} already exists.`);
+    }
     let added = false;
     try {
       if (dirs.length === 0) {
         step('Checking out the worktree');
         added = true;
-        await this.git(repo.path, ['worktree', 'add', '--no-track', '-b', branch, dest, base], 60 * MIN);
+        await this.git(repo.path, ['worktree', 'add', ...on], 60 * MIN);
         return;
       }
       step('Creating the worktree');
       added = true;
-      await this.git(repo.path, ['worktree', 'add', '--no-checkout', '--no-track', '-b', branch, dest, base], 5 * MIN);
+      await this.git(repo.path, ['worktree', 'add', '--no-checkout', ...on], 5 * MIN);
       const hooks = await this.hooksDir(repo.path);
       const set = hooks && !dirs.some((d) => hooks === d || hooks.startsWith(`${d}/`)) ? [...dirs, hooks] : dirs;
       step(`Choosing folders: ${set.join(', ')}`);
@@ -294,7 +309,7 @@ export class Git {
     } catch (err) {
       if (added) {
         await this.quiet(repo.path, ['worktree', 'remove', '--force', dest]);
-        await this.quiet(repo.path, ['branch', '-D', branch]);
+        if (!o.existing) await this.quiet(repo.path, ['branch', '-D', branch]);
       }
       throw err;
     }

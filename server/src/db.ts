@@ -195,6 +195,8 @@ const MIGRATIONS: string[] = [
   `,
   // 13: an agent can work directly in a checkout (cube, cube2) instead of a worktree of its own.
   `ALTER TABLE sessions ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0;`,
+  // 14: an agent that left a checkout (done, or parked to free it) with no worktree made yet.
+  `ALTER TABLE sessions ADD COLUMN parked INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

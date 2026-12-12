@@ -149,6 +149,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
   // Tickets linked straight on threads and initiatives, from before work items, become their work items.
   await items.ticketsToWork();
+  // Frees checkouts whose agent is done; set once the agents are up (Jira can change before then).
+  let freeDoneCheckouts: () => void = () => undefined;
   jira = new JiraService({
     db,
     settings: () => settings.get(),
@@ -158,6 +160,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     onChange: (state) => {
       hub.publish({ type: 'jira', jira: state });
       updateTasksLight();
+      freeDoneCheckouts();
     },
   });
   await jira.load();
@@ -304,11 +307,45 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       setAgentLights(sessions);
       wrapMerged(sessions);
       prsToTickets(sessions);
+      freeDoneCheckouts();
     },
     // A turn's clarifications go to its ticket as one comment.
     turnEnded: (s) => void ticketNotes.post(s.id),
   });
   agents.load();
+  /**
+   * Why an agent working in a checkout is done with it, or null: its PR merged or closed, or its ticket in
+   * QA (or done). Then the checkout is freed for the next agent (once its Claude is closed).
+   */
+  const doneWhy = (s: Session): string | null => {
+    if (s.pr?.state === 'MERGED' || s.pr?.state === 'CLOSED') return `PR #${s.pr.number} is ${s.pr.state.toLowerCase()}`;
+    const t = s.ticket ? jiraSvc.get().tickets[s.ticket] : undefined;
+    if (t && !t.missing && (t.category === 'done' || ticketStage(t) === 'qa')) return `${s.ticket} is in ${t.status}`;
+    return null;
+  };
+  // Freed when it *becomes* done while working there (an agent moved in on purpose to fix a ticket in QA
+  // keeps it), at startup for any already done, or when another ticket asks (check-done). Owed until its
+  // Claude closes.
+  const lastWhy = new Map<string, string | null>();
+  const owed = new Set<string>();
+  const freeDone = (startup = false) => {
+    for (const x of agents.list()) {
+      if (x.kind !== 'agent' || !x.inPlace) {
+        lastWhy.delete(x.id);
+        owed.delete(x.id);
+        continue;
+      }
+      const why = doneWhy(x);
+      const before = lastWhy.get(x.id);
+      lastWhy.set(x.id, why);
+      if (!why) owed.delete(x.id);
+      // A new reason (not done before, or the PR merging while it fixed a ticket already in QA).
+      else if (startup || (before !== undefined && why !== before)) owed.add(x.id);
+    }
+    agents.releaseDone((x) => (owed.has(x.id) ? doneWhy(x) : null));
+  };
+  freeDoneCheckouts = () => freeDone();
+  freeDone(true);
   // Sessions whose pull request was already merged: only a merge seen from now on makes a wrap-up.
   const mergedSeen = new Set(agents.list().flatMap((s) => (s.pr?.state === 'MERGED' ? [s.id] : [])));
   function wrapMerged(sessions: readonly Session[]): void {
@@ -1417,6 +1454,20 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       }
     }
     return { session: s, opened, description, moved };
+  });
+  // Frees the checkout an agent works in for another (see Agents.park): closing its Claude if asked.
+  app.post<{ Params: { id: string }; Body: { closeClaude?: unknown } }>('/api/agents/sessions/:id/park', async (req) => agents.park(req.params.id, { closeClaude: req.body?.closeClaude === true }));
+  // Is the agent holding a checkout done with it? Asked now (its PR from GitHub, its ticket from Jira),
+  // when another ticket wants that checkout: if so it's freed, once its Claude is closed.
+  app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/check-done', async (req) => {
+    const s = agents.get(req.params.id);
+    await agents.refreshPr(s.id).catch(() => undefined);
+    if (s.ticket && (await jiraSvc.configured())) await jiraSvc.fresh(s.ticket).catch(() => undefined);
+    const now0 = agents.get(s.id);
+    if (now0.inPlace && doneWhy(now0)) owed.add(s.id);
+    freeDoneCheckouts();
+    const now = agents.get(s.id);
+    return { session: now, done: doneWhy(now) ?? (s.inPlace && !now.inPlace ? 'done' : null) };
   });
   app.post<{ Params: { id: string } }>('/api/agents/sessions/:id/pr/ask', async (req) => {
     agents.askForPr(req.params.id);

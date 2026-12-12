@@ -71,7 +71,13 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
           <h3>Agent</h3>
           <p className="small">
             Branch <code>{session.branch}</code>
-            {session.inPlace && <> · works directly in <strong>{repos.find((x) => x.id === session.repoId)?.name ?? session.worktree}</strong></>}
+            {session.inPlace && (
+              <>
+                {' '}
+                · works directly in <strong>{repos.find((x) => x.id === session.repoId)?.name ?? session.worktree}</strong> <ParkLink session={session} onError={onError} />
+              </>
+            )}
+            {session.parked && <> · parked: no folder until it’s resumed</>}
           </p>
           <Ship session={session} onError={onError} />
           {session.pr ? (
@@ -176,6 +182,43 @@ function Clarifications({ ticketKey }: { ticketKey: string }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * Frees the checkout the agent works in, for another ticket's agent: it keeps its branch, commits, PR and
+ * conversation, and gets a worktree when it's resumed. Asks first; closes its Claude if it's open.
+ */
+function ParkLink({ session, onError }: { session: Session; onError: (m: string | null) => void }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <button type="button" className="link-btn inline" onClick={() => setAsking(true)} title="Free the checkout for another agent">
+        park it
+      </button>
+      {asking && (
+        <ConfirmDialog
+          title="Park the agent?"
+          yes="Park it"
+          close={() => setAsking(false)}
+          confirm={async () => {
+            onError(null);
+            try {
+              await api.park(session.id, true);
+            } catch (err) {
+              onError(err instanceof Error ? err.message : String(err));
+            }
+          }}
+        >
+          <p>It stops working in the checkout, which is left as it is and free for another agent.</p>
+          <ul className="small">
+            {session.terminal && <li>Its Claude is closed. The conversation is saved.</li>}
+            <li>It keeps its branch, commits{session.pr ? ` and PR #${session.pr.number}` : ''}. Resume it and it gets a worktree of its own, or move it back.</li>
+            <li>Its work there must be committed first.</li>
+          </ul>
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 

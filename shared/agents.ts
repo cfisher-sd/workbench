@@ -93,6 +93,12 @@ export interface Session {
    * or removing it never removes the checkout.
    */
   inPlace: boolean;
+  /**
+   * It left the checkout it worked in (its PR done, its ticket in QA, or parked to free the checkout for
+   * another agent) and has no folder yet: `worktree` is where its worktree goes, made when it's resumed.
+   * Its branch, commits, PR and conversation are kept.
+   */
+  parked: boolean;
   /** Sparse folders, or empty for a full worktree. */
   dirs: string[];
   /** The initiative or task it's for, if any. */

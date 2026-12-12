@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { ConfirmDialog } from './ItemDialogs.tsx';
 import { sparseSummary } from '../../../shared/environments.ts';
 import type { Repo, Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
@@ -165,6 +166,7 @@ export function WorkAgentPane({ item, session, sessions, repos }: { item: Item; 
             ) : (
               <>
                 <p className="muted">{session.activityNote ?? 'Claude isn’t running.'}</p>
+                {session.parked && <p className="muted small">It’s parked, with no folder: Resume makes a worktree on its branch first. Or Move it to a checkout from the ticket.</p>}
                 <button type="button" className="btn primary" disabled={busy} onClick={() => void act(() => api.startClaude(session.id))}>
                   Resume
                 </button>
@@ -193,6 +195,23 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
   const trees = direct.length > 0 ? direct : repos.filter((r) => r.hostsWorktrees);
   // An agent already working in a checkout has it: one at a time.
   const holder = (r: Repo) => sessions.find((x) => x.kind === 'agent' && x.inPlace && x.repoId === r.id && x.status !== 'failed') ?? null;
+  // A checkout taken by another ticket's agent: asked now whether that one's done (its PR from GitHub,
+  // its ticket from Jira), which frees it if so. Once per holder while this is open.
+  const [checks, setChecks] = useState<Record<string, string>>({});
+  const holders = direct.map(holder).filter((x): x is Session => x !== null);
+  const holderIds = holders.map((h) => h.id).join(',');
+  useEffect(() => {
+    for (const h of holders) {
+      if (checks[h.id]) continue;
+      setChecks((c) => ({ ...c, [h.id]: 'checking' }));
+      api.checkDone(h.id).then(
+        (r) => setChecks((c) => ({ ...c, [h.id]: r.done ? `done: ${r.done}` : 'not done' })),
+        () => setChecks((c) => ({ ...c, [h.id]: 'not done' })),
+      );
+    }
+  }, [holderIds]);
+  const [parking, setParking] = useState<{ repo: Repo; holder: Session } | null>(null);
+  const [parked, setParked] = useState<string | null>(null);
   const closed = item.status !== 'open';
   const card = (key: string, cls: string, title: string, lead: string, facts: ReactNode[], action: ReactNode) => (
     <article key={key} className={`start-card ${cls}${last === key ? ' is-last' : ''}`}>
@@ -219,7 +238,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
             <p className="muted small">A Claude Code session on a branch of its own, starting from the ticket and what its thread knows. Pick where it works.</p>
           </div>
         </div>
-        {error && <p className="error small">{error}</p>}
+        {(parked ?? error) && <p className="error small">{parked ?? error}</p>}
         {direct.length > 0 && (
           <section className="start-group">
             <h4>Directly in a checkout · with your Unity Editor</h4>
@@ -251,14 +270,27 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                       'Its own changes are stashed first'
                     ),
                     taken ? (
-                      <strong className="warn-text">{taken.ticket ?? taken.title}’s agent works here now: one at a time.</strong>
+                      <>
+                        <strong className="warn-text">{taken.ticket ?? taken.title}’s agent works here now.</strong>{' '}
+                        {checks[taken.id] === 'checking'
+                          ? `Checking whether ${taken.ticket ?? 'it'}’s done…`
+                          : checks[taken.id]?.startsWith('done')
+                            ? `${taken.ticket ?? 'It'} is done (${checks[taken.id]!.slice(6)})${taken.terminal ? ', but its Claude is open' : ''}.`
+                            : `${taken.ticket ?? 'It'} isn’t done${taken.pr ? ` (PR #${taken.pr.number} ${taken.pr.state.toLowerCase()})` : ''}.`}
+                      </>
                     ) : (
                       'One agent at a time; don’t switch its branch while it works.'
                     ),
                   ],
-                  <button type="button" className={`btn${last === `in:${r.id}` ? ' primary' : ''}`} disabled={busy || closed || taken !== null} onClick={() => start(r, true)}>
-                    {taken ? `${r.name} is taken` : `Start in ${r.name}`}
-                  </button>,
+                  taken ? (
+                    <button type="button" className="btn" disabled={busy || closed || taken.status !== 'ready'} onClick={() => setParking({ repo: r, holder: taken })}>
+                      Park {taken.ticket ?? 'its'} agent and start here
+                    </button>
+                  ) : (
+                    <button type="button" className={`btn${last === `in:${r.id}` ? ' primary' : ''}`} disabled={busy || closed} onClick={() => start(r, true)}>
+                      Start in {r.name}
+                    </button>
+                  ),
                 );
               })}
             </div>
@@ -298,6 +330,32 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
           More choices (branch, folders) on the Agents tab
         </button>
       </div>
+      {parking && (
+        <ConfirmDialog
+          title={`Park ${parking.holder.ticket ?? parking.holder.title}’s agent and start here?`}
+          yes="Park it and start"
+          close={() => setParking(null)}
+          confirm={async () => {
+            setParked(null);
+            try {
+              await api.park(parking.holder.id, true);
+            } catch (err) {
+              setParked(err instanceof Error ? err.message : String(err));
+              return;
+            }
+            start(parking.repo, true);
+          }}
+        >
+          <p>
+            {parking.holder.ticket ?? parking.holder.title}’s agent stops working in {parking.repo.name}, and this one starts there on a branch of its own.
+          </p>
+          <ul className="small">
+            {parking.holder.terminal && <li>Its Claude is closed. The conversation is saved.</li>}
+            <li>It keeps its branch, commits{parking.holder.pr ? ` and PR #${parking.holder.pr.number}` : ''}. Resume it later and it gets a worktree of its own; or move it back to a checkout.</li>
+            <li>Its work in {parking.repo.name} must be committed: if it isn’t, nothing happens and you’re told which files.</li>
+          </ul>
+        </ConfirmDialog>
+      )}
       <div className="pane-foot" aria-hidden="true">
         Agent
       </div>

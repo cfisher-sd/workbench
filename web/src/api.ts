@@ -154,6 +154,8 @@ export const api = {
   diff: (id: string, file: string) => request<{ text: string; cut: boolean }>('GET', `/api/agents/sessions/${encodeURIComponent(id)}/diff?file=${encodeURIComponent(file)}`),
   pushBranch: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/push`, {}),
   refreshPr: (id: string) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/pr/refresh`, {}),
+  park: (id: string, closeClaude: boolean) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/park`, { closeClaude }),
+  checkDone: (id: string) => request<{ session: Session; done: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/check-done`, {}),
   ship: (id: string, draft: boolean) =>
     request<{
       session: Session;

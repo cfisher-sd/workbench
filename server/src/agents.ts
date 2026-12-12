@@ -57,6 +57,7 @@ interface Row {
   kind: Session['kind'];
   day: string | null;
   in_place: number;
+  parked: number;
 }
 
 function fromRow(r: Row): Session {
@@ -81,6 +82,7 @@ function fromRow(r: Row): Session {
     branch: r.branch,
     worktree: r.worktree,
     inPlace: r.in_place === 1,
+    parked: r.parked === 1,
     dirs,
     itemId: r.item_id,
     workItemId: r.work_item_id,
@@ -164,11 +166,11 @@ export class AgentService {
   private write(s: Session): void {
     if (this.stopping) return;
     this.deps.db.run(
-      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind, day, in_place)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind, day, in_place, parked)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET title = excluded.title, status = excluded.status, note = excluded.note, started_at = excluded.started_at, updated_at = excluded.updated_at, pr = excluded.pr,
-         repo_id = excluded.repo_id, worktree = excluded.worktree, dirs = excluded.dirs, in_place = excluded.in_place`,
-      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind, s.day, s.inPlace ? 1 : 0,
+         repo_id = excluded.repo_id, worktree = excluded.worktree, dirs = excluded.dirs, in_place = excluded.in_place, parked = excluded.parked`,
+      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind, s.day, s.inPlace ? 1 : 0, s.parked ? 1 : 0,
     );
     const i = this.sessions.findIndex((x) => x.id === s.id);
     this.sessions = i < 0 ? [...this.sessions, s] : this.sessions.map((x) => (x.id === s.id ? s : x));
@@ -205,6 +207,7 @@ export class AgentService {
       branch,
       worktree: place ? place.path : worktreePath(repo, branch),
       inPlace: place !== null,
+      parked: false,
       dirs,
       itemId: input.itemId ?? null,
       workItemId: input.workItemId ?? null,
@@ -266,6 +269,7 @@ export class AgentService {
       dirs: [],
       itemId: input.itemId,
       inPlace: false,
+      parked: false,
       workItemId: null,
       ticket: null,
       prompt: input.prompt,
@@ -336,6 +340,8 @@ export class AgentService {
    * conversation moved, so Resume carries on there.
    */
   async moveIn(id: string, repoId: string): Promise<{ session: Session; previous: string; stashed: string | null }> {
+    const parked = this.get(id);
+    if (parked.parked) return this.moveParkedIn(parked, this.repo(repoId));
     const s = this.workable(id);
     if (s.inPlace) throw new AgentError(400, 'It already works in a checkout.');
     const place = this.repo(repoId);
@@ -363,6 +369,92 @@ export class AgentService {
     return { session, ...r };
   }
 
+  /** A parked agent back into a checkout: its branch is there already, or fetched from its repo's. */
+  private async moveParkedIn(s: Session, place: Repo): Promise<{ session: Session; previous: string; stashed: string | null }> {
+    if (s.kind !== 'agent' || s.status !== 'ready') throw new AgentError(400, 'It can’t move now.');
+    this.checkoutFree(place, s.id);
+    const host = this.repo(s.repoId);
+    const sameRepo = realPath(host.path) === realPath(place.path) || (await this.gitCall(this.deps.git.sameRepo(host.path, place.path)));
+    const r = await this.gitCall(this.deps.git.workIn(place.path, s.branch, sameRepo ? {} : { source: host.path }, () => undefined));
+    this.moveConversation(s, place.path);
+    const session = this.patch(s.id, { worktree: place.path, repoId: place.id, inPlace: true, parked: false, dirs: [] });
+    return { session, ...r };
+  }
+
+  /**
+   * Frees the checkout the agent works in, touching nothing there: the agent keeps its branch, commits,
+   * PR and conversation, with no folder until it's resumed (then a worktree is made for it) or moved into
+   * a checkout again. Refused while there are uncommitted changes in the checkout, and while Claude runs
+   * unless `closeClaude` (its conversation is saved).
+   */
+  async park(id: string, o: { closeClaude?: boolean } = {}): Promise<Session> {
+    const s = this.workable(id);
+    if (!s.inPlace) throw new AgentError(400, 'It doesn’t work in a checkout.');
+    const changed = await this.gitCall(this.deps.git.dirty(s.worktree));
+    if (changed.length > 0) {
+      throw new AgentError(409, `${s.ticket ?? s.title}’s agent has ${changed.length} uncommitted change${changed.length === 1 ? '' : 's'} in ${this.repo(s.repoId).name} (${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', …' : ''}). Ask it to commit, or drop them, first.`);
+    }
+    if (this.deps.terms.has(id)) {
+      if (!o.closeClaude) throw new AgentError(409, 'Close Claude first.');
+      await this.hangUp(id);
+    }
+    return this.release(s);
+  }
+
+  /** Its checkout freed (see park), with no checks: for an agent that's done. */
+  private release(s: Session): Session {
+    const repo = this.repo(s.repoId);
+    return this.patch(s.id, { inPlace: false, parked: true, worktree: worktreePath(repo, s.branch), dirs: repo.sparse ? repo.defaultDirs : [] });
+  }
+
+  /**
+   * Frees each checkout whose agent is done (`done` says why, or null), once its Claude is closed: its
+   * PR merged or closed, or its ticket in QA. Nothing in the checkout changes; the next agent started
+   * there switches it to its own branch. Answers the ones freed.
+   */
+  releaseDone(done: (s: Session) => string | null): Session[] {
+    const freed: Session[] = [];
+    for (const s of this.sessions.filter((x) => x.kind === 'agent' && x.inPlace && x.status === 'ready' && !this.deps.terms.has(x.id))) {
+      const why = done(s);
+      if (why) freed.push(this.patch(this.release(s).id, { activityNote: `Left ${this.repo(s.repoId).name}: ${why}.` }));
+    }
+    return freed;
+  }
+
+  /** Gives a parked agent its worktree (in the background, as one is made at the start), then starts Claude. */
+  private unpark(id: string): Session {
+    const s = this.get(id);
+    const repo = this.repo(s.repoId);
+    const session = this.patch(id, { status: 'creating', note: 'Making its worktree' });
+    const step = (note: string) => void this.patch(id, { note });
+    const job = (async () => {
+      // The checkout it left may still have its branch out: let go of it (no files change there).
+      await this.deps.git.release(repo.path, s.branch);
+      await this.deps.git.addWorktree(repo, s.branch, s.worktree, s.dirs, step, { existing: true });
+    })()
+      .then(
+        () => {
+          this.moveConversation(s, s.worktree);
+          this.patch(id, { status: 'ready', note: null, parked: false });
+          try {
+            this.startTerminal(id);
+          } catch (err) {
+            this.patch(id, { activityNote: `Couldn’t start Claude: ${(err as Error).message}` });
+          }
+        },
+        (err: Error) => void this.patch(id, { status: 'ready', note: null, activityNote: `Its worktree couldn’t be made: ${err.message}` }),
+      )
+      .finally(() => this.creating.delete(job));
+    this.creating.add(job);
+    return session;
+  }
+
+  private async hangUp(id: string): Promise<void> {
+    this.deps.terms.hangup(id);
+    for (let i = 0; i < 50 && this.deps.terms.has(id); i++) await new Promise((r) => setTimeout(r, 100));
+    if (this.deps.terms.has(id)) throw new AgentError(409, 'Claude didn’t close. Close it in the terminal, then try again.');
+  }
+
   /** Waits for every worktree being made (tests, and shutdown). */
   async settled(): Promise<void> {
     await Promise.all([...this.creating]);
@@ -375,6 +467,8 @@ export class AgentService {
   startTerminal(id: string, size?: { cols: number; rows: number }): Session {
     const s = this.get(id);
     if (this.deps.terms.has(id)) return s;
+    // Parked: its worktree is made first, then Claude starts on its own.
+    if (s.parked && s.status === 'ready') return this.unpark(id);
     if (s.status !== 'ready') throw new AgentError(400, s.status === 'creating' ? 'Its worktree isn’t ready yet.' : 'This session failed to start. Remove it and try again.');
     if (!existsSync(s.worktree)) throw new AgentError(400, s.kind === 'chat' ? `Its folder is gone: ${s.worktree}` : `Its worktree is gone: ${s.worktree}`);
     const token = randomBytes(24).toString('hex');
@@ -515,6 +609,7 @@ export class AgentService {
     const s = this.get(id);
     if (s.kind === 'chat') throw new AgentError(400, 'A chat has no branch.');
     if (s.status !== 'ready') throw new AgentError(400, s.status === 'creating' ? 'Its worktree isn’t ready yet.' : 'This session failed to start.');
+    if (s.parked) throw new AgentError(400, 'It’s parked, with no folder of its own: Resume it (a worktree is made for it) or move it to a checkout first.');
     if (!existsSync(s.worktree)) throw new AgentError(400, `Its worktree is gone: ${s.worktree}`);
     return s;
   }
@@ -550,8 +645,10 @@ export class AgentService {
 
   /** Looks its pull request up on GitHub (one Claude opened is found too). */
   async refreshPr(id: string): Promise<Session> {
-    const s = this.workable(id);
-    const pr = await this.gitCall(this.deps.github.find(s.worktree, s.branch, this.now()));
+    const s = this.get(id);
+    // A parked agent has no folder: GitHub is asked from its repo's checkout.
+    const where = s.parked ? this.repo(s.repoId).path : this.workable(id).worktree;
+    const pr = await this.gitCall(this.deps.github.find(where, s.branch, this.now()));
     // A closed-and-gone lookup keeps the last one seen, so a merged PR stays merged.
     if (!pr && s.pr) return s;
     return this.patch(id, { pr });
@@ -588,7 +685,7 @@ export class AgentService {
 
   /** Checks every open pull request (a timer calls this). Errors are left for the next go. */
   async refreshOpenPrs(): Promise<void> {
-    for (const s of this.sessions.filter((x) => x.kind === 'agent' && x.pr?.state === 'OPEN' && x.status === 'ready' && existsSync(x.worktree))) {
+    for (const s of this.sessions.filter((x) => x.kind === 'agent' && x.pr?.state === 'OPEN' && x.status === 'ready' && (x.parked || existsSync(x.worktree)))) {
       try {
         await this.refreshPr(s.id);
       } catch {
@@ -603,11 +700,7 @@ export class AgentService {
    */
   async finish(id: string): Promise<{ note: string | null }> {
     if (this.get(id).kind === 'chat') throw new AgentError(400, 'A chat has nothing to finish. Remove it instead.');
-    if (this.deps.terms.has(id)) {
-      this.deps.terms.hangup(id);
-      for (let i = 0; i < 50 && this.deps.terms.has(id); i++) await new Promise((r) => setTimeout(r, 100));
-      if (this.deps.terms.has(id)) throw new AgentError(409, 'Claude didn’t close. Close it in the terminal, then try again.');
-    }
+    if (this.deps.terms.has(id)) await this.hangUp(id);
     return this.remove(id, { worktree: true, branch: true });
   }
 

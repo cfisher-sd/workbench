@@ -253,6 +253,55 @@ describe('sessions', () => {
     expect(git(host, 'branch', '--show-current').trim()).toBe('cfish/snap-5-tooltip');
   });
 
+  it('parks an agent to free its checkout, then gives it a worktree when it’s resumed', async () => {
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-7', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    const park = (closeClaude: boolean) => call('POST', `/api/agents/sessions/${s.id}/park`, { closeClaude });
+    expect((await park(false)).json().error).toMatch(/Close Claude first/);
+    writeFileSync(path.join(host, 'Backend', 'a.cs'), 'half done\n');
+    expect((await park(true)).json().error).toMatch(/SNAP-7’s agent has 1 uncommitted change in cube2 \(Backend\/a.cs\)/);
+    expect(built.agents.get(s.id).terminal).toBe(true);
+    git(host, 'commit', '-q', '-am', 'caret');
+
+    // Parked: Claude closed, cube2 left as it is (on its branch), free for another agent.
+    const parked = (await park(true)).json();
+    expect(parked).toMatchObject({ inPlace: false, parked: true, terminal: false, dirs: ['Backend'] });
+    expect(parked.worktree).toBe(path.join(`${host}-worktrees`, 'snap-7-caret'));
+    expect(git(host, 'branch', '--show-current').trim()).toBe(s.branch);
+    expect((await call('POST', `/api/agents/sessions/${s.id}/push`)).json().error).toMatch(/parked/);
+    const next = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Next', ticket: 'SNAP-8', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    expect(git(host, 'branch', '--show-current').trim()).toBe(next.branch);
+    await closeClaude(next.id);
+
+    // Resumed: a worktree on its own branch, with its commit, then Claude.
+    expect((await call('POST', `/api/agents/sessions/${s.id}/start`)).json()).toMatchObject({ status: 'creating', parked: true });
+    await built.agents.settled();
+    expect(built.agents.get(s.id)).toMatchObject({ status: 'ready', parked: false, inPlace: false, terminal: true });
+    expect(git(parked.worktree, 'branch', '--show-current').trim()).toBe(s.branch);
+    expect(git(parked.worktree, 'log', '-1', '--format=%s').trim()).toBe('caret');
+  });
+
+  it('frees a checkout by itself once its agent’s PR is merged or closed, and when another ticket asks', async () => {
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-9', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    writeFileSync(path.join(dir, 'gh-state'), JSON.stringify({ number: 9, url: 'https://github.com/o/r/pull/9', title: 'T', state: 'MERGED', isDraft: false }));
+    // Merged while Claude runs: it keeps cube2 until Claude closes.
+    await call('POST', `/api/agents/sessions/${s.id}/pr/refresh`);
+    expect(built.agents.get(s.id).inPlace).toBe(true);
+    await closeClaude(s.id);
+    expect(built.agents.get(s.id)).toMatchObject({ inPlace: false, parked: true, activityNote: 'Left cube2: PR #9 is merged.' });
+    expect(git(host, 'branch', '--show-current').trim()).toBe(s.branch);
+
+    // Asked from another ticket: a closed PR, seen now, frees it at once.
+    const t = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Other', ticket: 'SNAP-10', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    await closeClaude(t.id);
+    writeFileSync(path.join(dir, 'gh-state'), JSON.stringify({ number: 10, url: 'https://github.com/o/r/pull/10', title: 'T', state: 'CLOSED', isDraft: false }));
+    const r = (await call('POST', `/api/agents/sessions/${t.id}/check-done`)).json();
+    expect(r).toMatchObject({ done: 'PR #10 is closed', session: { inPlace: false, parked: true } });
+  });
+
   it('moves an agent from its worktree into a checkout, conversation and all', async () => {
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-6' })).json();
     await built.agents.settled();
