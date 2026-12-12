@@ -191,8 +191,8 @@ export class HostTerminals implements Terminals {
     if (this.running.has(id)) this.send({ op: 'resize', id, cols, rows });
   }
 
-  hangup(id: string): void {
-    if (this.running.has(id)) this.send({ op: 'signal', id, signal: 'SIGHUP' });
+  hangup(id: string, signal: 'SIGHUP' | 'SIGTERM' = 'SIGHUP'): void {
+    if (this.running.has(id)) this.send({ op: 'signal', id, signal });
   }
 
   live(): { id: string; meta: TermMeta }[] {

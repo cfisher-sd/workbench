@@ -324,7 +324,11 @@ files, so it doesn't move a thread along.
     its branch, commits, PR and conversation, with no folder: **Resume** makes it a worktree on its
     branch first (letting go of the branch in the checkout if it's still out there, detached at the same
     commit, so no files change), and **Move to <checkout>** puts it back in one. **park it** beside
-    "works directly in" on a ticket does the same by hand; work not yet committed there stops either. The last choice you started with is marked, and its
+    "works directly in" on a ticket does the same by hand; work not yet committed there stops either.
+    Closing Claude hangs it up as closing its window would, and tells it to quit if it's still there
+    a few seconds later (it saves as it goes). Each terminal remembers the folder it started in: while
+    an agent that left a checkout still has its Claude running there, nothing else starts or moves in,
+    and the card says so, with **Close <ticket> Claude**. The last choice you started with is marked, and its
     button lit. A repo that doesn't make worktrees yet offers **Turn on worktrees and start**, which
     sets that in Settings → Agents first. Starting makes a Claude Code session on a branch of its own
     (in a worktree, so a thread's tickets can all run at once without touching each other), prompted with the ticket, the thread's description, where its folder

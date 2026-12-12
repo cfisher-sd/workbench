@@ -351,7 +351,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     agents.releaseDone((x) => (owed.has(x.id) ? doneWhy(x) : null));
   };
   freeDoneCheckouts = () => freeDone();
-  freeDone(true);
   // Sessions whose pull request was already merged: only a merge seen from now on makes a wrap-up.
   const mergedSeen = new Set(agents.list().flatMap((s) => (s.pr?.state === 'MERGED' ? [s.id] : [])));
   function wrapMerged(sessions: readonly Session[]): void {
@@ -429,6 +428,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   terms.onExit((id, code) => (EnvironmentService.isTerm(id) ? environments.ended(id, code) : agents.ended(id, code)));
   // Terminals still running in the terminal host from before a restart are this Workbench's again.
   agents.adopt();
+  // Only once the terminals still running are taken back: one whose Claude is open keeps its checkout.
+  freeDone(true);
   environments.adopt();
   app.addHook('onClose', async () => agents.shutdown());
   app.addHook('onClose', async () => db.close());

@@ -256,6 +256,8 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
               {direct.map((r) => {
                 const env = envs?.find((e) => e.id === r.id);
                 const taken = holder(r);
+                // One that left with its Claude still open there: it would edit beside the next.
+                const stray = taken ? null : (sessions.find((x) => x.kind === 'agent' && x.parked && x.terminal && x.repoId === r.id) ?? null);
                 return card(
                   `in:${r.id}`,
                   'is-direct',
@@ -310,6 +312,17 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                           return `${who} isn’t done${taken.pr ? ` (PR #${taken.pr.number} open)` : ' (no PR yet)'}.`;
                         })()}
                       </>
+                    ) : stray ? (
+                      <strong className="warn-text">
+                        {stray.itemId ? (
+                          <button type="button" className="link-btn inline holder-link" title={`Open ${stray.ticket ?? stray.title}`} onClick={() => showItem(stray.itemId!)}>
+                            {stray.ticket ?? stray.title}
+                          </button>
+                        ) : (
+                          (stray.ticket ?? stray.title)
+                        )}
+                        ’s Claude still runs here, though its agent left. Close it before another starts.
+                      </strong>
                     ) : (
                       'One agent at a time; don’t switch its branch while it works.'
                     ),
@@ -317,6 +330,10 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                   taken ? (
                     <button type="button" className="btn" disabled={busy || closed || taken.status !== 'ready'} onClick={() => setParking({ repo: r, holder: taken })}>
                       {doneOf(taken) ? (taken.terminal ? `Close ${taken.ticket ?? 'its'} Claude and start here` : 'Start here') : `Park ${taken.ticket ?? 'its'} agent and start here`}
+                    </button>
+                  ) : stray ? (
+                    <button type="button" className="btn" disabled={busy || closed} title="Ends it. The conversation is saved; Resume carries on in a worktree." onClick={() => void api.closeClaude(stray.id).catch((e: Error) => setParked(e.message))}>
+                      Close {stray.ticket ?? 'its'} Claude
                     </button>
                   ) : (
                     <button type="button" className={`btn${last === `in:${r.id}` ? ' primary' : ''}`} disabled={busy || closed} onClick={() => (env?.changes ? setStarting(r) : start(r, true))}>

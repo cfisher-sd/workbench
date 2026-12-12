@@ -52,8 +52,8 @@ export class LocalTerminals implements Terminals {
     this.terms.get(id)?.term.resize(cols, rows);
   }
 
-  hangup(id: string): void {
-    this.terms.get(id)?.term.proc.kill('SIGHUP');
+  hangup(id: string, signal: 'SIGHUP' | 'SIGTERM' = 'SIGHUP'): void {
+    this.terms.get(id)?.term.proc.kill(signal);
   }
 
   live(): { id: string; meta: TermMeta }[] {

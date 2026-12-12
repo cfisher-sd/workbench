@@ -129,10 +129,16 @@ export class AgentService {
     /** Its Claude finished a turn (Stop), or ended (SessionEnd). */
     turnEnded?: (session: Session) => void;
     now?: () => Date;
+    /** How long Claude gets to end after a hang-up before it's told to quit, and again after that. */
+    hangupMs?: number;
   };
 
   constructor(deps: AgentService['deps']) {
     this.deps = deps;
+  }
+
+  private get hangupMs(): number {
+    return this.deps.hangupMs ?? 3000;
   }
 
   private now(): string {
@@ -331,7 +337,22 @@ export class AgentService {
     const there = realPath(place.path);
     const other = this.sessions.find((x) => x.id !== except && x.kind === 'agent' && x.status !== 'failed' && realPath(x.worktree) === there);
     if (other) throw new AgentError(409, `“${other.title}” already works in ${place.name}. Finish it or move it out first.`);
+    // An agent that left it with its Claude still open (that shouldn't happen, but did) would edit beside the next one.
+    const stray = this.claudesIn(place).find((x) => x.id !== except);
+    if (stray) throw new AgentError(409, `${stray.ticket ?? `“${stray.title}”`}’s Claude still runs in ${place.name}, though it left. Close it first.`);
     if (!existsSync(place.path)) throw new AgentError(400, `There’s no checkout at ${place.path}.`);
+  }
+
+  /** Agents whose Claude runs in this checkout now, by the folder it started in. */
+  private claudesIn(place: Repo): Session[] {
+    const there = realPath(place.path);
+    return this.deps.terms.live().flatMap(({ id, meta }) => {
+      const s = this.sessions.find((x) => x.id === id);
+      if (!s) return [];
+      // One started before terminals kept their folder: a parked agent's ran where it was parked from.
+      const cwd = meta.cwd ?? (s.parked ? this.repo(s.repoId).path : s.worktree);
+      return realPath(cwd) === there ? [s] : [];
+    });
   }
 
   /**
@@ -454,9 +475,19 @@ export class AgentService {
     return session;
   }
 
+  /**
+   * Closes Claude and waits for it to end: hung up as closing its window would, then, if it's still
+   * there after a few seconds (Claude doesn't always end on a hang-up), told to quit.
+   */
   private async hangUp(id: string): Promise<void> {
+    const gone = async (ms: number) => {
+      for (let i = 0; i < ms / 100 && this.deps.terms.has(id); i++) await new Promise((r) => setTimeout(r, 100));
+      return !this.deps.terms.has(id);
+    };
     this.deps.terms.hangup(id);
-    for (let i = 0; i < 50 && this.deps.terms.has(id); i++) await new Promise((r) => setTimeout(r, 100));
+    if (await gone(this.hangupMs)) return;
+    this.deps.terms.hangup(id, 'SIGTERM');
+    await gone(this.hangupMs);
     if (this.deps.terms.has(id)) throw new AgentError(409, 'Claude didn’t close. Close it in the terminal, then try again.');
   }
 
@@ -480,7 +511,7 @@ export class AgentService {
     this.tokens.set(id, token);
     const a = this.deps.settings();
     const script = writeLauncher({ dataDir: this.deps.dataDir, session: s, mode: s.kind === 'chat' ? a.chatPermissionMode : a.permissionMode, port: this.deps.port, token, claudeBin: this.deps.claudeBin, system: this.deps.standing?.(s) ?? null });
-    this.deps.terms.spawn(id, { file: '/bin/zsh', args: [script], cwd: s.worktree, env: { ...cleanEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor', WORKBENCH_SESSION: id }, cols: size?.cols, rows: size?.rows }, { token });
+    this.deps.terms.spawn(id, { file: '/bin/zsh', args: [script], cwd: s.worktree, env: { ...cleanEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor', WORKBENCH_SESSION: id }, cols: size?.cols, rows: size?.rows }, { token, cwd: s.worktree });
     // The first start sends the prompt, so Claude is working; a resume waits at the prompt for you.
     return this.patch(id, { terminal: true, activity: s.startedAt ? null : 'working', activityNote: null, activityAt: this.now(), startedAt: s.startedAt ?? this.now() });
   }
@@ -494,7 +525,7 @@ export class AgentService {
   /** Ends Claude as closing its window would: the conversation is saved, and Resume picks it up. */
   closeTerminal(id: string): void {
     this.get(id);
-    this.deps.terms.hangup(id);
+    void this.hangUp(id).catch(() => undefined);
   }
 
   /** The session whose running Claude holds this token (given to its hooks and connector); else refused. */
@@ -571,7 +602,10 @@ export class AgentService {
         continue;
       }
       this.tokens.set(id, meta.token);
-      if (!this.get(id).terminal) this.patch(id, { terminal: true, activityNote: null, activityAt: this.now() });
+      const s = this.get(id);
+      const left = s.parked && !s.inPlace ? this.repo(s.repoId) : null;
+      const note = left ? `Its Claude still runs in ${left.name}, which it left. Close it, then Resume to carry on in a worktree.` : null;
+      if (!s.terminal || note) this.patch(id, { terminal: true, activityNote: note, activityAt: this.now() });
     }
   }
 

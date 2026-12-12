@@ -100,7 +100,7 @@ describe('Workbench restarting with an agent running', () => {
   let fakeClaude: string;
   const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
   const start = () =>
-    buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, claudeProjects: path.join(dir, 'claude-projects'), ptyHost: { socket: sock, log: path.join(dir, 'host.log') } });
+    buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: path.join(dir, 'fake-gh'), claudeProjects: path.join(dir, 'claude-projects'), ptyHost: { socket: sock, log: path.join(dir, 'host.log') } });
 
   beforeEach(async () => {
     const origin = path.join(dir, 'origin');
@@ -113,6 +113,8 @@ describe('Workbench restarting with an agent running', () => {
     git(dir, 'clone', '-q', origin, host);
     fakeClaude = path.join(dir, 'fake-claude');
     writeFileSync(fakeClaude, '#!/bin/sh\necho "FAKE $*"\nwhile read line; do echo "got:$line"; done\n', { mode: 0o755 });
+    // Stands in for gh: every pull request is merged.
+    writeFileSync(path.join(dir, 'fake-gh'), `#!/bin/sh\necho '{"number":3,"url":"https://github.com/o/r/pull/3","title":"T","state":"MERGED","isDraft":false}'\n`, { mode: 0o755 });
     built = await start();
     const settings = (await call('GET', '/api/settings')).json();
     await call('PUT', '/api/settings', { ...settings, agents: { repos: [{ id: 'app', name: 'app', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '' }] } });
@@ -138,6 +140,25 @@ describe('Workbench restarting with an agent running', () => {
 
     await call('POST', `/api/agents/sessions/${s.id}/close`);
     await until(() => built.agents.get(s.id).terminal === false);
+    await built.agents.settled();
+    await built.app.close();
+  });
+
+  it('leaves a done agent in its checkout after a restart while its Claude is still open', async () => {
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'app', title: 'Stay', inPlace: 'app' })).json();
+    await built.agents.settled();
+    if (!built.agents.get(s.id).terminal) await call('POST', `/api/agents/sessions/${s.id}/start`);
+    await call('POST', `/api/agents/sessions/${s.id}/pr/refresh`);
+    expect(built.agents.get(s.id)).toMatchObject({ inPlace: true, pr: { state: 'MERGED' } });
+
+    await built.app.close();
+    built = await start();
+    expect(built.agents.get(s.id)).toMatchObject({ inPlace: true, terminal: true });
+
+    // Once Claude closes, it's freed.
+    await call('POST', `/api/agents/sessions/${s.id}/close`);
+    await until(() => built.agents.get(s.id).terminal === false);
+    expect(built.agents.get(s.id)).toMatchObject({ inPlace: false, parked: true });
     await built.agents.settled();
     await built.app.close();
   });

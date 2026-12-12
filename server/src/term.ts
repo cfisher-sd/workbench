@@ -42,6 +42,8 @@ export interface SpawnOptions {
 /** What the session's owner keeps with a terminal, so it can take it back after a restart: its hooks' token. */
 export interface TermMeta {
   token: string;
+  /** The folder it started in (none from older builds). */
+  cwd?: string;
 }
 
 export type TermEvent = { type: 'data'; data: string } | { type: 'exit'; code: number };
@@ -90,8 +92,11 @@ export interface Terminals {
   attach(id: string, listener: Listener): Promise<{ snapshot: string; detach: () => void } | null>;
   write(id: string, data: string): void;
   resize(id: string, cols: number, rows: number): void;
-  /** Hangs up, as closing a terminal window does: Claude Code saves the session and exits. */
-  hangup(id: string): void;
+  /**
+   * Hangs up, as closing a terminal window does: Claude Code saves the session and exits. `SIGTERM` for
+   * one that didn't (it saves as it goes, so nothing is lost).
+   */
+  hangup(id: string, signal?: 'SIGHUP' | 'SIGTERM'): void;
   /** Called once with whatever handles exits: each terminal's, when it ends (also ones that ended while the server was away). */
   onExit(handler: (id: string, code: number) => void): void;
   /** The terminals running now and what was kept with them: after a restart, the ones to take back. */

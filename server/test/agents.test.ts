@@ -47,7 +47,8 @@ beforeEach(async () => {
   makeRepos();
   // Stands in for claude: says how it was started, then echoes each line typed into it.
   fakeClaude = path.join(dir, 'fake-claude');
-  writeFileSync(fakeClaude, '#!/bin/sh\necho "FAKE $*"\nwhile read line; do echo "got:$line"; done\n', { mode: 0o755 });
+  // With an ignore-hup file there, it carries on through a hang-up, as Claude sometimes does.
+  writeFileSync(fakeClaude, `#!/bin/sh\n[ -f '${path.join(dir, 'ignore-hup')}' ] && trap '' HUP\necho "FAKE $*"\nwhile read line; do echo "got:$line"; done\n`, { mode: 0o755 });
   // Stands in for gh: logs its arguments; `pr create` makes PR #7, `pr view` shows whatever gh-state holds.
   fakeGh = path.join(dir, 'fake-gh');
   writeFileSync(
@@ -286,6 +287,35 @@ describe('sessions', () => {
     expect(built.agents.get(s.id)).toMatchObject({ status: 'ready', parked: false, inPlace: false, terminal: true });
     expect(git(parked.worktree, 'branch', '--show-current').trim()).toBe(s.branch);
     expect(git(parked.worktree, 'log', '-1', '--format=%s').trim()).toBe('caret');
+  });
+
+  it('parks an agent whose Claude doesn’t end on a hang-up, by telling it to quit', async () => {
+    writeFileSync(path.join(dir, 'ignore-hup'), '');
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Stubborn', ticket: 'SNAP-11', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    expect(built.agents.get(s.id).terminal).toBe(true);
+    // Past the launcher, into the stand-in's own HUP handling.
+    await new Promise((r) => setTimeout(r, 500));
+    const started = Date.now();
+    const r = await call('POST', `/api/agents/sessions/${s.id}/park`, { closeClaude: true });
+    // It outlasted the hang-up: told to quit after that.
+    expect(Date.now() - started).toBeGreaterThan(2500);
+    expect(r.json()).toMatchObject({ inPlace: false, parked: true, terminal: false });
+  }, 15000);
+
+  it('keeps a checkout from the next agent while one that left it still has Claude running there', async () => {
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Left', ticket: 'SNAP-12', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    expect(built.agents.get(s.id).terminal).toBe(true);
+    // However it came about: marked as gone from cube2 while its Claude still runs there.
+    (built.agents as unknown as { release: (x: unknown) => void }).release(built.agents.get(s.id));
+    const next = () => call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Next', ticket: 'SNAP-13', inPlace: 'cube2' });
+    const refused = await next();
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error).toBe('SNAP-12’s Claude still runs in cube2, though it left. Close it first.');
+    await closeClaude(s.id);
+    expect((await next()).statusCode).toBe(200);
+    await built.agents.settled();
   });
 
   it('frees a checkout by itself once its agent’s PR is merged or closed, and when another ticket asks', async () => {

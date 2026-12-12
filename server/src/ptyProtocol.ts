@@ -11,7 +11,7 @@ export type ToHost =
   | { op: 'snapshot'; req: number; id: string }
   | { op: 'write'; id: string; data: string }
   | { op: 'resize'; id: string; cols: number; rows: number }
-  | { op: 'signal'; id: string; signal: 'SIGHUP' | 'SIGKILL' }
+  | { op: 'signal'; id: string; signal: 'SIGHUP' | 'SIGTERM' | 'SIGKILL' }
   | { op: 'quit' };
 
 export type FromHost =
