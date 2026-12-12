@@ -1,3 +1,4 @@
+import { TicketType } from './TicketType.tsx';
 import { useEffect, useState } from 'react';
 import type { PullRequest, Repo, Session } from '../../../shared/agents.ts';
 import { ticketStage } from '../../../shared/work.ts';
@@ -35,7 +36,15 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
           ) : (
             key
           )}
-          {ticket && (ticket.missing ? ' · Jira can’t find it, or you can’t see it' : ` · ${ticket.issueType} · ${ticket.status} · ${ticket.assignee ?? 'unassigned'}`)}
+          {ticket &&
+            (ticket.missing ? (
+              ' · Jira can’t find it, or you can’t see it'
+            ) : (
+              <>
+                {' '}
+                <TicketType type={ticket.issueType} /> {ticket.status} · {ticket.assignee ?? 'unassigned'}
+              </>
+            ))}
         </p>
         {thread && (
           <p className="muted small">

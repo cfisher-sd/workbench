@@ -1,3 +1,4 @@
+import { TicketType } from './TicketType.tsx';
 import { useContext, useState, type DragEvent } from 'react';
 import { chatLight, type ChatLight } from '../../../shared/chatLights.ts';
 import { workSession, type Session } from '../../../shared/agents.ts';
@@ -20,7 +21,7 @@ const AGENT_LABEL: Record<ChatLight, string> = {
 /**
  * A thread's or initiative's Work: its work items as cards, one per Jira ticket, in buckets by the
  * ticket's status (To do, In progress, Done). Jira decides the bucket; drag a card within its bucket to
- * put them in your order. Each card shows the ticket's summary, then key, status and assignee (and its
+ * put them in your order. Each card shows the ticket's summary, then its type (a Bug's in red), key, status and assignee (and its
  * PR), with a dot for what its agent is doing; pressing one opens it, with its own agent. × takes it off
  * (the ticket stays in Jira).
  */
@@ -143,7 +144,10 @@ function WorkCard({
     >
       <button type="button" className="work-open" onClick={() => showItem(w.id)} title="Open it, with the agent">
         <span className="work-title">{known?.summary ?? w.title}</span>
-        <span className="artifact-where">{where}</span>
+        <span className="artifact-where">
+          {known && <TicketType type={known.issueType} />}
+          {where}
+        </span>
       </button>
       {light && <span className={`chat-dot light-${light}`} role="img" aria-label={AGENT_LABEL[light]} title={AGENT_LABEL[light]} />}
       <button type="button" className="check-remove work-remove" aria-label={`Take ${key} off`} title="Take it off (the ticket stays in Jira)" onClick={remove}>

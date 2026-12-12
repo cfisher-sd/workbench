@@ -1,3 +1,4 @@
+import { TicketType } from "./TicketType.tsx";
 import { useMemo, useState } from "react";
 import type { Item } from "../../../shared/items.ts";
 import type { JiraState, JiraTicket } from "../../../shared/jira.ts";
@@ -212,7 +213,7 @@ function InboxRow({
         </a>
         <span className="inbox-summary">{ticket.summary}</span>
         <span className="muted small">
-          {ticket.issueType} · {ticket.status}
+          <TicketType type={ticket.issueType} /> {ticket.status}
           {parent ? ` · in ${parent}` : ""}
         </span>
       </div>

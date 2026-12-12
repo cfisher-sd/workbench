@@ -283,7 +283,8 @@ files, so it doesn't move a thread along.
     status naming QA or testing, such as Ready for QA, In QA or Testing), **Done**. Jira decides the bucket
     (moving a card between buckets would change the ticket, so that's done in Jira); drag a card up or
     down within its bucket to put them in your order (a line shows where). Each card shows the summary,
-    then key · status · assignee (and its PR), with a dot for what its agent is doing, and lifts when you
+    then its type as a tag (a **Bug**'s red, as in the inspector and the Jira inbox), key · status ·
+    assignee (and its PR), with a dot for what its agent is doing, and lifts when you
     point at it; × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
     breadcrumbs end in its key; Escape goes back to the thread): its ticket, a note for the agent, and the
     agent's branch and PR. While the ticket is in review (a status naming review or PR, such as Ready For
