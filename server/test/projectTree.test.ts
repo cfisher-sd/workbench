@@ -160,9 +160,12 @@ describe('projects folder', () => {
     ]);
     expect(got.artifacts[0]!.at).toMatch(/^\d{4}-/);
     await expect(store.addLink(thread.id, { type: 'url', url: 'https://example.com/x', label: 'Again' })).rejects.toThrow('Already there');
-    // A project still keeps web links as links.
-    await store.addLink(proj.id, { type: 'url', url: 'https://example.com/p' });
-    expect(store.get(proj.id).links).toHaveLength(1);
+    // A project's web links are its artifacts too, in its own folder.
+    await store.addLink(proj.id, { type: 'url', url: 'https://example.com/p', label: 'Layout map' });
+    expect(store.get(proj.id).links).toEqual([]);
+    expect(store.get(proj.id).artifacts.map((a) => [a.file, a.title])).toEqual([['artifacts/Layout-map.md', 'Layout map']]);
+    store.recordArtifact(proj.id, { title: 'Published page', url: 'https://claude.ai/artifact/p1' });
+    expect(store.get(proj.id).artifacts.map((a) => a.title)).toContain('Published page');
 
     store.removeArtifact(thread.id, 'artifacts/example.com.md');
     expect(store.get(thread.id).artifacts.map((a) => a.title)).toEqual(['Budget sheet']);

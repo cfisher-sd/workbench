@@ -295,7 +295,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       const repo = settings.get().agents.repos.find((r) => realPath(r.path) === realPath(s.worktree));
       return chatRules(chatContext(item), home, { name: repo?.name ?? path.basename(s.worktree), path: s.worktree });
     },
-    // An artifact published from a chat about a thread or initiative is recorded in its folder.
+    // An artifact published from a chat about a project, thread or initiative is recorded in its folder.
     toolUsed: (s, b) => {
       // Its Claude opened a pull request: look it up now, so it reaches the ticket without waiting.
       const command = (b.tool_input as { command?: unknown } | undefined)?.command;

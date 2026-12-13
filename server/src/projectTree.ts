@@ -136,7 +136,7 @@ export class ProjectTree {
       files: files.list,
       fileInfo: files.info,
       taskList: this.taskListIn(rel),
-      artifacts: kind === 'project' ? [] : this.artifactsIn(rel),
+      artifacts: this.artifactsIn(rel),
       createdAt: created,
       updatedAt: updated,
       doneAt: f.status === 'open' ? null : (f.doneAt ?? updated),

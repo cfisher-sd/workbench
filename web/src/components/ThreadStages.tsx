@@ -215,7 +215,7 @@ function HeaderAdd({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 /** "Budget sheet https://…" → that link, named; a bare link → named after its site (by the server). */
-function webLink(text: string): LinkDraft | null {
+export function webLink(text: string): LinkDraft | null {
   const m = /(https?:\/\/\S+)/i.exec(text);
   if (!m) return null;
   const label = text.replace(m[1]!, '').trim();

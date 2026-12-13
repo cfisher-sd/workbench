@@ -197,16 +197,16 @@ Renaming an item renames its folder; moving it moves the folder with everything 
 Tracked tasks (below), and every item's history and flags, stay in the database.
 
 **Artifacts** are what a chat (or you) made somewhere else: a published claude.ai artifact, a Google
-Doc, a Confluence page. Each has a record in its thread's or initiative's `artifacts/` folder, one
+Doc, a Confluence page. Each has a record in its project's, thread's or initiative's `artifacts/` folder, one
 markdown file apiece: frontmatter with `title` and `url`, then a line or two on what it is. When a
-thread's or initiative's chat publishes a claude.ai artifact, Workbench writes its record itself, from
+project's, thread's or initiative's chat publishes a claude.ai artifact, Workbench writes its record itself, from
 the publish tool's answer (through the chat's PostToolUse hook): `artifacts/<title>.md`, once per link,
 retitled if it's republished under a new name. The chat is told to add the line on what it is, to
-record anything it makes elsewhere (a Google Doc, say) itself, and not to keep a copy of the page. Workbench lists them in a thread's **Exploration** and an initiative's **Artifacts**, each
+record anything it makes elsewhere (a Google Doc, say) itself, and not to keep a copy of the page. Workbench lists them in a thread's **Exploration**, an initiative's **Artifacts** and a project's **Links**, each
 its title (opening its link) and that line. Pointing at Exploration's header shows 📂, which opens the thread's folder in Finder. `artifacts/` is never read as an item, nor are its records
 listed as files.
 A web link added to a thread or initiative (**+** on Exploration's header opens a dialog: the link, and
-a name if you like) becomes one of its artifacts too, named from its address if you gave no name. A
+a name if you like), or to a project (**Add a link** under its Links) becomes one of its artifacts too, named from its address if you gave no name. A
 Jira ticket's link is named by its key, and shows the ticket's summary, with its key, status and
 assignee under it: Workbench fetches tickets that artifacts point at with the others (without linking
 them, so they don't close anything). Each other artifact shows the line on what it is, or else its site

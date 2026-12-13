@@ -12,7 +12,9 @@ import { reportTo } from '../useAction.ts';
 import { ItemIcon } from './ItemIcon.tsx';
 import { StageCounts } from './StageCounts.tsx';
 import { TaskList } from './TaskList.tsx';
-import { ThreadStages } from './ThreadStages.tsx';
+import { ThreadStages, webLink } from './ThreadStages.tsx';
+import { ArtifactList } from './ArtifactList.tsx';
+import { LinkDialog } from './ItemDialogs.tsx';
 import { ProjectSetupPanel } from './ProjectSetup.tsx';
 
 /**
@@ -71,12 +73,7 @@ export function Inspector({ item, items, sessions, onError, openFile, openEnv }:
               <AddChild parent={item} onError={onError} />
             </div>
           )}
-          {item.links.length > 0 && (
-            <section className="inspect-section">
-              <h3>Links</h3>
-              <LinkChips links={item.links} onRemove={(id) => void reportTo(onError)(api.removeLink(item.id, id))} />
-            </section>
-          )}
+          <ProjectLinks item={item} onError={onError} />
           <ProjectSetupPanel item={item} sessions={sessions} onError={onError} openEnv={openEnv ?? (() => undefined)} />
         </>
       ) : (
@@ -89,6 +86,39 @@ export function Inspector({ item, items, sessions, onError, openFile, openEnv }:
 
       {/* Tracked tasks (dated, Jira-linked, from the Tasks tab) are kept but not shown here for now. History is the tab under the inspector. */}
     </div>
+  );
+}
+
+/**
+ * A project's links: its artifacts (records in its artifacts/, what its chat publishes and links you add),
+ * then any links kept from before.
+ */
+function ProjectLinks({ item, onError }: { item: Item; onError: (m: string | null) => void }) {
+  const [adding, setAdding] = useState(false);
+  const act = reportTo(onError);
+  const none = item.artifacts.length + item.links.length === 0;
+  return (
+    <section className="inspect-section">
+      <h3>Links</h3>
+      <ArtifactList artifacts={item.artifacts} onRemove={(file) => void act(api.removeArtifact(item.id, file))} />
+      <LinkChips links={item.links} onRemove={(id) => void act(api.removeLink(item.id, id))} />
+      {none && <p className="muted small">Pages and docs about the project as a whole. What its chat publishes lands here too.</p>}
+      {item.path && (
+        <button type="button" className="btn small" onClick={() => setAdding(true)}>
+          Add a link
+        </button>
+      )}
+      {adding && (
+        <LinkDialog
+          title="Add a link"
+          close={() => setAdding(false)}
+          save={(url, name) => {
+            const link = webLink(name ? `${name} ${url}` : url);
+            return link ? api.addLink(item.id, link) : Promise.reject(new Error('That isn’t a web link (https://…).'));
+          }}
+        />
+      )}
+    </section>
   );
 }
 

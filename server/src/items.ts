@@ -356,10 +356,10 @@ export class ItemStore {
   }
 
   /** One change to a folder item's tasks.md (made if it isn't there): the item as it then reads. */
-  /** Records an artifact published from a thread's or initiative's chat in its folder's artifacts/ (once per link). */
+  /** Records an artifact published from a project's, thread's or initiative's chat in its folder's artifacts/ (once per link). */
   recordArtifact(id: string, found: { title: string; url: string }): void {
     const item = this.get(id);
-    if ((item.kind !== 'thread' && item.kind !== 'initiative') || !item.path) return;
+    if (item.kind === 'task' || !item.path) return;
     const home = this.tree.abs(item.path);
     const dir = path.join(home, ARTIFACTS_DIR);
     const records = existsSync(dir)
@@ -374,7 +374,7 @@ export class ItemStore {
     this.reload();
   }
 
-  /** Removes one of a thread's or initiative's artifacts: its record goes to the projects folder's .trash. */
+  /** Removes one of a project's, thread's or initiative's artifacts: its record goes to the projects folder's .trash. */
   removeArtifact(id: string, file: string): Item {
     const item = this.get(id);
     if (!item.path || !item.artifacts.some((a) => a.file === file) || !/^artifacts\/[^/\\]+\.md$/i.test(file)) throw new ItemError(404, 'No such artifact.');
@@ -430,8 +430,8 @@ export class ItemStore {
     const item = this.get(id);
     const link = makeLink(raw, randomUUID());
     if (!link) throw new ItemError(400, 'That isn’t a Jira key, a Jira or web link, or a session.');
-    // A web link on a thread or initiative is one of its artifacts: a record in its artifacts/.
-    if (link.type === 'url' && (item.kind === 'thread' || item.kind === 'initiative') && item.path) {
+    // A web link on a project, thread or initiative is one of its artifacts: a record in its artifacts/.
+    if (link.type === 'url' && item.kind !== 'task' && item.path) {
       if (item.artifacts.some((a) => a.url === link.url)) throw new ItemError(409, 'Already there.');
       // Named as you named it, else from its address.
       const named = raw && typeof raw === 'object' && typeof (raw as { label?: unknown }).label === 'string' && (raw as { label: string }).label.trim() !== '';
