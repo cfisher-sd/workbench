@@ -31,14 +31,18 @@ const newHard = (type: HardType): HardEnv => ({ id: '', type, name: '', path: ''
 const newFactory = (from: string): Factory => ({ id: '', type: 'worktrees', name: '', from, folder: '', limit: DEFAULT_LIMIT, sparse: [], presets: [] });
 
 /** The project's environments: its checkouts and worktree factories, added and edited here, saved to its environments.md. */
-export function ProjectEnvironmentsDialog({ project, close }: { project: Item; close: () => void }) {
+export function ProjectEnvironmentsDialog({ project, close, openId }: { project: Item; close: () => void; openId?: string }) {
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   useEffect(() => {
     api.projectEnvironments(project.id).then(
-      (p) => setDrafts(p.environments.map((e) => draftOf(e))),
+      (p) => {
+        const ds = p.environments.map((e) => draftOf(e));
+        setDrafts(ds);
+        if (openId) setOpen(ds.find((d) => d.env.id === openId)?.key ?? null);
+      },
       (e: Error) => setLoadError(e.message),
     );
   }, [project.id]);
@@ -227,7 +231,7 @@ function FactoryFields({ d, hard, refOf, set }: { d: Draft; hard: Draft[]; refOf
 }
 
 /** A project's environments in a line or two, with the button that edits them. */
-export function EnvironmentsSummary({ project, envs, onEdit }: { project: Item; envs: Environment[] | null; onEdit: () => void }) {
+export function EnvironmentsSummary({ project, envs, onEdit, onOpen }: { project: Item; envs: Environment[] | null; onEdit: () => void; onOpen?: (id: string) => void }) {
   return (
     <div className="setup-row setup-envs">
       <span className="muted small">Environments</span>
@@ -241,7 +245,18 @@ export function EnvironmentsSummary({ project, envs, onEdit }: { project: Item; 
             const f = factories(envs).find((x) => x.from === h.id);
             return (
               <li key={h.id}>
-                <strong>{h.name}</strong> <span className="muted small">{h.type === 'unity' ? 'Unity checkout' : 'web app'}{f ? `, and up to ${f.limit} worktrees of it` : ''}</span>
+                <button type="button" className="link-btn inline env-name" title={`Open ${h.name}`} onClick={() => onOpen?.(h.id)}>
+                  {h.name}
+                </button>{' '}
+                <span className="muted small">{h.type === 'unity' ? 'Unity checkout' : 'web app'}</span>
+                {f && (
+                  <>
+                    <span className="muted small">, and</span>{' '}
+                    <button type="button" className="link-btn inline small" title={`Open ${f.name}`} onClick={() => onOpen?.(f.id)}>
+                      up to {f.limit} worktrees of it
+                    </button>
+                  </>
+                )}
               </li>
             );
           })}

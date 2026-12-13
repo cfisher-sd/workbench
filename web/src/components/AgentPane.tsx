@@ -42,6 +42,8 @@ function ExploreIcon({ size = 40 }: { size?: number }) {
  */
 export function AgentPane({ item, chat, code = null }: { item: Item; chat: Session | null; code?: string | null }) {
   const planning = item.kind === 'initiative';
+  // A project's own chat, about it as a whole.
+  const whole = item.kind === 'project';
   const { busy, error, run: act } = useAction();
   const explore = () => act(() => api.openItemChat(item.id));
 
@@ -49,12 +51,14 @@ export function AgentPane({ item, chat, code = null }: { item: Item; chat: Sessi
     return (
       <div className="pane agent-pane unexplored">
         <button type="button" className="explore-slot" disabled={busy || item.status !== 'open'} onClick={() => void explore()}>
-          {planning ? <PlanIcon /> : <ExploreIcon />}
-          <span className="explore-label">{busy ? 'Starting Claude…' : planning ? 'Plan' : 'Explore'}</span>
+          {planning || whole ? <PlanIcon /> : <ExploreIcon />}
+          <span className="explore-label">{busy ? 'Starting Claude…' : whole ? 'Talk it over' : planning ? 'Plan' : 'Explore'}</span>
           <span className="muted small explore-hint">
             {item.status !== 'open'
-              ? `Reopen the ${item.kind} to ${planning ? 'plan' : 'explore'} it.`
-              : planning
+              ? `Reopen the ${item.kind} to ${whole ? 'talk it over' : planning ? 'plan' : 'explore'} it.`
+              : whole
+                ? `A chat with Claude ${code ? `in your ${code} checkout, with the project’s folder beside it,` : 'in the project’s folder,'} about the project as a whole: where it stands, what’s in it and what’s next. It can add initiatives and threads for you.`
+                : planning
                 ? `A chat with Claude ${code ? `in your ${code} checkout, with this initiative’s folder beside it,` : 'in this initiative’s folder,'} for shaping the work: where it stands, what’s missing, and splitting it into threads and sub-initiatives, which it can make for you.`
                 : `A chat with Claude ${code ? `in your ${code} checkout, where the code is, with this thread’s folder beside it` : 'in this thread’s folder'}: it reads what’s there, saves what’s worth keeping in the thread’s folder, keeps the description current, and can start new threads.`}
           </span>

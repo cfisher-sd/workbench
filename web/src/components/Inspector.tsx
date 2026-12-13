@@ -20,7 +20,7 @@ import { ProjectSetupPanel } from './ProjectSetup.tsx';
  * A thread or initiative: its tasks, then its stages (an initiative's children under its concept). An
  * initiative's importance sits in the row at the top; its history is the tab under the inspector.
  */
-export function Inspector({ item, items, sessions, onError, openFile }: { item: Item; items: Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
+export function Inspector({ item, items, sessions, onError, openFile, openEnv }: { item: Item; items: Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void; openEnv?: (id: string) => void }) {
   const under = folderChildren(items, item.id);
   return (
     <div className="inspect">
@@ -77,7 +77,7 @@ export function Inspector({ item, items, sessions, onError, openFile }: { item: 
               <LinkChips links={item.links} onRemove={(id) => void reportTo(onError)(api.removeLink(item.id, id))} />
             </section>
           )}
-          <ProjectSetupPanel item={item} onError={onError} />
+          <ProjectSetupPanel item={item} onError={onError} openEnv={openEnv} />
         </>
       ) : (
         <>

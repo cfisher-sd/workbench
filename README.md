@@ -364,10 +364,11 @@ files, so it doesn't move a thread along.
     a tracked task has a due date.
     Selecting a file (in the explorer or its details) shows the file's text; ← goes back to its thread.
     It reads again when the folder changes.
-  - **The agent**, a third panel, comes with a selected thread or initiative (with its own divider; the
-    inspector's width is kept too). Each has one chat with Claude, in its folder. Until it starts, the
+  - **The agent**, a third panel, comes with a selected project, thread or initiative (with its own divider; the
+    inspector's width is kept too, the same for all three). Each has one chat with Claude, in its folder. Until it starts, the
     panel is a dashed space: **Explore** for a thread (which then moves to exploration), **Plan** for an
-    initiative. From then on it's that chat's terminal, with Close, Resume and ⤢ to open it on
+    initiative, **Talk it over** for a project (about it as a whole: where it stands, what's in it and
+    what's next; new work it turns up goes inside the project). From then on it's that chat's terminal, with Close, Resume and ⤢ to open it on
     the Assistant tab, where it's listed like any chat (Esc in the terminal interrupts Claude). Claude is told to save what's worth keeping in
     the folder, keep the description (the body of `about.md`) current, and make new
     items with the connector's `add_item` (without asking). A thread's chat
@@ -462,6 +463,7 @@ Notes, if you like.
   project's checkout loses it to the project listed first.
 - **A project with none** can't start an agent (its Start agent says so, with **Add an environment**);
   its threads still chat, each in its own folder.
+- **In the project's inspector**, each environment's name opens it in the inspector in place of the project (‹ goes back): how it's set up, with **Edit**, the agent working in it, and its card as on the Environments tab; a factory's, the worktrees it has made, against its limit.
 - **Its first checkout is where its code is:** a thread's chat runs there, with the thread's folder added.
 - **Moving in from Settings:** a Workbench that had checkouts in Settings → Agents moves them, once, into
   the project their agents' work was in (Workbench's own checkout into a new **Workbench** project, as a

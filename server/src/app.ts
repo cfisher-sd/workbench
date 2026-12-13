@@ -1560,7 +1560,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   // A thread's or initiative's one chat, in its folder: made the first time, started (or resumed) if it isn't running.
   app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/items/:id/chat', async (req, reply) => {
     const item = items.get(req.params.id);
-    if (!hasOwnChat(item.kind)) return reply.code(400).send({ error: 'Only a thread or an initiative has a chat of its own.' });
+    if (!hasOwnChat(item.kind)) return reply.code(400).send({ error: 'Only a project, an initiative or a thread has a chat of its own.' });
     const { cols, rows } = req.body ?? {};
     const size = typeof cols === 'number' && typeof rows === 'number' ? { cols, rows } : undefined;
     const had = ownChat(agents.list(), item.id);

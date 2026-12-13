@@ -14,6 +14,7 @@ import { HistoryPanel } from './HistoryPanel.tsx';
 import { FileView, Inspector } from './Inspector.tsx';
 import { DeleteDialog, NewItemDialog, RenameDialog } from './ItemDialogs.tsx';
 import { RowMenu, type MenuEntry } from './RowMenu.tsx';
+import { EnvironmentInspector } from './EnvironmentInspector.tsx';
 
 /**
  * A project as two panels: on the left an explorer laid out like its folder (initiatives, their
@@ -85,6 +86,8 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
   );
 
   const lights = useMemo(() => chatLights(items, sessions), [items, sessions]);
+  // One of the project's environments, open in the inspector in place of the project's own.
+  const [envOpen, setEnvOpen] = useState<{ projectId: string; envId: string } | null>(null);
 
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
   // A thread or initiative gets a third panel, its agent: the inspector then has a width of its own.
@@ -161,8 +164,10 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
             ) : (
               shown.kind === 'task' ? (
                 <WorkInspector key={shown.id} item={shown} thread={items.find((i) => i.id === shown.parentId) ?? null} session={workSession(sessions, shown.id)} repos={repos} onError={setError} />
+              ) : shown.kind === 'project' && envOpen?.projectId === shown.id ? (
+                <EnvironmentInspector key={envOpen.envId} project={shown} envId={envOpen.envId} sessions={sessions} back={() => setEnvOpen(null)} />
               ) : (
-                <Inspector key={shown.id} item={shown} items={items} sessions={sessions} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} />
+                <Inspector key={shown.id} item={shown} items={items} sessions={sessions} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} openEnv={(envId) => setEnvOpen({ projectId: shown.id, envId })} />
               )
             )
           ) : (

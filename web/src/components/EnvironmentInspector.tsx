@@ -1,0 +1,179 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import type { Session } from '../../../shared/agents.ts';
+import type { Item } from '../../../shared/items.ts';
+import { factories, hardEnvs, type Environment, type Factory, type HardEnv } from '../../../shared/projectEnvs.ts';
+import { api } from '../api.ts';
+import { showItem } from '../route.ts';
+import { EnvCard, useEnvironments } from '../views/EnvironmentsView.tsx';
+import { ProjectEnvironmentsDialog, TYPE_NAME } from './ProjectEnvironments.tsx';
+
+/**
+ * One of a project's environments, in the inspector in place of the project's own (back goes to it): how
+ * it's set up, what's there now (its card, as on the Environments tab), and the agents working in it, or
+ * for a worktree factory, the worktrees it has made.
+ */
+export function EnvironmentInspector({ project, envId, sessions, back }: { project: Item; envId: string; sessions: readonly Session[]; back: () => void }) {
+  const [list, setList] = useState<Environment[] | null>(null);
+  const [editing, setEditing] = useState(false);
+  const { envs, error, act } = useEnvironments();
+  useEffect(() => {
+    if (editing) return;
+    void api.projectEnvironments(project.id).then(
+      (p) => setList(p.environments),
+      () => setList([]),
+    );
+  }, [project.id, project.updatedAt, editing]);
+  const env = list?.find((e) => e.id === envId) ?? null;
+  const factoryOf = (h: HardEnv) => (list ? factories(list).find((f) => f.from === h.id) ?? null : null);
+  return (
+    <div className="inspect env-inspect" data-context={`Environment ${env?.name ?? envId} of ${project.title}`}>
+      <div className="env-inspect-top">
+        <button type="button" className="link-btn inspect-back" onClick={back}>
+          ‹ {project.title}
+        </button>
+      </div>
+      {list === null ? (
+        <p className="muted small inspect-pad">Reading it…</p>
+      ) : !env ? (
+        <p className="muted inspect-pad">{project.title} has no environment called {envId} any more.</p>
+      ) : (
+        <>
+          <section className="inspect-section">
+            <div className="env-inspect-head">
+              <span className={`env-type type-${env.type}`}>{TYPE_NAME[env.type]}</span>
+              <h2>{env.name}</h2>
+              <button type="button" className="btn small" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            </div>
+            {env.type === 'worktrees' ? <FactoryFacts f={env} list={list} /> : <HardFacts e={env} factory={factoryOf(env)} />}
+          </section>
+          {error && <p className="error small inspect-pad">{error}</p>}
+          {env.type === 'worktrees' ? (
+            <FactoryNow f={env} list={list} sessions={sessions} />
+          ) : (
+            <>
+              <HoldersNow e={env} sessions={sessions} />
+              <section className="inspect-section">
+                <h3>Now</h3>
+                {envs === null ? <p className="muted small">Looking…</p> : (() => {
+                  const info = envs.find((x) => x.id === env.id);
+                  return info ? <EnvCard env={info} all={envs} act={act} compact /> : <p className="muted small">Its folder isn’t there.</p>;
+                })()}
+              </section>
+            </>
+          )}
+        </>
+      )}
+      {editing && <ProjectEnvironmentsDialog project={project} openId={envId} close={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+function HardFacts({ e, factory }: { e: HardEnv; factory: Factory | null }) {
+  return (
+    <dl className="env-facts">
+      <Fact label="Folder">
+        <code>{e.path}</code>
+      </Fact>
+      {e.type === 'unity' ? (
+        <>
+          <Fact label="Unity project">{e.unityProject || <span className="muted">none set</span>}</Fact>
+          <Fact label="Server">{e.serverProject ? <code>{e.serverProject}</code> : <span className="muted">none set</span>}</Fact>
+        </>
+      ) : (
+        <Fact label="Address">{e.url ? <a href={e.url} target="_blank" rel="noreferrer">{e.url}</a> : <span className="muted">none set</span>}</Fact>
+      )}
+      <Fact label="Tests">{e.test ? <code>{e.test}</code> : e.type === 'unity' && e.serverProject ? <span className="muted">dotnet test of the server</span> : <span className="muted">none</span>}</Fact>
+      <Fact label="Agents">{e.type === 'unity' ? 'One at a time, each on a branch of its own' : 'One at a time, on the branch it’s on'}</Fact>
+      <Fact label="Branches">
+        from origin/{e.base}
+        {e.prefix ? <>, named {e.prefix}…</> : null}
+      </Fact>
+      <Fact label="Worktrees">{factory ? `${factory.name}, up to ${factory.limit}` : <span className="muted">none made from it</span>}</Fact>
+    </dl>
+  );
+}
+
+function FactoryFacts({ f, list }: { f: Factory; list: Environment[] }) {
+  const from = hardEnvs(list).find((h) => h.id === f.from);
+  return (
+    <dl className="env-facts">
+      <Fact label="Of">{from ? from.name : f.from}</Fact>
+      <Fact label="At most">{f.limit} at once</Fact>
+      <Fact label="Made in">
+        <code>{f.folder || `${from?.path ?? f.from}-worktrees`}</code>
+      </Fact>
+      <Fact label="Folders">{f.sparse.length > 0 ? f.sparse.join(', ') : 'the whole repo'}</Fact>
+      {f.presets.length > 0 && <Fact label="Presets">{f.presets.map((p) => p.name).join(', ')}</Fact>}
+    </dl>
+  );
+}
+
+const who = (s: Session) => s.ticket ?? s.title;
+
+function AgentLink({ s }: { s: Session }) {
+  return s.itemId ? (
+    <button type="button" className="link-btn inline" onClick={() => showItem(s.itemId!)}>
+      {who(s)}
+    </button>
+  ) : (
+    <span>{who(s)}</span>
+  );
+}
+
+/** Who works in a checkout now. */
+function HoldersNow({ e, sessions }: { e: HardEnv; sessions: readonly Session[] }) {
+  const here = sessions.filter((s) => s.kind === 'agent' && s.inPlace && s.repoId === e.id && s.status !== 'failed');
+  return (
+    <section className="inspect-section">
+      <h3>Agent</h3>
+      {here.length === 0 ? (
+        <p className="muted small">No agent works here now.</p>
+      ) : (
+        <ul className="plain-list">
+          {here.map((s) => (
+            <li key={s.id}>
+              <AgentLink s={s} /> <span className="muted small">{s.terminal ? 'Claude open' : 'Claude closed'} · on {s.branch}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The worktrees a factory has made, each its agent's. */
+function FactoryNow({ f, list, sessions }: { f: Factory; list: Environment[]; sessions: readonly Session[] }) {
+  void list;
+  const made = sessions.filter((s) => s.kind === 'agent' && s.repoId === f.from && !s.inPlace && !s.parked && s.status !== 'failed');
+  return (
+    <section className="inspect-section">
+      <h3>
+        Worktrees · {made.length} of {f.limit}
+      </h3>
+      {made.length === 0 ? (
+        <p className="muted small">None now.</p>
+      ) : (
+        <ul className="plain-list">
+          {made.map((s) => (
+            <li key={s.id}>
+              <AgentLink s={s} /> <span className="muted small">{s.terminal ? 'Claude open' : 'Claude closed'} · {s.branch}</span>
+              {s.pr && <span className="muted small"> · PR #{s.pr.number} {s.pr.state.toLowerCase()}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small">Each one’s server and tests are on the Environments tab.</p>
+    </section>
+  );
+}

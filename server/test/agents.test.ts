@@ -622,6 +622,15 @@ describe('chats', () => {
     expect(c2).toMatchObject({ worktree: path.join(dir, 'data', 'projects', 'Notes-only'), dirs: [] });
   });
 
+  it('talks a project over as a whole, in its own folder', async () => {
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Kitchen' })).json();
+    const chat = (await call('POST', `/api/items/${proj.id}/chat`)).json();
+    expect(chat).toMatchObject({ kind: 'chat', itemId: proj.id, worktree: path.join(dir, 'data', 'projects', 'Kitchen') });
+    const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');
+    expect(rules).toContain('This is the project’s own chat, about the project as a whole');
+    expect(rules).toContain(`make a new item inside “Kitchen” (parentId ${proj.id})`);
+  });
+
   it('starts Claude in a folder with the item as context, and goes without touching anything', async () => {
     const settings = (await call('GET', '/api/settings')).json();
     await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, chatPermissionMode: 'plan' } });
@@ -684,7 +693,8 @@ describe('chats', () => {
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
     const init = (await call('POST', '/api/items', { kind: 'thread', title: 'Shop', parentId: proj.id })).json();
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Bundles', parentId: init.id })).json();
-    expect((await call('POST', `/api/items/${proj.id}/chat`)).statusCode).toBe(400);
+    const task = (await call('POST', '/api/items', { kind: 'task', title: 'Loose end', parentId: thread.id })).json();
+    expect((await call('POST', `/api/items/${task.id}/chat`)).statusCode).toBe(400);
     const chat = (await call('POST', `/api/items/${thread.id}/chat`)).json();
     expect(chat).toMatchObject({ kind: 'chat', itemId: thread.id, terminal: true, worktree: path.join(dir, 'data', 'projects', 'P', 'Shop', 'Bundles') });
     const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');

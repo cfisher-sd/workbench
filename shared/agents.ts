@@ -518,9 +518,9 @@ export function claudeProjectDir(folder: string): string {
   return folder.replace(/[^a-zA-Z0-9]/g, '-');
 }
 
-/** Whether an item has a chat of its own in the agent panel: a thread (to explore it) or an initiative (to plan it). */
+/** Whether an item has a chat of its own in the agent panel: a thread (to explore it), an initiative (to plan it), or a project (about it as a whole). */
 export function hasOwnChat(kind: string): boolean {
-  return kind === 'thread' || kind === 'initiative';
+  return kind === 'thread' || kind === 'initiative' || kind === 'project';
 }
 
 /** A work item's agent: the newest coding session (not a chat) started for it. */
@@ -622,12 +622,19 @@ export function chatRules(c: ChatContext, folder: string, code?: { name: string;
       'This is the initiative’s planning chat. Its job is shaping the work: where the initiative stands, what’s missing, and how it splits into threads (each a line of work to explore) and smaller initiatives. Each thread has its own chat for exploring it in depth, so don’t dig into one here: read the about.md and notes in the folders below this one to see where they stand, and write here only planning notes and this initiative’s description.',
     );
   }
-  if (c.kind === 'thread' || c.kind === 'initiative') {
+  if (c.kind === 'project') {
+    out.push(
+      '',
+      'This is the project’s own chat, about the project as a whole: where it stands, what’s in it (its initiatives and threads, each with a chat of its own for its detail), what’s next, and how it’s set up. Read the about.md and notes in the folders below this one to see where things stand, and write here only notes about the project itself.',
+      `When we turn up new work, don’t make folders yourself: use the workbench connector’s add_item to make a new item inside “${c.title}”${c.id ? ` (parentId ${c.id})` : ''}, with a short title and a description, and tell me what you made. A new item starts as a thread.`,
+    );
+  }
+  if (c.kind === 'thread' || c.kind === 'initiative' || c.kind === 'project') {
     out.push(
       '',
       `Its description is the body of about.md, below the frontmatter: a few lines on what this ${c.kind} is and where it stands. Keep it current as that becomes clearer; leave the longer material in the other files.`,
     );
-    if (c.id) {
+    if (c.id && c.kind !== 'project') {
       // An initiative's new work goes inside it; a thread's beside it, unless it's splitting this thread up.
       const beside = c.kind === 'thread' && c.parentRef && c.parentRef.kind !== 'project' ? c.parentRef : null;
       out.push(
@@ -637,7 +644,7 @@ export function chatRules(c: ChatContext, folder: string, code?: { name: string;
       );
     }
   }
-  if (c.kind === 'thread' || c.kind === 'initiative') out.push('', ...artifactRules(c));
+  if (c.kind !== 'task') out.push('', ...artifactRules(c));
   if (c.kind !== 'task') out.push('', ...taskRules(c, folder));
   return out.join('\n');
 }

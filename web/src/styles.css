@@ -1117,3 +1117,14 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .environments-page .env-cards { flex: 1 0 auto; min-height: 560px; }
 .environments-page .env-cards.worktrees { flex: none; min-height: 0; }
 .environments-page .env-cards.worktrees .env-card { overflow: visible; }
+
+/* An environment in the project's inspector. */
+.env-inspect-top { padding: 12px 16px 0; }
+.inspect-back { font-size: 13px; }
+.inspect-pad { padding: 0 16px; }
+.env-inspect-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.env-inspect-head h2 { margin: 0; font-size: 18px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.env-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.env-facts dt { color: var(--muted); }
+.env-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.env-name { font-weight: 600; }

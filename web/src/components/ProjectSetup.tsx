@@ -9,7 +9,7 @@ import { reportTo } from '../useAction.ts';
  * A project's setup: whether its work items are Jira tickets or its own (kept in its about.md), whether
  * quick add files here, and its environments (in its environments.md), edited in a dialog.
  */
-export function ProjectSetupPanel({ item, onError }: { item: Item; onError: (m: string | null) => void }) {
+export function ProjectSetupPanel({ item, onError, openEnv }: { item: Item; onError: (m: string | null) => void; openEnv?: (id: string) => void }) {
   const [envs, setEnvs] = useState<Environment[] | null>(null);
   const [editing, setEditing] = useState(false);
   useEffect(() => {
@@ -36,7 +36,7 @@ export function ProjectSetupPanel({ item, onError }: { item: Item; onError: (m: 
           <input type="checkbox" checked={setup.inbox} onChange={(e) => save({ ...setup, inbox: e.target.checked })} /> ⌘I files here (with where you were), not on the Workshop list
         </label>
       </div>
-      <EnvironmentsSummary project={item} envs={envs} onEdit={() => setEditing(true)} />
+      <EnvironmentsSummary project={item} envs={envs} onEdit={() => setEditing(true)} onOpen={openEnv} />
       {editing && <ProjectEnvironmentsDialog project={item} close={() => setEditing(false)} />}
     </section>
   );
