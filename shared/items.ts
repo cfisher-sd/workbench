@@ -167,6 +167,39 @@ export interface Item {
   titleSource: string | null;
   /** Something you should notice, like a reopen from Jira, until you acknowledge it. */
   flag: HistoryEntry | null;
+  /** A project's setup: how its work is tracked and where its agents work; null for anything else. */
+  setup: ProjectSetup | null;
+}
+
+/**
+ * How a project's work is done, kept in its `about.md`. `tickets`: its work items are Jira tickets, or
+ * its own (`none`: a title and notes, done when you say). `environments`: the checkouts (repo ids from
+ * Settings → Agents) its agents work in, the first being where its code lives (its chats run there);
+ * none set means every checkout with a Unity project, as before projects said.
+ */
+export interface ProjectSetup {
+  tickets: 'jira' | 'none';
+  environments: string[];
+}
+
+export function defaultSetup(): ProjectSetup {
+  return { tickets: 'jira', environments: [] };
+}
+
+export function cleanSetup(v: unknown): ProjectSetup {
+  const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const envs = Array.isArray(r.environments) ? r.environments.filter((e): e is string => typeof e === 'string' && /^[\w.-]{1,60}$/.test(e)) : [];
+  return { tickets: r.tickets === 'none' ? 'none' : 'jira', environments: [...new Set(envs)].slice(0, 20) };
+}
+
+/** The project an item sits in (itself, for a project); null if it's in none. */
+export function projectOf(items: readonly Item[], item: Item): Item | null {
+  let at: Item | undefined = item;
+  for (let i = 0; at && i < 50; i++) {
+    if (at.kind === 'project') return at;
+    at = at.parentId ? items.find((x) => x.id === at!.parentId) : undefined;
+  }
+  return null;
 }
 
 export interface ItemDraft {
@@ -180,7 +213,7 @@ export interface ItemDraft {
   links?: LinkDraft[];
 }
 
-export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'importance' | 'pinnedFirst' | 'reached' | 'stage'>>;
+export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'importance' | 'pinnedFirst' | 'reached' | 'stage' | 'setup'>>;
 
 export type Importance = 1 | 2 | 3;
 
@@ -283,6 +316,7 @@ export function normalizeItem(raw: unknown): Item | null {
     importance: cleanImportance(r.importance),
     pinnedFirst: r.pinnedFirst === true,
     reached: r.kind !== 'task' && r.kind !== 'project' ? cleanReached(r.reached) : null,
+    setup: r.kind === 'project' ? cleanSetup(r.setup) : null,
     stage: cleanStage(r.stage) ?? 'todo',
     path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
     files: r.kind === 'thread' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],

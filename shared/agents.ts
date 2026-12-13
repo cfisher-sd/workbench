@@ -38,6 +38,35 @@ export interface Repo {
   unityProject: string;
   /** The server's solution inside the checkout, like `Backend/CubeBackend.sln`, opened in Rider beside Unity when testing; empty for none. */
   serverProject: string;
+  /**
+   * A web app the checkout serves, by its address (`http://localhost:4646` for Workbench itself); empty
+   * for none. It makes the checkout an environment whose app is up or down.
+   */
+  appUrl: string;
+  /**
+   * An agent working directly in the checkout: `new` puts it on a branch of its own (the checkout's
+   * changes stashed first); `current` keeps the checkout's branch (`main`, say), for one-at-a-time work.
+   */
+  agentBranch: AgentBranch;
+}
+
+export type AgentBranch = 'new' | 'current';
+
+/** What kind of environment a checkout is, from what it has: a Unity project, a web app, or neither. */
+export type EnvKind = 'unity' | 'app' | 'plain';
+export function envKind(r: Pick<Repo, 'unityProject' | 'serverProject' | 'appUrl'>): EnvKind {
+  return r.unityProject || r.serverProject ? 'unity' : r.appUrl ? 'app' : 'plain';
+}
+
+/** A web app's address, or empty: http(s) only, without a trailing slash. */
+export function cleanAppUrl(v: unknown): string {
+  if (typeof v !== 'string' || !v.trim()) return '';
+  try {
+    const u = new URL(v.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href.replace(/\/+$/, '') : '';
+  } catch {
+    return '';
+  }
 }
 
 export interface AgentSettings {
@@ -275,6 +304,8 @@ function normalizeRepo(raw: unknown): Repo | null {
     presets,
     unityProject: cleanDirs([r.unityProject])[0] ?? '',
     serverProject: cleanDirs([r.serverProject])[0] ?? '',
+    appUrl: cleanAppUrl(r.appUrl),
+    agentBranch: r.agentBranch === 'current' ? 'current' : 'new',
   };
 }
 
@@ -347,7 +378,9 @@ export function sessionPrompt(opts: {
   if (kinds.other.length) lines.push('', 'Links:', ...kinds.other);
   lines.push(
     '',
-    opts.inPlace
+    opts.inPlace && opts.repo.agentBranch === 'current'
+      ? `You're working directly in my ${opts.repo.name} checkout at ${opts.worktree} (not a worktree), on its branch ${opts.branch} as it is: there's no branch of your own, and one agent works here at a time.`
+      : opts.inPlace
       ? `You're working directly in my ${opts.repo.name} checkout at ${opts.worktree} (not a worktree), on branch ${opts.branch}, made from origin/${opts.repo.base}.`
       : `You're in a git worktree of ${opts.repo.name} at ${opts.worktree}, on branch ${opts.branch}, made from origin/${opts.repo.base}.`,
   );
@@ -357,7 +390,9 @@ export function sessionPrompt(opts: {
     );
   }
   lines.push(
-    'Commit only on this branch, and work only inside this worktree. Don’t push or open a pull request unless I ask.',
+    opts.inPlace && opts.repo.agentBranch === 'current'
+      ? 'Work only inside this checkout. Commit (and push, if they say to) as the repo’s own instructions (CLAUDE.md) say.'
+      : 'Commit only on this branch, and work only inside this worktree. Don’t push or open a pull request unless I ask.',
     '',
     'Start by reading what’s relevant and telling me your plan, then wait for me to say go.',
   );
@@ -368,11 +403,12 @@ export function sessionPrompt(opts: {
  * Standing rules for an agent working directly in a checkout of mine (each time Claude starts, so one
  * moved in from a worktree gets them on Resume): it's my checkout, and Unity may have it open.
  */
-export function inPlaceRules(repo: Pick<Repo, 'name' | 'path' | 'unityProject'>, branch: string): string {
+export function inPlaceRules(repo: Pick<Repo, 'name' | 'path' | 'unityProject'> & Partial<Pick<Repo, 'agentBranch'>>, branch: string): string {
+  const shared = repo.agentBranch === 'current';
   const lines = [
     `You're working directly in my ${repo.name} checkout at ${repo.path}, on branch ${branch}: not a worktree of your own. It's the checkout I run and test in, so:`,
     `- Stay on ${branch}. Don't switch branches, stash, reset, or clean here: my editor and tools follow this checkout.`,
-    '- Commit your work on the branch as you go, as you would in a worktree.',
+    shared ? `- ${branch} is the checkout's own branch, not one made for you: commit (and push) as the repo's own instructions say.` : '- Commit your work on the branch as you go, as you would in a worktree.',
     `- If earlier in this conversation you worked in a worktree of your own, it's gone: I moved you here, with your commits. Use paths under ${repo.path} from now on.`,
   ];
   if (repo.unityProject) {

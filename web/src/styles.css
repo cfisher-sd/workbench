@@ -1078,3 +1078,9 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .linger-saved li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
 .linger-dialog { max-height: 60vh; overflow-y: auto; }
 .dialog:has(.linger-dialog) { max-width: 760px; }
+.project-setup .setup-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
+.project-setup .setup-row > .muted.small:first-child { min-width: 120px; }
+.project-setup .setup-envs { align-items: flex-start; }
+.project-setup ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.project-setup li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.project-setup .setup-envs > p { flex-basis: 100%; margin: 4px 0 0; }

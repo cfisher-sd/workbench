@@ -3,7 +3,7 @@ import { ConfirmDialog, Dialog } from './ItemDialogs.tsx';
 import { LingeringPanel } from './Lingering.tsx';
 import { sparseSummary } from '../../../shared/environments.ts';
 import type { Repo, Session } from '../../../shared/agents.ts';
-import type { Item } from '../../../shared/items.ts';
+import type { Item, ProjectSetup } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
 import { go, showItem } from '../route.ts';
@@ -109,7 +109,7 @@ export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) 
  * worktree of the repo you pick (so a thread's tickets can each have one running at once). Until then a
  * card per place it could work (see StartChoices); after, the session's terminal, with Close and Resume.
  */
-export function WorkAgentPane({ item, session, sessions, repos }: { item: Item; session: Session | null; sessions: readonly Session[]; repos: readonly Repo[] }) {
+export function WorkAgentPane({ item, session, sessions, repos, setup }: { item: Item; session: Session | null; sessions: readonly Session[]; repos: readonly Repo[]; setup: ProjectSetup | null }) {
   const { busy, error, run: act } = useAction();
   // The session started but the ticket didn't move: said under the terminal, not blocking anything.
   const [ticketError, setTicketError] = useState<string | null>(null);
@@ -130,7 +130,7 @@ export function WorkAgentPane({ item, session, sessions, repos }: { item: Item; 
     });
   };
 
-  if (!session) return <StartChoices item={item} repos={repos} sessions={sessions} busy={busy} error={error} last={last} start={start} />;
+  if (!session) return <StartChoices item={item} repos={repos} setup={setup} sessions={sessions} busy={busy} error={error} last={last} start={start} />;
 
   return (
     <div className="pane agent-pane">
@@ -189,11 +189,14 @@ export function WorkAgentPane({ item, session, sessions, repos }: { item: Item; 
  * (where your Unity Editor is), or in a new worktree from each repo (beside other agents). Each says what
  * the folder holds (sparse or full, from git), what's there now, and what starting does to it.
  */
-function StartChoices({ item, repos, sessions, busy, error, last, start }: { item: Item; repos: readonly Repo[]; sessions: readonly Session[]; busy: boolean; error: string | null; last: string; start: (repo: Repo, inPlace: boolean, enableWorktrees?: boolean) => void }) {
+function StartChoices({ item, repos, setup, sessions, busy, error, last, start }: { item: Item; repos: readonly Repo[]; setup: ProjectSetup | null; sessions: readonly Session[]; busy: boolean; error: string | null; last: string; start: (repo: Repo, inPlace: boolean, enableWorktrees?: boolean) => void }) {
   const { envs } = useEnvironments();
-  const direct = repos.filter((r) => r.unityProject);
+  // The project's own environments, if it names them: each a place to work directly, and a worktree
+  // from each that makes them. Else every checkout with a Unity project, as before projects said.
+  const named = setup && setup.environments.length > 0 ? setup.environments.flatMap((id) => repos.filter((r) => r.id === id)) : null;
+  const direct = named ?? repos.filter((r) => r.unityProject);
   // With Unity checkouts about (cube, cube2), their worktrees; other repos are under More choices.
-  const trees = direct.length > 0 ? direct : repos.filter((r) => r.hostsWorktrees);
+  const trees = named ? named.filter((r) => r.hostsWorktrees) : direct.length > 0 ? direct : repos.filter((r) => r.hostsWorktrees);
   // An agent already working in a checkout has it: one at a time.
   const holder = (r: Repo) => sessions.find((x) => x.kind === 'agent' && x.inPlace && x.repoId === r.id && x.status !== 'failed') ?? null;
   // A checkout taken by another ticket's agent: asked now whether that one's done (its PR from GitHub,
@@ -251,7 +254,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
         {(parked ?? error) && <p className="error small">{parked ?? error}</p>}
         {direct.length > 0 && (
           <section className="start-group">
-            <h4>Directly in a checkout · with your Unity Editor</h4>
+            <h4>{direct.some((r) => r.unityProject) ? 'Directly in a checkout · with your Unity Editor' : 'Directly in a checkout · one agent at a time'}</h4>
             <div className="start-grid">
               {direct.map((r) => {
                 const env = envs?.find((e) => e.id === r.id);
@@ -262,18 +265,34 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                   `in:${r.id}`,
                   'is-direct',
                   `Directly in ${r.name}`,
-                  `It works in your ${r.name} checkout itself, so it can check prefabs and scenes in the Unity Editor there.`,
+                  r.unityProject
+                    ? `It works in your ${r.name} checkout itself, so it can check prefabs and scenes in the Unity Editor there.`
+                    : `It works in your ${r.name} checkout itself${r.agentBranch === 'current' ? ', on the branch it’s on' : ''}, one agent at a time.`,
                   [
                     // A server from before it said can't tell sparse from full: don't guess.
-                    env && env.sparse !== undefined ? sparseSummary(env.sparse) : 'Looking at it…',
-                    env?.unity ? (
+                    env && env.sparse !== undefined ? sparseSummary(env.sparse) : envs && !env ? 'Your checkout as it is.' : 'Looking at it…',
+                    !r.unityProject ? (
+                      r.appUrl ? (
+                        <>
+                          Serves <code>{r.appUrl}</code>
+                          {env?.app && <strong className={env.app.up ? 'good' : ''}>{env.app.up ? ', up now' : ', not answering'}</strong>}
+                        </>
+                      ) : (
+                        'No Unity project or app.'
+                      )
+                    ) : env?.unity ? (
                       <>
                         Unity project {env.unity.project}: <strong className={env.unity.open ? 'good' : ''}>{env.unity.open ? 'open now' : 'not open'}</strong>
                       </>
                     ) : (
                       `Unity project ${r.unityProject}`
                     ),
-                    env?.branch ? (
+                    env?.branch && r.agentBranch === 'current' ? (
+                      <>
+                        Now on <code>{env.branch}</code>, where it works as it is: no branch of its own, nothing stashed
+                        {env.changes ? `, ${env.changes} uncommitted change${env.changes === 1 ? '' : 's'} there now.` : '.'}
+                      </>
+                    ) : env?.branch ? (
                       <>
                         Now on <code>{env.branch}</code>
                         {env.changes ? (
@@ -336,7 +355,7 @@ function StartChoices({ item, repos, sessions, busy, error, last, start }: { ite
                       Close {stray.ticket ?? 'its'} Claude
                     </button>
                   ) : (
-                    <button type="button" className={`btn${last === `in:${r.id}` ? ' primary' : ''}`} disabled={busy || closed} onClick={() => (env?.changes ? setStarting(r) : start(r, true))}>
+                    <button type="button" className={`btn${last === `in:${r.id}` ? ' primary' : ''}`} disabled={busy || closed} onClick={() => (env?.changes && r.agentBranch !== 'current' ? setStarting(r) : start(r, true))}>
                       Start in {r.name}
                     </button>
                   ),

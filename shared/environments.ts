@@ -120,7 +120,11 @@ export interface EnvironmentInfo {
   changes: number | null;
   /** Its sparse-checkout patterns (`git sparse-checkout list`); null when it's a full checkout. */
   sparse: string[] | null;
+  /** What kind it is: a Unity checkout (cube), one serving a web app (Workbench), or a plain one. */
+  kind: 'unity' | 'app' | 'plain';
   unity: { project: string; open: boolean } | null;
+  /** The web app it serves, and whether it answers now. */
+  app: { url: string; up: boolean } | null;
   /** The server's solution, relative, if it has one. */
   solution: string | null;
   /** Rider's run configurations for the server, by name. */

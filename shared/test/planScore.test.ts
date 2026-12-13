@@ -11,7 +11,7 @@ const OLD = '2026-11-01T00:00:00Z';
 
 const item = (p: Partial<Item>): Item => ({
   id: 'x', kind: 'task', title: 'T', notes: '', status: 'open', parentId: null, due: null, links: [], closedBy: null, importance: null, pinnedFirst: false, reached: null, stage: 'todo', path: null, files: [], taskList: [], artifacts: [], fileInfo: {},
-  createdAt: OLD, updatedAt: OLD, doneAt: null, history: [], titleSource: null, flag: null, ...p,
+  createdAt: OLD, updatedAt: OLD, doneAt: null, history: [], titleSource: null, flag: null, setup: null, ...p,
 });
 const ticket = (p: Partial<JiraTicket>): JiraTicket => ({
   key: 'SNAP-1', summary: 's', status: 'To Do', category: 'new', issueType: 'Story', level: 0, parent: null, assignee: null, mine: true, updated: OLD, url: 'u', priority: null, due: null, ...p,

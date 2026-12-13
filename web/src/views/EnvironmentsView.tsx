@@ -18,12 +18,12 @@ export function EnvironmentsView() {
   return (
     <section className="page environments-page">
       <h1>Environments</h1>
-      <p className="muted lead">Your checkouts, as places to run the server and Unity. Set a checkout’s server solution and Unity project in Settings → Agents.</p>
+      <p className="muted lead">Your checkouts, as places to run things: a server and Unity, or a web app. Set what each has in Settings → Agents.</p>
       {error && <p className="error">{error}</p>}
       {envs === null ? (
         <p className="muted">Looking…</p>
       ) : envs.length === 0 ? (
-        <p className="muted">No environments yet: give a checkout a server solution or a Unity project in Settings → Agents.</p>
+        <p className="muted">No environments yet: give a checkout a server solution, a Unity project or a web app in Settings → Agents.</p>
       ) : (
         <div className="env-cards">
           {envs.map((e) => (
@@ -208,6 +208,21 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
             <button type="button" className="btn small" disabled={busy !== null} onClick={() => void doing('unity', () => api.openEnvUnity(env.id))}>
               {env.unity.open ? 'Bring Unity forward' : busy === 'unity' ? 'Opening…' : 'Open in Unity'}
             </button>
+          </div>
+        </section>
+      )}
+
+      {env.app && (
+        <section className="env-section">
+          <h3>App</h3>
+          <p className="env-status">
+            <span className={`env-dot${env.app.up ? ' on' : ''}`} aria-hidden="true" />
+            {env.app.up ? 'Up' : 'Not answering'} <span className="muted">· {env.app.url}</span>
+          </p>
+          <div className="env-actions">
+            <a className="btn small" href={env.app.url} target="_blank" rel="noreferrer">
+              Open it
+            </a>
           </div>
         </section>
       )}

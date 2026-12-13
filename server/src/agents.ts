@@ -199,9 +199,12 @@ export class AgentService {
     const title = input.title.trim().replace(/\s+/g, ' ').slice(0, 200);
     if (!title) throw new AgentError(400, 'A session needs a title.');
     const ticket = input.ticket && /^[A-Z][A-Z0-9]+-\d+$/.test(input.ticket) ? input.ticket : null;
-    const branch = (input.branch?.trim() || branchName(repo.branchPrefix, ticket, title)).toLowerCase();
+    // A checkout whose agents stay on its branch (main, say): no branch of its own; which one it's on is
+    // read as it starts (the base until then).
+    const stay = place?.agentBranch === 'current';
+    const branch = stay ? place!.base : (input.branch?.trim() || branchName(repo.branchPrefix, ticket, title)).toLowerCase();
     if (!isValidBranch(branch)) throw new AgentError(400, `“${branch}” isn’t a branch name git takes.`);
-    if (this.sessions.some((s) => s.branch === branch && s.repoId === repo.id)) throw new AgentError(409, `A session already uses ${branch}.`);
+    if (!stay && this.sessions.some((s) => s.branch === branch && s.repoId === repo.id)) throw new AgentError(409, `A session already uses ${branch}.`);
     const dirs = !place && repo.sparse ? (input.dirs ? cleanDirs(input.dirs) : repo.defaultDirs) : [];
     if (!place && repo.sparse && dirs.length === 0) throw new AgentError(400, 'Pick at least one folder for the sparse worktree.');
     const at = this.now();
@@ -234,7 +237,9 @@ export class AgentService {
     const session: Session = { ...base, prompt: input.prompt(base) };
     this.write(session);
     const step = (note: string) => void this.patch(session.id, { note });
-    const making = place ? this.deps.git.workIn(place.path, branch, { base: place.base || repo.base }, step) : this.deps.git.addWorktree(repo, branch, session.worktree, dirs, step);
+    const making = stay
+      ? this.deps.git.git(place!.path, ['branch', '--show-current']).then((b) => void (b.trim() && this.patch(session.id, { branch: b.trim() })))
+      : place ? this.deps.git.workIn(place.path, branch, { base: place.base || repo.base }, step) : this.deps.git.addWorktree(repo, branch, session.worktree, dirs, step);
     const job = making
       .then(
         () => {
@@ -335,12 +340,19 @@ export class AgentService {
   /** A checkout an agent can start (or move) in: no other session works there, and it's a git checkout. */
   private checkoutFree(place: Repo, except?: string): void {
     const there = realPath(place.path);
-    const other = this.sessions.find((x) => x.id !== except && x.kind === 'agent' && x.status !== 'failed' && realPath(x.worktree) === there);
+    const other = this.sessions.find((x) => x.id !== except && x.kind === 'agent' && x.status !== 'failed' && x.inPlace && realPath(x.worktree) === there);
     if (other) throw new AgentError(409, `“${other.title}” already works in ${place.name}. Finish it or move it out first.`);
     // An agent that left it with its Claude still open (that shouldn't happen, but did) would edit beside the next one.
     const stray = this.claudesIn(place).find((x) => x.id !== except);
     if (stray) throw new AgentError(409, `${stray.ticket ?? `“${stray.title}”`}’s Claude still runs in ${place.name}, though it left. Close it first.`);
     if (!existsSync(place.path)) throw new AgentError(400, `There’s no checkout at ${place.path}.`);
+  }
+
+  /** An agent whose turn in a checkout that keeps its branch is over (see release): it has no folder now. */
+  private turnOver(s: Session): boolean {
+    if (s.kind !== 'agent' || s.inPlace || s.parked) return false;
+    const repo = this.deps.settings().repos.find((r) => r.id === s.repoId);
+    return repo?.agentBranch === 'current' && realPath(repo.path) === realPath(s.worktree);
   }
 
   /** Agents whose Claude runs in this checkout now, by the folder it started in. */
@@ -364,6 +376,13 @@ export class AgentService {
   async moveIn(id: string, repoId: string): Promise<{ session: Session; previous: string; stashed: string | null }> {
     const parked = this.get(id);
     if (parked.parked) return this.moveParkedIn(parked, this.repo(repoId));
+    if (this.turnOver(parked)) {
+      // Back into the checkout it worked in, on whatever branch that's on: nothing moves.
+      if (repoId !== parked.repoId) throw new AgentError(400, `It worked in ${this.repo(parked.repoId).name}: it can only go back there.`);
+      this.checkoutFree(this.repo(repoId), id);
+      const session = this.patch(id, { inPlace: true });
+      return { session, previous: session.branch, stashed: null };
+    }
     const s = this.workable(id);
     if (s.inPlace) throw new AgentError(400, 'It already works in a checkout.');
     const place = this.repo(repoId);
@@ -430,6 +449,9 @@ export class AgentService {
   /** Its checkout freed (see park), with no checks: for an agent that's done. */
   private release(s: Session): Session {
     const repo = this.repo(s.repoId);
+    // Agents there stay on the checkout's branch: nothing to park it on. Its turn there is over; Move to
+    // <checkout> brings it back.
+    if (repo.agentBranch === 'current') return this.patch(s.id, { inPlace: false });
     return this.patch(s.id, { inPlace: false, parked: true, worktree: worktreePath(repo, s.branch), dirs: repo.sparse ? repo.defaultDirs : [] });
   }
 
@@ -505,6 +527,7 @@ export class AgentService {
     if (this.deps.terms.has(id)) return s;
     // Parked: its worktree is made first, then Claude starts on its own.
     if (s.parked && s.status === 'ready') return this.unpark(id);
+    if (this.turnOver(s)) throw new AgentError(400, `Its turn in ${this.repo(s.repoId).name} is over. Move it to ${this.repo(s.repoId).name} to carry on there.`);
     if (s.status !== 'ready') throw new AgentError(400, s.status === 'creating' ? 'Its worktree isn’t ready yet.' : 'This session failed to start. Remove it and try again.');
     if (!existsSync(s.worktree)) throw new AgentError(400, s.kind === 'chat' ? `Its folder is gone: ${s.worktree}` : `Its worktree is gone: ${s.worktree}`);
     const token = randomBytes(24).toString('hex');

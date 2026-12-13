@@ -29,6 +29,8 @@ import {
   isFileKind,
   ITEM_KINDS,
   type ItemKind,
+  cleanSetup,
+  defaultSetup,
 } from '../../shared/items.ts';
 import { withStableId } from '../../shared/projectFiles.ts';
 import { ARTIFACTS_DIR, artifactRecord, titleFromUrl } from '../../shared/artifacts.ts';
@@ -219,6 +221,7 @@ export class ItemStore {
       importance: null,
       pinnedFirst: false,
       reached: null,
+      setup: kind === 'project' ? defaultSetup() : null,
       stage: 'todo',
       path: null,
       files: [],
@@ -278,6 +281,11 @@ export class ItemStore {
       if (now === 'execution' || (now === 'exploration' && reached === 'exploration')) throw new ItemError(400, 'It’s already there.');
       next.reached = reached;
       log.push(reached === 'exploration' ? 'Opened exploration' : 'Opened work');
+    }
+    if (patch.setup !== undefined) {
+      if (next.kind !== 'project') throw new ItemError(400, 'Only a project has a setup.');
+      next.setup = cleanSetup(patch.setup);
+      log.push('Changed its setup');
     }
     if (patch.importance !== undefined) {
       next.importance = cleanImportance(patch.importance);

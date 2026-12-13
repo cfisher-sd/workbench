@@ -404,6 +404,22 @@ delete it. Each item keeps a short history.
 The Tasks light turns green for tasks due today or overdue, for new tickets in the Jira inbox, and for
 tasks Jira reopened. The Projects light turns green for projects, initiatives and threads Jira reopened.
 
+### Project setup
+
+Each project says how its work is done, in its `about.md` (and **Setup** at the bottom of its
+inspector):
+
+```yaml
+tickets: none          # its work items are its own, not Jira tickets (left out: Jira)
+environments:          # the checkouts (Settings → Agents) its agents work in; the first is where its code is
+  - workbench
+```
+
+A work item's **Start agent** shows a card to work directly in each of the project's environments, and
+one for a new worktree from each that makes them. With none set, it's every checkout with a Unity
+project, as before. Settings → Agents keeps what each checkout is on this machine (its path, kind,
+worktrees); the project only picks them.
+
 ### Jira
 
 Jira is a feed into Projects and Tasks, not a place to work. Workbench reads Jira, and changes a
@@ -458,7 +474,12 @@ session** on the Agents tab.
   (default `<checkout>-worktrees/`), base branch (`main`, so branches start from `origin/main`), branch
   prefix (`cfish/`), **sparse**: check out only some folders, with default folders and presets, and its
   **Unity project** (like `CubeUnity`; empty if none) and **server solution** (like `Backend/CubeBackend.sln`),
-  which make it an environment (below) and a place to test work items' branches.
+  which make it an environment (below) and a place to test work items' branches. A **web app** (its
+  address, like `http://localhost:4646` for Workbench itself) makes it an environment too, whose app
+  shows as up or not answering. **Agent in place** keeps an agent working directly in the checkout on
+  the branch it's on (no branch of its own, nothing stashed): for a checkout worked one agent at a
+  time, on `main`. There, an agent that's parked or done just ends its turn (there's no worktree to
+  park it in: `main` can't be out twice); **Move to <checkout>** brings it back.
 - **Making a session:** Workbench fetches `origin/<base>`, makes branch
   `<prefix><ticket>-<slug>` (lowercase; the ticket is the item's first Jira link) with no upstream, and a
   worktree at `<worktree folder>/<ticket>-<slug>`. A sparse one is made with
@@ -635,13 +656,14 @@ Sessions started before this existed get it the next time you Resume them.
 
 ## Environments
 
-The **Environments** tab shows your checkouts that have a server solution or a Unity project (Settings
-→ Agents), like cube and cube2, as places to run things, side by side, each the full height of the
+The **Environments** tab shows your checkouts that have a server solution, a Unity project or a web
+app (Settings → Agents), like cube and cube2, or Workbench's own checkout, as places to run things, side by side, each the full height of the
 window (a running server's output takes the room that's left). Each card says what it's on (branch, or the
 commit when detached, and how many files are changed), and (the one a work item's agent works in
 shows in its inspector too, compact, until you hide it). Each card has a footer like the panels' (all
 footers are one height):
 
+- **App:** a checkout serving a web app says whether it answers at its address, with **Open it**.
 - **Lingering changes:** what's left uncommitted in a checkout (tracked files; new ones are left alone)
   once no agent works there or the one there is done (PR merged or closed, ticket in QA) shows as a
   prompt on its card (here and in the ticket inspector), never blocking anything. Each file is in a

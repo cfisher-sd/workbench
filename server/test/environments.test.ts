@@ -59,7 +59,7 @@ beforeEach(async () => {
   opened = [];
   others = [];
   built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, openSolution: async (f) => (opened.push(f), 'Rider'), settleMs: 300 });
-  const repo: Repo = { id: 'cube', name: 'cube', path: repoDir, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: '', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: 'Backend/App.sln' };
+  const repo: Repo = { id: 'cube', name: 'cube', path: repoDir, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: '', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: 'Backend/App.sln', appUrl: '', agentBranch: 'new' as const };
   const settings = (await call('GET', '/api/settings')).json();
   await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo] } });
 });

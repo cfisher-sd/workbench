@@ -16,10 +16,22 @@ const base: FileFields = {
   updatedAt: '2026-12-02T10:00:00.000Z',
   doneAt: null,
   titleSource: null,
+  setup: { tickets: 'jira', environments: [] },
   order: 2,
 };
 
 describe('project files', () => {
+  it('keeps a project’s setup in its frontmatter, leaving out the defaults', () => {
+    const plain = writeFile(base);
+    expect(plain).not.toMatch(/tickets|environments/);
+    expect(parseFile(plain).fields.setup).toEqual({ tickets: 'jira', environments: [] });
+    const own = writeFile({ ...base, setup: { tickets: 'none', environments: ['workbench'] } });
+    expect(own).toContain('tickets: none\n');
+    expect(own).toContain('environments:\n  - workbench\n');
+    expect(parseFile(own).fields.setup).toEqual({ tickets: 'none', environments: ['workbench'] });
+  });
+
+
   it('writes an item and reads it back the same', () => {
     const links = [parseLink({ jira: 'SNAP-12' })!, parseLink({ session: 's-1' })!, parseLink({ url: 'https://example.com/doc', label: 'Doc' })!];
     const text = writeFile({ ...base, links });

@@ -39,7 +39,7 @@ function makeRepos(): void {
   for (const k of ['user.name', 'user.email']) git(host, 'config', k, 't');
 }
 
-const repo = (extra: Partial<Repo> = {}) => ({ id: 'cube2', name: 'cube2', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: true, defaultDirs: ['Backend'], presets: [], unityProject: '', serverProject: '', ...extra });
+const repo = (extra: Partial<Repo> = {}) => ({ id: 'cube2', name: 'cube2', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: true, defaultDirs: ['Backend'], presets: [], unityProject: '', serverProject: '', appUrl: '', agentBranch: 'new' as const, ...extra });
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'workbench-agents-'));
@@ -316,6 +316,30 @@ describe('sessions', () => {
     await closeClaude(s.id);
     expect((await next()).statusCode).toBe(200);
     await built.agents.settled();
+  });
+
+  it('keeps a checkout’s own branch for an agent there when it says so, one at a time', async () => {
+    const settings = (await call('GET', '/api/settings')).json();
+    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo({ agentBranch: 'current', hostsWorktrees: false })] } });
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Tidy the footer', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    expect(built.agents.get(s.id)).toMatchObject({ inPlace: true, branch: 'main', worktree: host });
+    expect(git(host, 'branch', '--show-current').trim()).toBe('main');
+    expect(git(host, 'stash', 'list').trim()).toBe('');
+    expect(built.agents.get(s.id).prompt).toContain('on its branch main as it is');
+
+    // Another can't start beside it; once it's parked, its turn there is over (no worktree to go to).
+    expect((await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Next', inPlace: 'cube2' })).statusCode).toBe(409);
+    const parked = (await call('POST', `/api/agents/sessions/${s.id}/park`, { closeClaude: true })).json();
+    expect(parked).toMatchObject({ inPlace: false, parked: false, worktree: host });
+    expect((await call('POST', `/api/agents/sessions/${s.id}/start`)).json().error).toMatch(/Its turn in cube2 is over/);
+    // Free for the next, and the first comes back once that one's gone.
+    const next = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Next', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    expect((await call('POST', `/api/agents/sessions/${s.id}/move-in`, { repoId: 'cube2' })).statusCode).toBe(409);
+    await call('POST', `/api/agents/sessions/${next.id}/park`, { closeClaude: true });
+    const back = await call('POST', `/api/agents/sessions/${s.id}/move-in`, { repoId: 'cube2' });
+    expect(back.json()).toMatchObject({ session: { inPlace: true, worktree: host }, stashed: null });
   });
 
   it('frees a checkout by itself once its agent’s PR is merged or closed, and when another ticket asks', async () => {

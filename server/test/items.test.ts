@@ -26,6 +26,20 @@ afterEach(async () => {
 });
 
 describe('items API', () => {
+  it('keeps a project’s setup in its about.md, and refuses one on anything else', async () => {
+    const wb = (await call('POST', '/api/items', { kind: 'project', title: 'Workbench' })).json();
+    expect(wb.setup).toEqual({ tickets: 'jira', environments: [] });
+    const set = (await call('PUT', `/api/items/${wb.id}`, { setup: { tickets: 'none', environments: ['workbench', 'workbench', 'no good!'] } })).json();
+    expect(set.setup).toEqual({ tickets: 'none', environments: ['workbench'] });
+    const root = (await call('GET', '/api/health')).json().projectsDir as string;
+    expect(readFileSync(path.join(root, 'Workbench', 'about.md'), 'utf8')).toMatch(/tickets: none\nenvironments:\n  - workbench\n/);
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: wb.id })).json();
+    expect((await call('PUT', `/api/items/${thread.id}`, { setup: { tickets: 'none' } })).statusCode).toBe(400);
+    await built.app.close();
+    built = await make();
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === wb.id).setup).toEqual({ tickets: 'none', environments: ['workbench'] });
+  });
+
   it('builds an initiative with tasks, links tickets, and keeps it across restarts', async () => {
     const shop = (await call('POST', '/api/items', { kind: 'project', title: 'Shop revamp' })).json();
     const task = (await call('POST', '/api/items', { kind: 'task', title: 'Fix prices', parentId: shop.id, due: '2026-12-10' })).json();
@@ -195,7 +209,7 @@ describe('items API', () => {
 
 describe('Tasks light', () => {
   it('lights for open tasks due today or overdue', () => {
-    const base = { notes: '', parentId: null, links: [], closedBy: null, importance: null, pinnedFirst: false, reached: null, stage: 'todo' as const, path: null, files: [], taskList: [], artifacts: [], fileInfo: {}, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null };
+    const base = { notes: '', parentId: null, links: [], closedBy: null, importance: null, pinnedFirst: false, reached: null, stage: 'todo' as const, path: null, files: [], taskList: [], artifacts: [], fileInfo: {}, createdAt: '', updatedAt: '', doneAt: null, history: [], titleSource: null, flag: null, setup: null };
     const green = tasksGreen(
       [
         { ...base, id: 'a', kind: 'task', title: 'Today', status: 'open', due: '2026-12-09' },

@@ -13,6 +13,7 @@ import { ItemIcon } from './ItemIcon.tsx';
 import { StageCounts } from './StageCounts.tsx';
 import { TaskList } from './TaskList.tsx';
 import { ThreadStages } from './ThreadStages.tsx';
+import { ProjectSetupPanel } from './ProjectSetup.tsx';
 
 /**
  * The inspector for one project, initiative or thread. A project: its description, tasks and children.
@@ -76,6 +77,7 @@ export function Inspector({ item, items, sessions, onError, openFile }: { item: 
               <LinkChips links={item.links} onRemove={(id) => void reportTo(onError)(api.removeLink(item.id, id))} />
             </section>
           )}
+          <ProjectSetupPanel item={item} onError={onError} />
         </>
       ) : (
         <>

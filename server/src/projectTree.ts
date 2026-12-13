@@ -130,6 +130,7 @@ export class ProjectTree {
       importance: f.importance,
       pinnedFirst: f.pinnedFirst,
       reached: kind === 'project' ? null : f.reached,
+      setup: kind === 'project' ? f.setup : null,
       stage: 'todo',
       path: rel,
       files: files.list,

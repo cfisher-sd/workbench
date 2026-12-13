@@ -21,6 +21,7 @@ function item(id: string, extra: Partial<Item> = {}): Item {
     history: [],
     titleSource: null,
     flag: null,
+    setup: null,
     ...extra,
   };
 }

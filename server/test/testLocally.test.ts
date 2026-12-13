@@ -63,7 +63,7 @@ describe('POST /api/agents/sessions/:id/move-in', () => {
   let built: App;
   let opened: string[];
   const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
-  const repo = (id: string, p: string, extra: Partial<Repo> = {}): Repo => ({ id, name: id, path: p, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', ...extra });
+  const repo = (id: string, p: string, extra: Partial<Repo> = {}): Repo => ({ id, name: id, path: p, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', appUrl: '', agentBranch: 'new' as const, ...extra });
 
   beforeEach(async () => {
     opened = [];
@@ -79,7 +79,7 @@ describe('POST /api/agents/sessions/:id/move-in', () => {
       openSolution: async (f) => (opened.push(f), 'Rider'),
     });
     const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo('cube2', host, { hostsWorktrees: true }), repo('cube', other, { unityProject: 'Unity', serverProject: 'Backend/App.sln' })] } });
+    await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo('cube2', host, { hostsWorktrees: true }), repo('cube', other, { unityProject: 'Unity', serverProject: 'Backend/App.sln', appUrl: '', agentBranch: 'new' as const })] } });
   });
   afterEach(async () => {
     await built.agents.settled();

@@ -16,7 +16,7 @@
 //   Notes, in markdown.
 
 import { parse, stringify } from 'yaml';
-import { cleanImportance, cleanReached, cleanNotes, cleanTitle, makeLink, sameTarget, type Item, type ItemKind, type ItemLink } from './items.ts';
+import { cleanImportance, cleanReached, cleanNotes, cleanTitle, makeLink, sameTarget, type Item, type ItemKind, type ItemLink, cleanSetup } from './items.ts';
 import { hashOf } from './hash.ts';
 
 export type FileKind = Exclude<ItemKind, 'task'>;
@@ -61,7 +61,7 @@ export function nameFits(name: string, title: string): boolean {
 /** The fields a folder's file keeps. History and flags stay in the database. */
 export type FileFields = Pick<
   Item,
-  'id' | 'title' | 'notes' | 'status' | 'links' | 'closedBy' | 'importance' | 'pinnedFirst' | 'reached' | 'createdAt' | 'updatedAt' | 'doneAt' | 'titleSource'
+  'id' | 'title' | 'notes' | 'status' | 'links' | 'closedBy' | 'importance' | 'pinnedFirst' | 'reached' | 'createdAt' | 'updatedAt' | 'doneAt' | 'titleSource' | 'setup'
 > & { order: number };
 
 /** A link as it's written: { jira: KEY, url? }, { session: id } or { url, label }. */
@@ -78,6 +78,9 @@ export function writeFile(f: FileFields): string {
   if (f.pinnedFirst) front.pin = true;
   if (f.reached) front.stage = f.reached;
   if (f.titleSource) front['title-from'] = f.titleSource;
+  // A project's setup, where it isn't the default.
+  if (f.setup?.tickets === 'none') front.tickets = 'none';
+  if (f.setup && f.setup.environments.length > 0) front.environments = f.setup.environments;
   front.order = f.order;
   front.created = f.createdAt;
   front.updated = f.updatedAt;
@@ -164,6 +167,7 @@ export function parseFile(text: string): ParsedFile {
       pinnedFirst: front.pin === true,
       reached: cleanReached(front.stage),
       titleSource: str('title-from'),
+      setup: cleanSetup({ tickets: front.tickets, environments: front.environments }),
       createdAt: iso(str('created')),
       updatedAt: iso(str('updated')),
       doneAt: closed ? iso(str('done')) : null,

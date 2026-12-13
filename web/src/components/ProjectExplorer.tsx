@@ -211,7 +211,7 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
             onDoubleClick={ins.reset}
           />
           {agentFor.kind === 'task' ? (
-            <WorkAgentPane key={agentFor.id} item={agentFor} session={workSession(sessions, agentFor.id)} sessions={sessions} repos={repos} />
+            <WorkAgentPane key={agentFor.id} item={agentFor} session={workSession(sessions, agentFor.id)} sessions={sessions} repos={repos} setup={project?.setup ?? null} />
           ) : (
             <AgentPane key={agentFor.id} item={agentFor} chat={ownChat(sessions, agentFor.id)} />
           )}

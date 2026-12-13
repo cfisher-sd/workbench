@@ -23,6 +23,7 @@ function item(id: string, keys: string[], extra: Partial<Item> = {}): Item {
     history: [],
     titleSource: null,
     flag: null,
+    setup: null,
     ...extra,
   };
 }

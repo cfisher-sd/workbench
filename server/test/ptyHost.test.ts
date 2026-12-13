@@ -117,7 +117,7 @@ describe('Workbench restarting with an agent running', () => {
     writeFileSync(path.join(dir, 'fake-gh'), `#!/bin/sh\necho '{"number":3,"url":"https://github.com/o/r/pull/3","title":"T","state":"MERGED","isDraft":false}'\n`, { mode: 0o755 });
     built = await start();
     const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { repos: [{ id: 'app', name: 'app', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '' }] } });
+    await call('PUT', '/api/settings', { ...settings, agents: { repos: [{ id: 'app', name: 'app', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', appUrl: '', agentBranch: 'new' as const }] } });
   });
 
   it('keeps the agent running, and the next Workbench takes it back', async () => {

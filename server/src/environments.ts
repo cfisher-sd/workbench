@@ -5,7 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import path from 'node:path';
-import type { Repo } from '../../shared/agents.ts';
+import { envKind, type Repo } from '../../shared/agents.ts';
 import { lingerKind, type DiscardedPatch, type LingeringFile } from '../../shared/lingering.ts';
 import { elapsedSeconds, parseEnvFile, parseRunConfig, type EnvironmentInfo, type RunConfig, type ServerProcess, type ServerRun } from '../../shared/environments.ts';
 import type { Db } from './db.ts';
@@ -52,6 +52,16 @@ function ignored(file: string, unityProject: string): boolean {
 
 type RunRow = { id: string; env_id: string; config: string; started_at: string; ended_at: string | null; exit_code: number | null };
 
+/** Whether a web app answers at its address (any answer short of a server error), within a moment. */
+async function answers(url: string): Promise<boolean> {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(1500), redirect: 'manual' });
+    return r.status < 500;
+  } catch {
+    return false;
+  }
+}
+
 export class EnvironmentService {
   private readonly deps: Deps;
   private readonly sh: Runner;
@@ -80,7 +90,7 @@ export class EnvironmentService {
   }
 
   private envs(): Repo[] {
-    return this.deps.repos().filter((r) => r.serverProject || r.unityProject);
+    return this.deps.repos().filter((r) => r.serverProject || r.unityProject || r.appUrl);
   }
 
   private env(id: string): Repo {
@@ -181,7 +191,9 @@ export class EnvironmentService {
           heads: g.heads,
           changes: g.changes,
           sparse: g.sparse,
+          kind: envKind(e),
           unity: unityDir ? { project: e.unityProject, open: (await runningEditor(unityDir)) !== null } : null,
+          app: e.appUrl ? { url: e.appUrl, up: await answers(e.appUrl) } : null,
           solution: e.serverProject || null,
           configs: this.configs(e).map((c) => c.name),
           server: servers.find((s) => s.envId === e.id)?.proc ?? null,
