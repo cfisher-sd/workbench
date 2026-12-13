@@ -1154,3 +1154,16 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .env-panel-head strong { white-space: normal; overflow: visible; }
 .env-panel-kind { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent, var(--muted)); }
 .env-panel-body { gap: 3px; }
+
+/* A worktree factory's worktrees, a tile each, in its inspector. */
+.wt-tiles { display: flex; flex-direction: column; gap: 8px; }
+.wt-tile { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); box-shadow: inset 3px 0 0 var(--brass); padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wt-tile.is-open { border-color: var(--brass-dim); }
+.wt-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wt-tile-title { font-weight: 600; font-size: 15px; text-align: left; }
+.wt-tile-sub { margin: -2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-tile-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.wt-tile-facts li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-tile-facts code { font-size: 11.5px; }
+.wt-tile-facts .env-dot { display: inline-block; vertical-align: -1px; margin-right: 2px; }
+.wt-tile-more { align-self: flex-start; }

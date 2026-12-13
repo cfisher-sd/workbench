@@ -5,6 +5,7 @@ import { factories, hardEnvs, type Environment, type Factory, type HardEnv } fro
 import { api } from '../api.ts';
 import { showItem } from '../route.ts';
 import { EnvCard, useEnvironments } from '../views/EnvironmentsView.tsx';
+import { ActivityChip } from '../views/AgentsView.tsx';
 import { ProjectEnvironmentsDialog, TYPE_NAME } from './ProjectEnvironments.tsx';
 
 /**
@@ -152,28 +153,75 @@ function HoldersNow({ e, sessions }: { e: HardEnv; sessions: readonly Session[] 
   );
 }
 
-/** The worktrees a factory has made, each its agent's. */
+/** The worktrees a factory has made, a tile each: its agent, branch, PR, and its server and tests (its card, opened in place). */
 function FactoryNow({ f, list, sessions }: { f: Factory; list: Environment[]; sessions: readonly Session[] }) {
   void list;
   const made = sessions.filter((s) => s.kind === 'agent' && s.repoId === f.from && !s.inPlace && !s.parked && s.status !== 'failed');
+  const { envs, act } = useEnvironments();
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="inspect-section">
       <h3>
         Worktrees · {made.length} of {f.limit}
       </h3>
       {made.length === 0 ? (
-        <p className="muted small">None now.</p>
+        <p className="muted small">None now. Each agent started in a worktree gets one here.</p>
       ) : (
-        <ul className="plain-list">
-          {made.map((s) => (
-            <li key={s.id}>
-              <AgentLink s={s} /> <span className="muted small">{s.terminal ? 'Claude open' : 'Claude closed'} · {s.branch}</span>
-              {s.pr && <span className="muted small"> · PR #{s.pr.number} {s.pr.state.toLowerCase()}</span>}
-            </li>
-          ))}
-        </ul>
+        <div className="wt-tiles">
+          {made.map((s) => {
+            const info = envs?.find((e) => e.id === `wt-${s.id}`) ?? null;
+            const t = info?.tests?.run ?? null;
+            const live = info?.runs.some((r) => r.live) ?? false;
+            const isOpen = open === s.id;
+            return (
+              <article key={s.id} className={`wt-tile${isOpen ? ' is-open' : ''}`} data-context={`Worktree of ${who(s)}`}>
+                <header className="wt-tile-head">
+                  {s.itemId ? (
+                    <button type="button" className="link-btn wt-tile-title" title="Open its work item" onClick={() => showItem(s.itemId!)}>
+                      {who(s)}
+                    </button>
+                  ) : (
+                    <strong className="wt-tile-title">{who(s)}</strong>
+                  )}
+                  <ActivityChip s={s} />
+                </header>
+                {s.ticket && s.title !== s.ticket && <p className="wt-tile-sub muted small">{s.title}</p>}
+                <ul className="wt-tile-facts">
+                  <li>
+                    <code>{s.branch}</code>
+                    {info?.changes ? <span className="muted"> · {info.changes} changed</span> : null}
+                  </li>
+                  <li>
+                    {s.pr ? (
+                      <a href={s.pr.url} target="_blank" rel="noreferrer">
+                        PR #{s.pr.number} {s.pr.draft && s.pr.state === 'OPEN' ? 'draft' : s.pr.state.toLowerCase()}
+                      </a>
+                    ) : (
+                      <span className="muted">No PR yet</span>
+                    )}
+                  </li>
+                  {info?.solution && (
+                    <li>
+                      <span className={`env-dot${info.server ? ' on' : live ? ' starting' : ''}`} aria-hidden="true" /> {info.server ? 'Server running' : live ? 'Server starting' : 'Server not running'}
+                    </li>
+                  )}
+                  {info?.tests && (
+                    <li>
+                      <span className={`env-dot${t?.live ? ' starting' : t && t.exitCode === 0 ? ' on' : t ? ' bad' : ''}`} aria-hidden="true" /> {t?.live ? 'Tests running' : t ? (t.exitCode === 0 ? 'Tests passed' : 'Tests failed') : 'Tests not run'}
+                    </li>
+                  )}
+                </ul>
+                {info && (
+                  <button type="button" className="link-btn small wt-tile-more" onClick={() => setOpen(isOpen ? null : s.id)}>
+                    {isOpen ? '▾ Hide its server and tests' : '▸ Its server and tests'}
+                  </button>
+                )}
+                {isOpen && info && envs && <EnvCard env={info} all={envs} act={act} compact />}
+              </article>
+            );
+          })}
+        </div>
       )}
-      <p className="muted small">Each one’s server and tests are on the Environments tab.</p>
     </section>
   );
 }
