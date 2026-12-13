@@ -396,6 +396,8 @@ export class AgentService {
     const s = this.workable(id);
     if (s.inPlace) throw new AgentError(400, 'It already works in a checkout.');
     const place = this.repo(repoId);
+    // A web app's checkout stays on its branch: an agent's own branch comes in by merging it, not by moving there.
+    if (place.agentBranch === 'current') throw new AgentError(400, `${place.name} stays on its own branch, so an agent with a branch of its own can’t move there. Merge its branch instead.`);
     this.checkoutFree(place, id);
     if (this.deps.terms.has(id)) throw new AgentError(409, 'Close Claude first: it moves while it isn’t running.');
     const host = this.repo(s.repoId);

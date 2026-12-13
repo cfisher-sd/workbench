@@ -357,14 +357,16 @@ function Ship({ session, onError }: { session: Session; onError: (m: string | nu
 type Moved = Awaited<ReturnType<typeof api.moveIn>>;
 
 /**
- * **Move to <checkout>**, one per checkout of yours with a Unity project, while the agent works in a
+ * **Move to <checkout>**, one per Unity checkout of its project, while the agent works in a
  * worktree: it moves there to work on its branch directly in that checkout (the worktree goes, the
  * checkout's own changes are stashed, the conversation comes along), and Unity (and the server solution)
  * open on it. Asks first; needs Claude closed and the worktree committed. The checkout's environment then
  * shows here, compact as on the Environments tab, until you hide it (only the card: nothing stops); which one is kept per agent.
  */
 function MoveTo({ session, repos, onError }: { session: Session; repos: readonly Repo[]; onError: (m: string | null) => void }) {
-  const targets = session.inPlace || session.pr?.state === 'MERGED' ? [] : repos.filter((r) => r.unityProject && r.path !== session.worktree);
+  // Its own project's Unity checkouts.
+  const projectId = repos.find((r) => r.id === session.repoId)?.projectId;
+  const targets = session.inPlace || session.pr?.state === 'MERGED' ? [] : repos.filter((r) => r.kind === 'unity' && r.unityProject && r.projectId === projectId && r.path !== session.worktree);
   const remember = `workbench.testEnv.${session.id}`;
   // The environment shown; '' once you've closed it; null: never chosen, so the checkout it works in, or one
   // that has its branch checked out, shows by itself.

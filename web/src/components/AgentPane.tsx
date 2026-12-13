@@ -377,7 +377,7 @@ function StartChoices({ item, repos, project, sessions, busy, error, last, start
                   `A folder of its own on a new branch from origin/${r.base}, so several agents can work at once without touching your checkouts.`,
                   [
                     r.sparse ? sparseSummary(r.defaultDirs) : 'Full checkout, the whole repo.',
-                    r.kind === 'unity' ? 'Never opened in Unity, so its agent doesn’t use the Unity tools. Move it to a checkout to check its work there.' : 'Its app isn’t served from here. Move it to a checkout to try it.',
+                    r.kind === 'unity' ? 'Never opened in Unity, so its agent doesn’t use the Unity tools. Move it to a checkout to check its work there.' : 'Its app isn’t served from here. Its branch comes back by merging, when it’s done.',
                     full ? (
                       <strong className="warn-text">
                         {held} of {r.worktreeLimit} worktrees in use, its limit. Remove one that’s done first.
