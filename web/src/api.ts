@@ -17,7 +17,7 @@ import type { WrapUp } from '../../shared/wrapup.ts';
 import type { PrReview, ReviewEvent } from '../../shared/prReview.ts';
 import type { JiraTransition } from '../../shared/jira.ts';
 import type { JiraState, JiraTicket, NewTicket } from '../../shared/jira.ts';
-import type { EnvironmentInfo, ServerRun } from '../../shared/environments.ts';
+import type { EnvironmentInfo, ServerRun, TestRun } from '../../shared/environments.ts';
 
 export interface DataInfo {
   file: string;
@@ -107,6 +107,9 @@ export const api = {
   closeClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/close`, {}),
   environments: () => request<EnvironmentInfo[]>('GET', '/api/environments'),
   runServer: (id: string, config: string) => request<ServerRun>('POST', `/api/environments/${encodeURIComponent(id)}/server`, { config }),
+  runTests: (id: string) => request<TestRun>('POST', `/api/environments/${encodeURIComponent(id)}/tests`, {}),
+  testOutput: (id: string) => request<{ text: string }>('GET', `/api/environments/${encodeURIComponent(id)}/tests/output`),
+  stopTests: (id: string) => request<{ ok: true }>('POST', `/api/environments/${encodeURIComponent(id)}/tests/stop`, {}),
   stopServer: (id: string) => request<{ ok: true }>('POST', `/api/environments/${encodeURIComponent(id)}/server/stop`, {}),
   openRider: (id: string) => request<{ app: string }>('POST', `/api/environments/${encodeURIComponent(id)}/rider`, {}),
   openEnvUnity: (id: string) => request<{ version: string; already: boolean }>('POST', `/api/environments/${encodeURIComponent(id)}/unity`, {}),

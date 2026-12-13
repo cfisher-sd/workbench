@@ -70,6 +70,17 @@ afterEach(async () => {
 });
 
 describe('environments', () => {
+  it('runs its tests in a terminal, says how they went, and keeps what they printed', async () => {
+    expect((await env()).tests).toEqual({ command: 'dotnet test Backend/App.sln', run: null });
+    await useRepos(call, [{ id: 'cube', name: 'cube', path: repoDir, hostsWorktrees: false, serverProject: 'Backend/App.sln', test: 'echo "3 passed, 1 failed"; exit 2' }]);
+    const run = (await call('POST', '/api/environments/cube/tests')).json();
+    expect(run).toMatchObject({ command: 'echo "3 passed, 1 failed"; exit 2', live: true });
+    expect((await call('POST', '/api/environments/cube/tests')).statusCode).toBe(409);
+    await until(async () => (await env()).tests.run.live === false);
+    expect((await env()).tests.run).toMatchObject({ id: run.id, exitCode: 2 });
+    expect((await call('GET', '/api/environments/cube/tests/output')).json().text).toContain('3 passed, 1 failed');
+  });
+
   it('says which branches a detached checkout is at the tip of', async () => {
     const g = (...a: string[]) => execFileSync('git', ['-C', repoDir, ...a], { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
     g('commit', '-q', '--allow-empty', '-m', 'one');

@@ -190,6 +190,9 @@ describe('sessions', () => {
     expect(existsSync(path.join(s.worktree, 'Tools', 'Hooks', 'pre-commit'))).toBe(true);
     expect(existsSync(path.join(s.worktree, 'Client'))).toBe(false);
     expect(git(s.worktree, 'branch', '--show-current').trim()).toBe('cfish/snap-9-fix-prices');
+    // Its worktree is an environment of its own while it works there, never one Unity opens.
+    const wt = (await call('GET', '/api/environments')).json().find((e: { id: string }) => e.id === `wt-${s.id}`);
+    expect(wt).toMatchObject({ name: 'SNAP-9', path: s.worktree, worktree: { of: 'cube2', sessionId: s.id }, unity: null });
     expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === task.id).links.map((l: { type: string }) => l.type)).toEqual(['jira', 'session']);
     expect(ready).toMatchObject({ terminal: true, activity: 'working' });
     const screen = await screenText(s.id, 'FAKE');

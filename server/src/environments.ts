@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wat
 import path from 'node:path';
 import { envKind, type Repo } from '../../shared/agents.ts';
 import { lingerKind, type DiscardedPatch, type LingeringFile } from '../../shared/lingering.ts';
-import { elapsedSeconds, parseEnvFile, parseRunConfig, type EnvironmentInfo, type RunConfig, type ServerProcess, type ServerRun } from '../../shared/environments.ts';
+import { elapsedSeconds, parseEnvFile, parseRunConfig, testCommand, type EnvironmentInfo, type RunConfig, type ServerProcess, type ServerRun, type TestRun } from '../../shared/environments.ts';
 import type { Db } from './db.ts';
 import { cleanEnv, run as runCmd, type Runner } from './exec.ts';
 import type { Git } from './git.ts';
@@ -23,6 +23,10 @@ export class EnvError extends Error {
 }
 
 const TERM_PREFIX = 'server:';
+/** A test run's terminal: `tests:<run id>`. */
+const TEST_PREFIX = 'tests:';
+/** A worktree an agent works in, as an environment: `wt-<session id>`. */
+const WT_PREFIX = 'wt-';
 const KEEP_RUNS = 20;
 
 interface Deps {
@@ -32,6 +36,8 @@ interface Deps {
   git: Git;
   terms: Terminals;
   repos: () => readonly Repo[];
+  /** The worktrees agents work in (their session, a name, its folder, and the checkout it's of). */
+  worktrees?: () => readonly { id: string; name: string; path: string; repoId: string }[];
   run?: Runner;
   now?: () => string;
   /** Stopping a server: how long it gets to exit before it's killed. */
@@ -76,6 +82,8 @@ export class EnvironmentService {
   /** What each server was started on (see fingerprint), to tell real changes from noise. */
   private readonly startedOn = new Map<string, string>();
   private readonly watchers = new Map<string, FSWatcher>();
+  /** Each environment's last test run, while Workbench runs. */
+  private readonly testRuns = new Map<string, TestRun>();
   /** Set by the app: an agent working in the checkout is mid-turn, so a restart waits for its turn to end. */
   busy: (envId: string) => boolean = () => false;
 
@@ -86,11 +94,25 @@ export class EnvironmentService {
   }
 
   static isTerm(id: string): boolean {
-    return id.startsWith(TERM_PREFIX);
+    return id.startsWith(TERM_PREFIX) || id.startsWith(TEST_PREFIX);
   }
 
+  /** The checkouts, then each worktree an agent works in (made by a checkout's factory), as one of its own. */
   private envs(): Repo[] {
-    return [...this.deps.repos()];
+    const repos = this.deps.repos();
+    const trees = (this.deps.worktrees?.() ?? []).flatMap((w) => {
+      const repo = repos.find((r) => r.id === w.repoId);
+      if (!repo || !existsSync(w.path)) return [];
+      return [{ ...repo, id: `${WT_PREFIX}${w.id}`, name: w.name, path: w.path, hostsWorktrees: false, factoryName: '', worktreeLimit: 0, appUrl: '' }];
+    });
+    return [...repos, ...trees];
+  }
+
+  private worktreeOf(env: Repo): { of: string; sessionId: string } | null {
+    if (!env.id.startsWith(WT_PREFIX)) return null;
+    const sessionId = env.id.slice(WT_PREFIX.length);
+    const of = this.deps.repos().find((r) => (this.deps.worktrees?.() ?? []).some((w) => w.id === sessionId && w.repoId === r.id));
+    return { of: of?.name ?? '', sessionId };
   }
 
   private env(id: string): Repo {
@@ -181,7 +203,10 @@ export class EnvironmentService {
     return Promise.all(
       this.envs().map(async (e): Promise<EnvironmentInfo> => {
         const g = await this.gitState(e);
-        const unityDir = e.unityProject ? path.join(e.path, e.unityProject) : null;
+        const worktree = this.worktreeOf(e);
+        // A worktree is never opened in Unity.
+        const unityDir = e.unityProject && !worktree ? path.join(e.path, e.unityProject) : null;
+        const command = testCommand(e);
         return {
           id: e.id,
           name: e.name,
@@ -199,6 +224,8 @@ export class EnvironmentService {
           server: servers.find((s) => s.envId === e.id)?.proc ?? null,
           runs: this.runs(e.id),
           autoRestart: this.auto.get(e.id) ?? null,
+          worktree,
+          tests: command ? { command, run: this.testRun(e.id) } : null,
         };
       }),
     );
@@ -357,10 +384,10 @@ export class EnvironmentService {
     return h.digest('hex');
   }
 
-  /** Watches each checkout with a server for changes to its code or content (see schedule). */
+  /** Watches each checkout with a server for changes to its code or content (see schedule); not agents' worktrees, which change as they work. */
   private watchAll(): void {
     for (const env of this.envs()) {
-      if (!env.serverProject || this.watchers.has(env.id) || !existsSync(env.path)) continue;
+      if (env.id.startsWith(WT_PREFIX) || !env.serverProject || this.watchers.has(env.id) || !existsSync(env.path)) continue;
       try {
         const w = watch(env.path, { recursive: true }, (_event, file) => {
           if (file && !ignored(String(file), env.unityProject)) this.schedule(env.id, 'its code or content changed');
@@ -492,8 +519,79 @@ export class EnvironmentService {
     rmSync(path.join(this.discardDir(env.id), `${name}.json`), { force: true });
   }
 
+  private testRun(envId: string): TestRun | null {
+    const r = this.testRuns.get(envId);
+    return r ? { ...r, live: this.deps.terms.has(TEST_PREFIX + r.id) } : null;
+  }
+
+  /** Runs the environment's tests in a terminal, in its folder. One run at a time per environment. */
+  runTests(envId: string): TestRun {
+    const env = this.env(envId);
+    const command = testCommand(env);
+    if (!command) throw new EnvError(400, `${env.name} has no tests to run. Set its tests command in its project’s environments.`);
+    if (this.testRun(env.id)?.live) throw new EnvError(409, `${env.name}’s tests are already running.`);
+    const run: TestRun = { id: randomUUID(), command, startedAt: this.now(), endedAt: null, exitCode: null, live: true };
+    this.testRuns.set(env.id, run);
+    // Through script(1), so its output is kept (with colours, as a terminal shows it) for after it ends.
+    const log = this.testLog(env.id);
+    mkdirSync(path.dirname(log), { recursive: true });
+    rmSync(log, { force: true });
+    const script = 'printf "\\033[2m▶ %s\\033[0m\\n" "$1"; exec script -qF "$2" /bin/zsh -lc "$1"';
+    this.deps.terms.spawn(TEST_PREFIX + run.id, { file: '/bin/zsh', args: ['-lc', script, 'tests', command, log], cwd: env.path, env: { ...cleanEnv(), TERM: 'xterm-256color' }, cols: 160, rows: 40 }, { token: '' });
+    return run;
+  }
+
+  private testLog(envId: string): string {
+    return path.join(this.deps.dataDir, 'test-runs', `${envId.replace(/[^\w.-]/g, '_')}.log`);
+  }
+
+  /** What the last test run here printed, as plain text (colours and terminal codes taken out), its end if it's long. */
+  testOutput(envId: string): string {
+    const env = this.env(envId);
+    let text = '';
+    try {
+      text = readFileSync(this.testLog(env.id), 'utf8');
+    } catch {
+      return '';
+    }
+    const plain = text
+      .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+      .replace(/\x1b\][^\x07]*\x07/g, '')
+      .replace(/\r\n/g, '\n')
+      .replace(/[^\n]*\r(?!\n)/g, '')
+      .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
+      // Spinners drawn in place.
+      .replace(/^[\u2800-\u28ff\s]+$/gm, '');
+    return plain.length > 200_000 ? `… (its start cut)\n${plain.slice(-200_000)}` : plain;
+  }
+
+  /** Stops a test run (Ctrl+C, then a hang-up). */
+  stopTests(envId: string): void {
+    const run = this.testRun(this.env(envId).id);
+    if (!run?.live) throw new EnvError(400, 'Its tests aren’t running.');
+    this.deps.terms.write(TEST_PREFIX + run.id, '\x03');
+    setTimeout(() => this.deps.terms.has(TEST_PREFIX + run.id) && this.deps.terms.hangup(TEST_PREFIX + run.id, 'SIGTERM'), 3000).unref();
+  }
+
+  attachTests(runId: string, listener: Listener) {
+    return this.deps.terms.attach(TEST_PREFIX + runId, listener);
+  }
+
+  typeTests(runId: string, data: string): void {
+    this.deps.terms.write(TEST_PREFIX + runId, data);
+  }
+
+  resizeTests(runId: string, cols: number, rows: number): void {
+    this.deps.terms.resize(TEST_PREFIX + runId, cols, rows);
+  }
+
   /** A run's terminal ended. */
   ended(termId: string, code: number): void {
+    if (termId.startsWith(TEST_PREFIX)) {
+      const id = termId.slice(TEST_PREFIX.length);
+      for (const r of this.testRuns.values()) if (r.id === id) Object.assign(r, { endedAt: this.now(), exitCode: code });
+      return;
+    }
     const id = termId.slice(TERM_PREFIX.length);
     try {
       this.deps.db.run('UPDATE server_runs SET ended_at = ?, exit_code = ? WHERE id = ? AND ended_at IS NULL', this.now(), code, id);

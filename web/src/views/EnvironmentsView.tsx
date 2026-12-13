@@ -1,6 +1,6 @@
 import { LingeringPanel } from '../components/Lingering.tsx';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import type { EnvironmentInfo, ServerProcess, ServerRun } from '../../../shared/environments.ts';
+import type { EnvironmentInfo, ServerProcess, ServerRun, TestRun } from '../../../shared/environments.ts';
 import { api } from '../api.ts';
 import { ConfirmDialog } from '../components/ItemDialogs.tsx';
 
@@ -25,11 +25,28 @@ export function EnvironmentsView() {
       ) : envs.length === 0 ? (
         <p className="muted">No environments yet. Add them to a project in its Setup, on the Projects tab.</p>
       ) : (
-        <div className="env-cards">
-          {envs.map((e) => (
-            <EnvCard key={e.id} env={e} all={envs} act={act} />
-          ))}
-        </div>
+        <>
+          <div className="env-cards">
+            {envs
+              .filter((e) => !e.worktree)
+              .map((e) => (
+                <EnvCard key={e.id} env={e} all={envs} act={act} />
+              ))}
+          </div>
+          {envs.some((e) => e.worktree) && (
+            <>
+              <h2 className="env-group">Agents’ worktrees</h2>
+              <p className="muted small">Each agent working in a worktree, as a place of its own to run its server or tests. They go when its work is done.</p>
+              <div className="env-cards worktrees">
+                {envs
+                  .filter((e) => e.worktree)
+                  .map((e) => (
+                    <EnvCard key={e.id} env={e} all={envs} act={act} />
+                  ))}
+              </div>
+            </>
+          )}
+        </>
       )}
     </section>
   );
@@ -111,6 +128,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
     <article className={`env-card${running ? ' is-running' : ''}${compact ? ' compact' : ''}`} data-context={`Environment ${env.name}${compact ? ' (in the inspector)' : ''}`}>
       <header className="env-head">
         <h2>{env.name}</h2>
+        {env.worktree && <span className="muted small">a worktree of {env.worktree.of}</span>}
         {!compact && <code className="path small">{env.path}</code>}
       </header>
       <p className="env-line">
@@ -128,7 +146,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
       </p>
 
       {/* Left by Unity, mostly: a web app's checkout is where you work yourself, so its changes are yours. */}
-      {env.kind === 'unity' && <LingeringPanel envId={env.id} envName={env.name} changes={env.changes} />}
+      {env.kind === 'unity' && !env.worktree && <LingeringPanel envId={env.id} envName={env.name} changes={env.changes} />}
 
       {env.solution && (
         <section className="env-section env-server">
@@ -152,7 +170,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
                 : `Restarted by itself ${since(env.autoRestart.at)} ago because ${env.autoRestart.why}.`}
             </p>
           )}
-          {!compact && <p className="small muted env-auto">When Workbench runs it, it restarts by itself when an agent takes {env.name}, and when its code or content changes (once the agent there finishes its turn).</p>}
+          {!compact && !env.worktree && <p className="small muted env-auto">When Workbench runs it, it restarts by itself when an agent takes {env.name}, and when its code or content changes (once the agent there finishes its turn).</p>}
           <div className="env-actions">
             {running ? (
               <button type="button" className="btn small danger-quiet" disabled={busy !== null} onClick={() => void doing('stop', () => api.stopServer(env.id))} title={env.server?.by === 'rider' ? 'Stops the server Rider is running, so you can run it here or again in Rider' : 'Stops the server'}>
@@ -197,6 +215,8 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
           {!compact && env.runs.length > 0 && <RunList runs={env.runs} />}
         </section>
       )}
+
+      {env.tests && <TestsSection env={env} tests={env.tests} act={act} compact={compact} />}
 
       {env.unity && (
         <section className="env-section">
@@ -254,6 +274,74 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
         </ConfirmDialog>
       )}
     </article>
+  );
+}
+
+/** Its tests: the command, Run or Stop, how the last run went, and a running one's output. */
+function TestsSection({ env, tests, act, compact }: { env: EnvironmentInfo; tests: { command: string; run: TestRun | null }; act: (p: Promise<unknown>) => Promise<void>; compact: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(!compact);
+  const run = tests.run;
+  const doing = async (p: () => Promise<unknown>) => {
+    setBusy(true);
+    await act(p());
+    setBusy(false);
+  };
+  return (
+    <section className="env-section env-tests">
+      <h3>Tests</h3>
+      <p className="env-status">
+        <span className={`env-dot${run?.live ? ' starting' : run && run.exitCode === 0 ? ' on' : run ? ' bad' : ''}`} aria-hidden="true" />
+        {run?.live ? `Running, ${since(run.startedAt)} so far` : run ? (run.exitCode === 0 ? `Passed ${since(run.endedAt ?? run.startedAt)} ago` : `Failed ${since(run.endedAt ?? run.startedAt)} ago (exit ${run.exitCode ?? '?'})`) : 'Not run here yet'}
+        <span className="muted"> · <code>{tests.command}</code></span>
+      </p>
+      <div className="env-actions">
+        {run?.live ? (
+          <button type="button" className="btn small danger-quiet" disabled={busy} onClick={() => void doing(() => api.stopTests(env.id))}>
+            Stop tests
+          </button>
+        ) : (
+          <button type="button" className="btn small" disabled={busy} onClick={() => (setShow(true), void doing(() => api.runTests(env.id)))}>
+            {busy ? 'Starting…' : 'Run tests'}
+          </button>
+        )}
+      </div>
+      {run && (
+        <div className="env-log">
+          <button type="button" className="link-btn small" onClick={() => setShow(!show)}>
+            {show ? '▾' : '▸'} {run.live ? 'Output' : 'What it printed'}
+          </button>
+          {show &&
+            (run.live ? (
+              <div className="env-terminal">
+                <Suspense fallback={<div className="terminal-idle muted">Loading the terminal…</div>}>
+                  <TerminalPane key={run.id} sessionId={run.id} path={`/api/environments/tests/${encodeURIComponent(run.id)}/term`} onEnded={() => undefined} />
+                </Suspense>
+              </div>
+            ) : (
+              <TestOutput envId={env.id} runId={run.id} />
+            ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A finished test run's output, scrolled to its end, where the summary is. */
+function TestOutput({ envId, runId }: { envId: string; runId: string }) {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    api.testOutput(envId).then(
+      (r) => setText(r.text),
+      () => setText(''),
+    );
+  }, [envId, runId]);
+  return (
+    <pre className="env-test-output" ref={(el) => {
+        if (el) el.scrollTop = el.scrollHeight;
+      }}>
+      {text === null ? 'Reading it…' : text.trim() || 'It printed nothing.'}
+    </pre>
   );
 }
 

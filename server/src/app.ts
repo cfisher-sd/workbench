@@ -477,7 +477,16 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.addHook('onClose', async () => hub.closeAll());
   // Claude's terminals end (each saves its conversation), then the database closes: nothing writes after.
   // Environments: cube, cube2 and the like, running their server (in the terminal host too).
-  const environments = new EnvironmentService({ db, dataDir: opts.dataDir, git, terms, repos: () => settings.get().agents.repos, settleMs: opts.settleMs });
+  const environments = new EnvironmentService({
+    db,
+    dataDir: opts.dataDir,
+    git,
+    terms,
+    repos: () => settings.get().agents.repos,
+    // Each agent's worktree, while it has one: an environment of its own, to run its server or tests in.
+    worktrees: () => agents.list().flatMap((s) => (s.kind === 'agent' && !s.inPlace && !s.parked && s.status === 'ready' && s.worktree ? [{ id: s.id, name: s.ticket ?? s.title, path: s.worktree, repoId: s.repoId }] : [])),
+    settleMs: opts.settleMs,
+  });
   // A restart for changes waits while the agent working in that checkout is mid-turn.
   environments.busy = (envId) => agents.list().some((s) => s.kind === 'agent' && s.inPlace && s.repoId === envId && s.terminal && s.activity === 'working');
   // An agent taking a checkout (started or moved there, ready): its server restarts on that agent's branch.
@@ -1157,6 +1166,16 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
   app.post<{ Params: { id: string } }>('/api/environments/:id/unity', async (req) => (opts.openUnity ?? openUnity)(environments.unityPath(req.params.id)));
   // A server run's output.
+  app.post<{ Params: { id: string } }>('/api/environments/:id/tests', async (req) => environments.runTests(req.params.id));
+  app.get<{ Params: { id: string } }>('/api/environments/:id/tests/output', async (req) => ({ text: environments.testOutput(req.params.id) }));
+  app.post<{ Params: { id: string } }>('/api/environments/:id/tests/stop', async (req) => {
+    environments.stopTests(req.params.id);
+    return { ok: true };
+  });
+  app.get<{ Params: { id: string } }>('/api/environments/tests/:id/term', { websocket: true }, (socket, req) => {
+    const id = req.params.id;
+    serveTerminal(socket as unknown as TermSocket, { attach: (l) => environments.attachTests(id, l), type: (d) => environments.typeTests(id, d), resize: (c, r) => environments.resizeTests(id, c, r) });
+  });
   app.get<{ Params: { id: string } }>('/api/environments/runs/:id/term', { websocket: true }, (socket, req) => {
     const id = req.params.id;
     serveTerminal(socket as unknown as TermSocket, { attach: (l) => environments.attach(id, l), type: (d) => environments.type(id, d), resize: (c, r) => environments.resize(id, c, r) });

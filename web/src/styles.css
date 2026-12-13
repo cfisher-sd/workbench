@@ -1107,3 +1107,13 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .env-limit input { width: 70px; }
 .start-none { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .plain-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.env-group { margin: 28px 0 4px; font-size: 18px; }
+.env-test-output { max-height: 320px; overflow: auto; margin: 8px 0 0; padding: 10px 12px; background: var(--bg, #15120f); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.env-dot.bad { background: var(--red); border-color: var(--red); }
+/* Sections keep their height; the server's output takes the room that's left, and the page scrolls when the agents' worktrees are below. */
+.environments-page { overflow-y: auto; }
+.environments-page .env-card > * { flex-shrink: 0; }
+.environments-page .env-server { flex: 1 0 auto; }
+.environments-page .env-cards { flex: 1 0 auto; min-height: 560px; }
+.environments-page .env-cards.worktrees { flex: none; min-height: 0; }
+.environments-page .env-cards.worktrees .env-card { overflow: visible; }

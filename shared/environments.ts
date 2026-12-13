@@ -138,6 +138,32 @@ export interface EnvironmentInfo {
    * couldn't (started in Rider, say).
    */
   autoRestart: { at: string; why: string; error: string | null } | null;
+  /** A worktree an agent works in: the checkout it's a worktree of, and the agent's session; null for a checkout. */
+  worktree: { of: string; sessionId: string } | null;
+  /** How its tests run (the project's command, or `dotnet test` of the server solution), and the last run here; null when it has none. */
+  tests: { command: string; run: TestRun | null } | null;
+}
+
+/** A run of an environment's tests, in a terminal while it runs. Kept until Workbench restarts. */
+export interface TestRun {
+  id: string;
+  command: string;
+  startedAt: string;
+  endedAt: string | null;
+  exitCode: number | null;
+  live: boolean;
+}
+
+/** The command an environment's tests run with: its own, else `dotnet test` of a Unity checkout's server solution; null for none. */
+export function testCommand(env: { kind: 'unity' | 'web'; test: string; serverProject: string }): string | null {
+  if (env.test.trim()) return env.test.trim();
+  if (env.kind === 'unity' && env.serverProject) return `dotnet test ${shellQuote(env.serverProject)}`;
+  return null;
+}
+
+/** A word for zsh, quoted only when it needs it. */
+export function shellQuote(s: string): string {
+  return /^[\w./@%+=:,-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
 /**

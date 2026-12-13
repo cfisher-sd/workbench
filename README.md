@@ -720,6 +720,15 @@ shows in its inspector too, compact, until you hide it). Each card has a footer 
 footers are one height):
 
 - **App:** a checkout serving a web app says whether it answers at its address, with **Open it**.
+- **Tests:** **Run tests** runs the environment's tests in a terminal in its folder: the project's
+  `test` command, or for a Unity checkout with a server solution, `dotnet test` of it. The card says
+  whether the last run here passed or failed, and shows a running one's output live and a finished
+  one's as text (kept in the data folder, `test-runs/`, one per environment). One run at a time per
+  environment.
+- **Agents' worktrees:** below the checkouts, each agent working in a worktree of one (made by its
+  factory) has a card of its own while it does: what it's on, its server (one at a time across all of
+  them, as they share ports; it doesn't restart by itself there) and its tests. Never Unity: a worktree
+  isn't opened in it.
 - **Lingering changes:** (Unity checkouts; a web app's checkout is yours to work in) what's left uncommitted in a checkout (tracked files; new ones are left alone)
   once no agent works there or the one there is done (PR merged or closed, ticket in QA) shows as a
   prompt on its card (here and in the ticket inspector), never blocking anything. Each file is in a
