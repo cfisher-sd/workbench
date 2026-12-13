@@ -16,18 +16,18 @@ const base: FileFields = {
   updatedAt: '2026-12-02T10:00:00.000Z',
   doneAt: null,
   titleSource: null,
-  setup: { tickets: 'jira', inbox: false },
+  setup: { tickets: 'jira' },
   order: 2,
 };
 
 describe('project files', () => {
   it('keeps a project’s setup in its frontmatter, leaving out the defaults', () => {
     const plain = writeFile(base);
-    expect(plain).not.toMatch(/tickets|inbox/);
-    expect(parseFile(plain).fields.setup).toEqual({ tickets: 'jira', inbox: false });
-    const own = writeFile({ ...base, setup: { tickets: 'none', inbox: true } });
+    expect(plain).not.toMatch(/tickets/);
+    expect(parseFile(plain).fields.setup).toEqual({ tickets: 'jira' });
+    const own = writeFile({ ...base, setup: { tickets: 'none' } });
     expect(own).toContain('tickets: none\n');
-    expect(parseFile(own).fields.setup).toEqual({ tickets: 'none', inbox: true });
+    expect(parseFile(own).fields.setup).toEqual({ tickets: 'none' });
   });
 
 

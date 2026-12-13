@@ -26,36 +26,18 @@ afterEach(async () => {
 });
 
 describe('items API', () => {
-  it('files quick adds into the inbox project, moving the Workshop list there when it becomes one', async () => {
-    const early = (await call('POST', '/api/quick-add', { title: 'Week numbers', details: 'On Calendar', context: 'Calendar' })).json();
-    expect(early).toMatchObject({ where: 'Workshop', itemId: null });
-    const wb = (await call('POST', '/api/items', { kind: 'project', title: 'Workbench' })).json();
-    const other = (await call('POST', '/api/items', { kind: 'project', title: 'Snap' })).json();
-    await call('PUT', `/api/items/${other.id}`, { setup: { tickets: 'jira', inbox: true } });
-    await call('PUT', `/api/items/${wb.id}`, { setup: { tickets: 'none', inbox: true } });
-    const all = () => call('GET', '/api/items').then((r) => r.json() as { id: string; parentId: string | null; title: string; notes: string; setup: { inbox: boolean } | null }[]);
-    // The Workshop item went to the first inbox; the second took over from it.
-    expect((await all()).find((i) => i.id === other.id)!.setup!.inbox).toBe(false);
-    expect((await all()).find((i) => i.parentId === other.id && i.title === 'Week numbers')!.notes).toBe('On Calendar\n\nAdded from Calendar.');
-    expect((await call('GET', '/api/work-items')).json()).toEqual([]);
-
-    const r = (await call('POST', '/api/quick-add', { title: 'Footer heights', details: '', context: 'Projects · Workbench → Footers · Environment cube2' })).json();
-    expect(r).toMatchObject({ where: 'Workbench', title: 'Footer heights' });
-    expect((await all()).find((i) => i.id === r.itemId)).toMatchObject({ parentId: wb.id, notes: 'Added from Projects · Workbench → Footers · Environment cube2.' });
-  });
-
   it('keeps a project’s setup in its about.md, and refuses one on anything else', async () => {
     const wb = (await call('POST', '/api/items', { kind: 'project', title: 'Workbench' })).json();
-    expect(wb.setup).toEqual({ tickets: 'jira', inbox: false });
-    const set = (await call('PUT', `/api/items/${wb.id}`, { setup: { tickets: 'none', inbox: false } })).json();
-    expect(set.setup).toEqual({ tickets: 'none', inbox: false });
+    expect(wb.setup).toEqual({ tickets: 'jira' });
+    const set = (await call('PUT', `/api/items/${wb.id}`, { setup: { tickets: 'none' } })).json();
+    expect(set.setup).toEqual({ tickets: 'none' });
     const root = (await call('GET', '/api/health')).json().projectsDir as string;
     expect(readFileSync(path.join(root, 'Workbench', 'about.md'), 'utf8')).toMatch(/tickets: none\n/);
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: wb.id })).json();
     expect((await call('PUT', `/api/items/${thread.id}`, { setup: { tickets: 'none' } })).statusCode).toBe(400);
     await built.app.close();
     built = await make();
-    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === wb.id).setup).toEqual({ tickets: 'none', inbox: false });
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === wb.id).setup).toEqual({ tickets: 'none' });
   });
 
   it('builds an initiative with tasks, links tickets, and keeps it across restarts', async () => {

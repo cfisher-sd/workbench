@@ -20,7 +20,7 @@ lights, keyboard shortcuts and the LaunchAgent), then the tabs:
 | Local PR review: sd-code-review in a worktree, drafts, one GitHub review | 9 ✅ |
 | Conductor, Bakery | 10 |
 
-The **Workshop**, **Calendar**, **Slack**, **Projects**, **Tasks**, **Agents** and **Assistant** tabs
+The **Calendar**, **Slack**, **Projects**, **Tasks**, **Agents** and **Assistant** tabs
 are built: see below. Conductor and Bakery are not.
 
 ## Requirements
@@ -411,7 +411,6 @@ inspector):
 
 ```yaml
 tickets: none          # its work items are its own, not Jira tickets (left out: Jira)
-inbox: true            # quick add (⌘I) files here
 ```
 
 ### Project environments
@@ -526,7 +525,7 @@ ticket only from a wrap-up step you press (a status move or a comment; see Assis
 ## Agents
 
 A session is a Claude Code session in its own git worktree, on its own branch, so your checkouts are
-never touched. Start one with **Start session** on a task, initiative or Workshop item, or **New
+never touched. Start one with **Start session** on a task or initiative, or **New
 session** on the Agents tab.
 
 - **Checkouts** come from the projects' environments (see Project environments): each is a full
@@ -766,24 +765,6 @@ footers are one height):
 The tab looks again every few seconds while it's open, so a server started or stopped in Rider shows.
 Agent worktrees aren't environments yet.
 
-## Workshop
-
-A list of improvements to Workbench itself, so the tool can be built from the tool. Add one on the
-Workshop tab, or from any page with the ✎ button at the bottom of the sidebar or **⌘I**: the quick-add
-box notes which page you were on (untick to leave it out). Open items keep the order you give them
-(↑ ↓); edit, mark done, reopen or delete them. Done items fold away at the bottom, newest first.
-
-They're kept in the database's `work_items` table. **Start session** opens a new Agents session for
-the item, on the Workbench repo.
-
-**The inbox project.** Tick **Quick add** in a project's Setup (kept as `inbox: true` in its
-`about.md`) and ⌘I files there instead: a task under that project, its notes ending with where you
-were (the page, the item open there, and the panel you last pressed: an environment card, a start
-card, a work card, an agent or a dialog, each marked with `data-context`). Untick the note in the
-dialog to leave it out. One project is the inbox at a time (ticking another moves it), and when a
-project becomes the inbox, the open Workshop items move into it as tasks. The Workshop tab then points
-there; hide it in Settings if you like.
-
 ## Sidebar lights
 
 Each tab has a light: steady green when there's something new there (opening the tab puts it out), and
@@ -796,7 +777,7 @@ test buttons until the tabs have real sources.
 
 ## Keyboard shortcuts
 
-**⌘1** to **⌘9** open the sidebar's tabs in order, **⌘I** adds a Workshop item, **⌘,** opens Settings,
+**⌘1** to **⌘9** open the sidebar's tabs in order, **⌘,** opens Settings,
 and **⌘/** lists them all.
 A normal Chrome tab keeps ⌘1–⌘9 for itself, so use the app window (`npm run open`).
 
@@ -804,8 +785,8 @@ A normal Chrome tab keeps ⌘1–⌘9 for itself, so use the app window (`npm ru
 
 Everything Workbench keeps is in one SQLite file, `workbench.db`, through Node's built-in
 `node:sqlite`: no database server, nothing to install. Projects, initiatives and threads are the
-exception: they're folders in the projects folder (see above), which backups don't copy. Tasks, their links, Workshop
-items and Jira tickets have tables; settings, light acknowledgements and meeting alert state are JSON
+exception: they're folders in the projects folder (see above), which backups don't copy. Tasks, their links and Jira tickets
+have tables; settings, light acknowledgements and meeting alert state are JSON
 documents in a `docs` table. Each change is written in a transaction, and Auto-sort files each ticket
 (and any parent it brings along) whole or not at all. Secrets are never in it; they're in the Keychain.
 

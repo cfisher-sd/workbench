@@ -52,7 +52,6 @@ import { LightsService } from './lights.ts';
 import { checkSecrets, type SecretStore } from './secrets.ts';
 import { registerGuards } from './security.ts';
 import { SettingsStore } from './settings.ts';
-import { WorkItemError, WorkItemStore } from './workItems.ts';
 
 export const VERSION = '0.1.0';
 
@@ -106,7 +105,6 @@ export interface App {
   app: FastifyInstance;
   lights: LightsService;
   hub: EventHub;
-  workItems: WorkItemStore;
   items: ItemStore;
   jira: JiraService;
   calendar: CalendarService;
@@ -139,7 +137,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     () => settings.get().lights,
     (l) => hub.publish({ type: 'lights', lights: l }),
   );
-  const workItems = await WorkItemStore.load(db, (items) => hub.publish({ type: 'workItems', items }));
   // The Tasks light: due tasks, flagged tasks, and new tickets in the Jira inbox. Initiatives: flagged ones.
   let jira: JiraService | null = null;
   const updateTasksLight = () => {
@@ -356,7 +353,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     };
     const score = new Map<string, Map<string, number>>();
     for (const s of agents.list()) {
-      const p = projectOfId(s.workItemId ?? s.itemId);
+      const p = projectOfId(s.itemId);
       if (!p || s.kind !== 'agent') continue;
       const m = score.get(s.repoId) ?? new Map<string, number>();
       m.set(p.id, (m.get(p.id) ?? 0) + 1);
@@ -372,7 +369,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       let projectId = best(score.get(r.id));
       if (!projectId && own) {
         const made = await items.add({ kind: 'project', title: 'Workbench' });
-        await items.update(made.id, { setup: { tickets: 'none', inbox: false } });
+        await items.update(made.id, { setup: { tickets: 'none' } });
         projectId = made.id;
       }
       projectId ??= main;
@@ -571,36 +568,12 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return lights.current();
   });
 
-  // Workshop: work items for improving Workbench itself.
   app.setErrorHandler(async (err, _req, reply) => {
-    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError || err instanceof PlanError || err instanceof EnvError || err instanceof EnvStoreError || err instanceof GitError) {
+    if (err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError || err instanceof PlanError || err instanceof EnvError || err instanceof EnvStoreError || err instanceof GitError) {
       return reply.code(err.status).send({ error: err.message });
     }
     const e = err as { statusCode?: number; message?: string };
     return reply.code(e.statusCode ?? 500).send({ error: e.message ?? 'Server error' });
-  });
-
-  app.get('/api/work-items', async () => workItems.list());
-
-  app.post<{ Body: { title?: string; details?: string; page?: string | null } }>('/api/work-items', async (req) => workItems.add(req.body ?? {}));
-
-  app.put<{ Params: { id: string }; Body: { title?: string; details?: string; status?: 'open' | 'done' } }>('/api/work-items/:id', async (req) => {
-    const { title, details, status } = req.body ?? {};
-    return workItems.update(req.params.id, { title, details, status });
-  });
-
-  app.post<{ Params: { id: string }; Body: { delta?: unknown } }>('/api/work-items/:id/move', async (req, reply) => {
-    const delta = req.body?.delta;
-    if (typeof delta !== 'number' || !Number.isInteger(delta)) {
-      return reply.code(400).send({ error: 'Need a whole-number delta.' });
-    }
-    await workItems.move(req.params.id, delta);
-    return workItems.list();
-  });
-
-  app.delete<{ Params: { id: string } }>('/api/work-items/:id', async (req) => {
-    await workItems.remove(req.params.id);
-    return { ok: true };
   });
 
   // ---------- calendar and meetings ----------
@@ -698,41 +671,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
   });
 
-  // ---------- quick add ----------
-  /** The project quick add files into, if one says so. */
-  const inbox = (): Item | null => items.list().find((i) => i.kind === 'project' && i.status === 'open' && i.setup?.inbox) ?? null;
-  /** Notes for a quick-added task: its details, then where you were. */
-  const quickNotes = (details: string, context: string | null) => [details.trim(), context ? `Added from ${context}.` : ''].filter(Boolean).join('\n\n');
-  /**
-   * A project made the inbox: the only one (another loses it), and what was on the Workshop list moves
-   * into it, each open item a task under it.
-   */
-  const becomeInbox = async (project: Item): Promise<Item> => {
-    for (const other of items.list()) {
-      if (other.id !== project.id && other.kind === 'project' && other.setup?.inbox) await items.update(other.id, { setup: { ...other.setup, inbox: false } });
-    }
-    for (const w of workItems.list()) {
-      if (w.status !== 'open') continue;
-      await items.add({ kind: 'task', title: w.title, parentId: project.id, notes: quickNotes(w.details, w.page) });
-      await workItems.remove(w.id);
-    }
-    return items.get(project.id);
-  };
-  // ⌘I from anywhere: a task in the inbox project, with where you were; else the Workshop list.
-  app.post<{ Body: { title?: unknown; details?: unknown; context?: unknown } }>('/api/quick-add', async (req) => {
-    const b = req.body ?? {};
-    const title = typeof b.title === 'string' ? b.title : '';
-    const details = typeof b.details === 'string' ? b.details.slice(0, 20_000) : '';
-    const context = typeof b.context === 'string' && b.context.trim() ? b.context.trim().slice(0, 500) : null;
-    const into = inbox();
-    if (into) {
-      const item = await items.add({ kind: 'task', title, parentId: into.id, notes: quickNotes(details, context) });
-      return { where: into.title, itemId: item.id, title: item.title };
-    }
-    const w = await workItems.add({ title, details, page: context });
-    return { where: 'Workshop', itemId: null, title: w.title };
-  });
-
   // ---------- initiatives and tasks ----------
   app.get('/api/items', async () => items.list());
   app.post<{ Body: Record<string, unknown> }>('/api/items', async (req) => items.add((req.body ?? {}) as never));
@@ -747,7 +685,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.put<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/items/:id', async (req) => {
     const b = req.body ?? {};
     const was = items.get(req.params.id).status;
-    const wasInbox = items.get(req.params.id).setup?.inbox === true;
     const updated = await items.update(req.params.id, {
       kind: b.kind as never,
       title: b.title as never,
@@ -765,7 +702,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (was === 'open' && updated.status === 'done') wrapups?.make('done', updated, sessionFor(updated));
     // A work item marked done frees the checkout its agent works in (once its Claude closes).
     if (was !== updated.status) freeDoneCheckouts();
-    if (updated.setup?.inbox && !wasInbox) return becomeInbox(updated);
     return updated;
   });
   app.post<{ Params: { id: string }; Body: { beside?: unknown; after?: unknown } }>('/api/items/:id/place', async (req, reply) => {
@@ -999,16 +935,14 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
   }
   app.get('/api/agents', async () => agents.list());
-  // A session for an initiative or task, a Workshop item, or on its own. Its prompt is written here,
+  // A session for an initiative or task, or on its own. Its prompt is written here,
   // from the item's notes and linked tickets.
-  type SessionBody = { inPlace?: unknown; repoId?: unknown; title?: unknown; ticket?: unknown; branch?: unknown; dirs?: unknown; itemId?: unknown; workItemId?: unknown; notes?: unknown };
+  type SessionBody = { inPlace?: unknown; repoId?: unknown; title?: unknown; ticket?: unknown; branch?: unknown; dirs?: unknown; itemId?: unknown; notes?: unknown };
   async function startAgentSession(b: SessionBody): Promise<Session> {
     if (typeof b.repoId !== 'string') throw new AgentError(400, 'Pick a repo.');
     const repo = agents.repo(b.repoId);
     const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
-    const work = typeof b.workItemId === 'string' ? workItems.list().find((w) => w.id === b.workItemId) : null;
-    if (typeof b.workItemId === 'string' && !work) throw new AgentError(404, 'No such Workshop item.');
-    const title = (typeof b.title === 'string' && b.title.trim()) || item?.title || work?.title || '';
+    const title = (typeof b.title === 'string' && b.title.trim()) || item?.title || '';
     const tickets = (item?.links ?? []).flatMap((l) => (l.type === 'jira' ? [{ key: l.key, summary: jiraSvc.get().tickets[l.key]?.summary, url: l.url }] : []));
     const ticket = typeof b.ticket === 'string' ? b.ticket.toUpperCase() : (tickets[0]?.key ?? null);
     // A work item: one ticket of a thread (or initiative), so the session starts from what the thread knows.
@@ -1025,7 +959,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
           others.length > 0 ? `Its other tickets, each with a session of its own: ${others.join(', ')}. Keep to this one.` : '',
         ].filter(Boolean).join('\n\n')
       : '';
-    const notes = [typeof b.notes === 'string' ? b.notes : '', item?.notes ?? '', threadNotes, work ? [work.details, work.page ? `Noted on: ${work.page}` : ''].filter(Boolean).join('\n') : ''].filter((s) => s.trim()).join('\n\n');
+    const notes = [typeof b.notes === 'string' ? b.notes : '', item?.notes ?? '', threadNotes].filter((s) => s.trim()).join('\n\n');
     const links = [
       ...(item?.links ?? []).flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])),
       // The thread's artifacts: its plans and pages, wherever they live.
@@ -1041,7 +975,6 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       branch: typeof b.branch === 'string' ? b.branch : undefined,
       dirs: Array.isArray(b.dirs) ? (b.dirs as string[]) : undefined,
       itemId: item?.id ?? null,
-      workItemId: work?.id ?? null,
       inPlace: typeof b.inPlace === 'string' && b.inPlace ? b.inPlace : null,
       prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, details, links, repo: s.inPlace ? agents.repo(s.repoId) : repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs, inPlace: s.inPlace }),
     });
@@ -1756,7 +1689,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return reply.code(404).send({ error: `Not found: ${req.method} ${req.url}` });
   });
 
-  return { app, lights, hub, workItems, items, jira: jiraSvc, calendar, watcher, google, db, backups, agents, environments };
+  return { app, lights, hub, items, jira: jiraSvc, calendar, watcher, google, db, backups, agents, environments };
 }
 
 function escapeHtml(s: string): string {

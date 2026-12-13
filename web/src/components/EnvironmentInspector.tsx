@@ -27,7 +27,7 @@ export function EnvironmentInspector({ project, envId, sessions, back }: { proje
   const env = list?.find((e) => e.id === envId) ?? null;
   const factoryOf = (h: HardEnv) => (list ? factories(list).find((f) => f.from === h.id) ?? null : null);
   return (
-    <div className="inspect env-inspect" data-context={`Environment ${env?.name ?? envId} of ${project.title}`}>
+    <div className="inspect env-inspect">
       <div className="env-inspect-top">
         <button type="button" className="link-btn inspect-back" onClick={back}>
           ‹ {project.title}
@@ -174,7 +174,7 @@ function FactoryNow({ f, list, sessions }: { f: Factory; list: Environment[]; se
             const live = info?.runs.some((r) => r.live) ?? false;
             const isOpen = open === s.id;
             return (
-              <article key={s.id} className={`wt-tile${isOpen ? ' is-open' : ''}`} data-context={`Worktree of ${who(s)}`}>
+              <article key={s.id} className={`wt-tile${isOpen ? ' is-open' : ''}`}>
                 <header className="wt-tile-head">
                   {s.itemId ? (
                     <button type="button" className="link-btn wt-tile-title" title="Open its work item" onClick={() => showItem(s.itemId!)}>

@@ -14,7 +14,6 @@ interface Props {
   lights: Lights;
   route: Route;
   launchd: boolean;
-  quickAdd: () => void;
   live: readonly Meeting[];
   now: number;
   warning: BannerState | null;
@@ -25,7 +24,7 @@ interface Props {
   toggle: () => void;
 }
 
-export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, warning, hideWarning, items, collapsed, toggle }: Props) {
+export function Sidebar({ tabs, lights, route, launchd, live, now, warning, hideWarning, items, collapsed, toggle }: Props) {
   // The project on screen: the one shown, or the one holding the item or initiative shown.
   const focus = route.kind === 'tab' && route.tab === 'projects' && route.focus ? route.focus.replace(/^board:/, '') : null;
   const shownProject = focus ? (focus === 'loose' ? 'loose' : projectFocus(items, focus)) : null;
@@ -86,9 +85,6 @@ export function Sidebar({ tabs, lights, route, launchd, quickAdd, live, now, war
         })}
       </ul>
       <div className="sidebar-foot">
-        <button type="button" className="icon-btn" title="Improve Workbench (⌘I)" aria-label="Improve Workbench" onClick={quickAdd}>
-          ✎
-        </button>
         <button
           type="button"
           className={`icon-btn${route.kind === 'settings' ? ' current' : ''}`}

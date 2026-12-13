@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 're
 import { branchName, defaultChatFolder, worktreePath, type Repo, type Session, type WorktreeInfo } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
 import type { Settings } from '../../../shared/settings.ts';
-import type { WorkItem } from '../../../shared/workItems.ts';
 import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { ago } from '../time.ts';
@@ -14,9 +13,8 @@ interface Props {
   sessions: Session[];
   settings: Settings;
   items: readonly Item[];
-  workItems: readonly WorkItem[];
   /**
-   * "new", "new:item:<id>" or "new:work:<id>" opens the new-session form for it, "chat" or "chat:item:<id>"
+   * "new" or "new:item:<id>" opens the new-session form for it, "chat" or "chat:item:<id>"
    * the new-chat form; a session's id opens its page.
    */
   focus?: string;
@@ -29,7 +27,7 @@ let flash: string | null = null;
 export const homeTab = (s: Pick<Session, 'kind'>) => (s.kind === 'chat' ? 'assistant' : 'agents') as 'assistant' | 'agents';
 
 /** Sessions, each a Claude Code session in its own worktree; and every worktree of your repos. */
-export function AgentsView({ sessions, settings, items, workItems, focus }: Props) {
+export function AgentsView({ sessions, settings, items, focus }: Props) {
   const repos = settings.agents.repos;
   const [error, setError] = useState<string | null>(() => {
     const f = flash;
@@ -41,7 +39,7 @@ export function AgentsView({ sessions, settings, items, workItems, focus }: Prop
   const agentSessions = sessions.filter((x) => x.kind === 'agent');
   const now = Date.now();
   const open = focus && !starting ? sessions.find((x) => x.id === focus) : undefined;
-  if (open) return <SessionPage s={open} repo={repos.find((r) => r.id === open.repoId)} item={items.find((i) => i.id === open.itemId)} work={workItems.find((w) => w.id === open.workItemId)} />;
+  if (open) return <SessionPage s={open} repo={repos.find((r) => r.id === open.repoId)} item={items.find((i) => i.id === open.itemId)} />;
 
   return (
     <section className="page">
@@ -65,7 +63,7 @@ export function AgentsView({ sessions, settings, items, workItems, focus }: Prop
           </button>
         </div>
       )}
-      {starting && repos.length > 0 && <NewSession key={starting} focus={starting} repos={repos} items={items} workItems={workItems} />}
+      {starting && repos.length > 0 && <NewSession key={starting} focus={starting} repos={repos} items={items} />}
       <div className="subtabs" role="tablist">
         {(['sessions', 'worktrees'] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={`subtab${view === v ? ' current' : ''}`} onClick={() => setView(v)}>
@@ -74,7 +72,7 @@ export function AgentsView({ sessions, settings, items, workItems, focus }: Prop
         ))}
       </div>
       {error && <p className="error">{error}</p>}
-      {view === 'sessions' ? <SessionList sessions={agentSessions} repos={repos} items={items} workItems={workItems} now={now} onError={setError} /> : <Worktrees repos={repos} sessions={sessions} onError={setError} />}
+      {view === 'sessions' ? <SessionList sessions={agentSessions} repos={repos} items={items} now={now} onError={setError} /> : <Worktrees repos={repos} sessions={sessions} onError={setError} />}
     </section>
   );
 }
@@ -153,15 +151,14 @@ export function NewChat({ focus, settings, items }: { focus: string; settings: S
   );
 }
 
-function NewSession({ focus, repos, items, workItems }: { focus: string; repos: Repo[]; items: readonly Item[]; workItems: readonly WorkItem[] }) {
+function NewSession({ focus, repos, items }: { focus: string; repos: Repo[]; items: readonly Item[] }) {
   const [, kind, id] = focus.split(':');
   const item = kind === 'item' ? items.find((i) => i.id === id) : undefined;
-  const work = kind === 'work' ? workItems.find((w) => w.id === id) : undefined;
   const hosts = repos.filter((r) => r.hostsWorktrees);
-  const [repoId, setRepoId] = useState(() => (work ? hosts.find((r) => r.id === 'workbench')?.id : undefined) ?? hosts[0]?.id ?? '');
+  const [repoId, setRepoId] = useState(() => hosts[0]?.id ?? '');
   const repo = hosts.find((r) => r.id === repoId);
   const firstTicket = item?.links.find((l) => l.type === 'jira');
-  const [title, setTitle] = useState(item?.title ?? work?.title ?? '');
+  const [title, setTitle] = useState(item?.title ?? '');
   const [ticket, setTicket] = useState(firstTicket?.type === 'jira' ? firstTicket.key : '');
   const [dirs, setDirs] = useState<string[]>(repo?.defaultDirs ?? []);
   const [extra, setExtra] = useState('');
@@ -183,7 +180,7 @@ function NewSession({ focus, repos, items, workItems }: { focus: string; repos: 
     e.preventDefault();
     setBusy(true);
     try {
-      const made = await api.startSession({ repoId, title, ticket: cleanTicket, dirs: repo?.sparse ? allDirs : undefined, itemId: item?.id, workItemId: work?.id, notes });
+      const made = await api.startSession({ repoId, title, ticket: cleanTicket, dirs: repo?.sparse ? allDirs : undefined, itemId: item?.id, notes });
       go({ kind: 'tab', tab: 'agents', focus: made.id });
     } catch (err) {
       setError((err as Error).message);
@@ -193,7 +190,7 @@ function NewSession({ focus, repos, items, workItems }: { focus: string; repos: 
 
   return (
     <form className="card new-session" onSubmit={submit}>
-      <h2>New session{item ? ` for “${item.title}”` : work ? ` for Workshop: “${work.title}”` : ''}</h2>
+      <h2>New session{item ? ` for “${item.title}”` : ''}</h2>
       <div className="form-grid">
         <label htmlFor="ns-repo">Repo</label>
         <select id="ns-repo" value={repoId} onChange={(e) => setRepoId(e.target.value)}>
@@ -252,12 +249,12 @@ function NewSession({ focus, repos, items, workItems }: { focus: string; repos: 
   );
 }
 
-export function SessionList({ sessions, repos, items, workItems, now, onError, empty }: { sessions: Session[]; repos: Repo[]; items: readonly Item[]; workItems: readonly WorkItem[]; now: number; onError: (m: string | null) => void; empty?: string }) {
-  if (sessions.length === 0) return <p className="muted">{empty ?? 'No sessions yet. Start one here, or with Start session on a task, initiative or Workshop item.'}</p>;
+export function SessionList({ sessions, repos, items, now, onError, empty }: { sessions: Session[]; repos: Repo[]; items: readonly Item[]; now: number; onError: (m: string | null) => void; empty?: string }) {
+  if (sessions.length === 0) return <p className="muted">{empty ?? 'No sessions yet. Start one here, or with Start session on a task or initiative.'}</p>;
   return (
     <ul className="sessions">
       {[...sessions].reverse().map((s) => (
-        <SessionRow key={s.id} s={s} repo={repos.find((r) => r.id === s.repoId)} item={items.find((i) => i.id === s.itemId)} work={workItems.find((w) => w.id === s.workItemId)} now={now} onError={onError} />
+        <SessionRow key={s.id} s={s} repo={repos.find((r) => r.id === s.repoId)} item={items.find((i) => i.id === s.itemId)} now={now} onError={onError} />
       ))}
     </ul>
   );
@@ -274,7 +271,7 @@ export function ActivityChip({ s }: { s: Session }) {
   return <span className="pill state-creating">working</span>;
 }
 
-function SessionRow({ s, repo, item, work, now }: { s: Session; repo?: Repo; item?: Item; work?: WorkItem; now: number; onError: (m: string | null) => void }) {
+function SessionRow({ s, repo, item, now }: { s: Session; repo?: Repo; item?: Item; now: number; onError: (m: string | null) => void }) {
   return (
     <li className={`card session status-${s.status}`}>
       <div className="session-head">
@@ -301,7 +298,6 @@ function SessionRow({ s, repo, item, work, now }: { s: Session; repo?: Repo; ite
         )}{' '}
         · {ago(s.createdAt, now)}
         {item && <> · {item.kind === 'task' ? 'Task' : 'Initiative'}</>}
-        {work && <> · Workshop item</>}
       </p>
       {s.status === 'creating' && s.note && <p className="muted small">{s.note}…</p>}
       {s.status === 'failed' && s.note && <p className="error small">{s.note}</p>}
@@ -311,7 +307,7 @@ function SessionRow({ s, repo, item, work, now }: { s: Session; repo?: Repo; ite
 }
 
 /** One session: Claude's terminal, with what it's doing and the buttons to steer it. */
-export function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; item?: Item; work?: WorkItem }) {
+export function SessionPage({ s, repo, item }: { s: Session; repo?: Repo; item?: Item }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -379,12 +375,6 @@ export function SessionPage({ s, repo, item, work }: { s: Session; repo?: Repo; 
           <>
             {' '}
             · <a href={`#/${item.kind === 'task' ? 'tasks' : 'projects'}/${encodeURIComponent(item.id)}`}>{item.title}</a>
-          </>
-        )}
-        {work && (
-          <>
-            {' '}
-            · <a href="#/workshop">Workshop: {work.title}</a>
           </>
         )}
       </p>

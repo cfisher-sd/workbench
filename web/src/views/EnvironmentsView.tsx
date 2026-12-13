@@ -125,7 +125,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
   };
 
   return (
-    <article className={`env-card${running ? ' is-running' : ''}${compact ? ' compact' : ''}`} data-context={`Environment ${env.name}${compact ? ' (in the inspector)' : ''}`}>
+    <article className={`env-card${running ? ' is-running' : ''}${compact ? ' compact' : ''}`}>
       <header className="env-head">
         <h2>{env.name}</h2>
         {env.worktree && <span className="muted small">a worktree of {env.worktree.of}</span>}

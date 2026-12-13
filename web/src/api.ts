@@ -27,7 +27,6 @@ export interface DataInfo {
   backups: { name: string; size: number; at: string }[];
 }
 import type { TabId } from '../../shared/types.ts';
-import type { WorkItem, WorkItemDraft, WorkItemPatch } from '../../shared/workItems.ts';
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -51,12 +50,6 @@ export const api = {
   testLight: (tab: TabId, level: 'green' | 'red') => request<Lights>('POST', '/api/lights/test', { tab, level }),
   clearTestLights: () => request<Lights>('DELETE', '/api/lights/test'),
   checkSecrets: () => request<{ ok: boolean; error?: string }>('POST', '/api/secrets/check', {}),
-  workItems: () => request<WorkItem[]>('GET', '/api/work-items'),
-  addWorkItem: (d: WorkItemDraft) => request<WorkItem>('POST', '/api/work-items', d),
-  quickAdd: (d: { title: string; details: string; context: string | null }) => request<{ where: string; itemId: string | null; title: string }>('POST', '/api/quick-add', d),
-  updateWorkItem: (id: string, p: WorkItemPatch) => request<WorkItem>('PUT', `/api/work-items/${encodeURIComponent(id)}`, p),
-  moveWorkItem: (id: string, delta: number) => request<WorkItem[]>('POST', `/api/work-items/${encodeURIComponent(id)}/move`, { delta }),
-  deleteWorkItem: (id: string) => request<{ ok: true }>('DELETE', `/api/work-items/${encodeURIComponent(id)}`),
   calendar: () => request<CalendarState>('GET', '/api/calendar'),
   refreshCalendar: () => request<CalendarState>('POST', '/api/calendar/refresh', {}),
   alerts: () => request<AlertState>('GET', '/api/meetings/alerts'),
@@ -100,7 +93,7 @@ export const api = {
   dataInfo: () => request<DataInfo>('GET', '/api/data'),
   backUp: () => request<DataInfo>('POST', '/api/data/backup', {}),
   sessions: () => request<Session[]>('GET', '/api/agents'),
-  startSession: (b: { inPlace?: string | null; repoId: string; title?: string; ticket?: string | null; branch?: string; dirs?: string[]; itemId?: string; workItemId?: string; notes?: string }) =>
+  startSession: (b: { inPlace?: string | null; repoId: string; title?: string; ticket?: string | null; branch?: string; dirs?: string[]; itemId?: string; notes?: string }) =>
     request<Session>('POST', '/api/agents/sessions', b),
   startClaude: (id: string, size?: { cols: number; rows: number }) => request<Session>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/start`, size ?? {}),
   interruptClaude: (id: string) => request<{ ok: true }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/interrupt`, {}),

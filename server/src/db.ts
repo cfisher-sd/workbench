@@ -1,5 +1,5 @@
 // workbench.db: one SQLite file in the data folder, through Node's built-in node:sqlite. Tables for what
-// grows and gets queried (items, Workshop, Jira); a `docs` table of JSON for small config. The schema is
+// grows and gets queried (items, sessions, Jira); a `docs` table of JSON for small config. The schema is
 // versioned with PRAGMA user_version: add a migration to the end of MIGRATIONS, never edit one.
 
 import { mkdirSync } from 'node:fs';
@@ -197,6 +197,11 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE sessions ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0;`,
   // 14: an agent that left a checkout (done, or parked to free it) with no worktree made yet.
   `ALTER TABLE sessions ADD COLUMN parked INTEGER NOT NULL DEFAULT 0;`,
+  // 15: no more Workshop: its list and sessions' links to it go (work goes through threads now).
+  `
+  DROP TABLE work_items;
+  ALTER TABLE sessions DROP COLUMN work_item_id;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -188,17 +188,15 @@ export interface Item {
  */
 export interface ProjectSetup {
   tickets: 'jira' | 'none';
-  /** Quick add (⌘I) files here: ideas for Workbench itself, say. One project at a time. */
-  inbox: boolean;
 }
 
 export function defaultSetup(): ProjectSetup {
-  return { tickets: 'jira', inbox: false };
+  return { tickets: 'jira' };
 }
 
 export function cleanSetup(v: unknown): ProjectSetup {
   const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  return { tickets: r.tickets === 'none' ? 'none' : 'jira', inbox: r.inbox === true };
+  return { tickets: r.tickets === 'none' ? 'none' : 'jira' };
 }
 
 /** The project an item sits in (itself, for a project); null if it's in none. */

@@ -153,7 +153,6 @@ export function AssistantView({ sessions, reviews, settings, items, proposals, p
         sessions={chats.filter((s) => s !== thread)}
         repos={a.repos}
         items={items}
-        workItems={[]}
         now={now}
         onError={setError}
         empty="No chats yet. Start one here, or with Chat on a task or initiative, to talk through code, architecture or an artifact."

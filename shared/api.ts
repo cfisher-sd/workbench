@@ -11,7 +11,6 @@ import type { JiraState } from './jira.ts';
 import type { Lights } from './lights.ts';
 import type { AlertState, MeetingWarning } from './meetings.ts';
 import type { Settings } from './settings.ts';
-import type { WorkItem } from './workItems.ts';
 
 /** What GET /api/health answers. */
 export interface Health {
@@ -30,7 +29,6 @@ export interface Health {
 export type LiveEvent =
   | { type: 'lights'; lights: Lights }
   | { type: 'settings'; settings: Settings }
-  | { type: 'workItems'; items: WorkItem[] }
   | { type: 'items'; items: Item[] }
   | { type: 'jira'; jira: JiraState }
   | { type: 'agents'; sessions: Session[] }

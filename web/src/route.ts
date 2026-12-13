@@ -34,13 +34,6 @@ export function routeHash(r: Route): string {
   return '#/';
 }
 
-/** "Calendar", "Settings → Lights": where a quick-added work item came from. */
-export function routeLabel(r: Route, tabLabels: Record<TabId, string>): string | null {
-  if (r.kind === 'settings') return `Settings → ${SECTION_LABELS[r.section]}`;
-  if (r.kind === 'tab') return tabLabels[r.tab];
-  return null;
-}
-
 export function go(r: Route): void {
   window.location.hash = routeHash(r);
 }

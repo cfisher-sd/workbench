@@ -23,7 +23,7 @@ export function DataSettings() {
       <div className="card">
         <h2>Database</h2>
         <p className="muted">
-          Everything Workbench keeps (initiatives and tasks, Workshop, Jira tickets, settings) is in one SQLite file on this Mac. Secrets aren’t: they’re in
+          Everything Workbench keeps (tasks, agent sessions, Jira tickets, settings) is in one SQLite file on this Mac. Secrets aren’t: they’re in
           the Keychain.
         </p>
         {info && (

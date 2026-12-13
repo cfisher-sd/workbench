@@ -11,7 +11,6 @@ import { useAction } from '../useAction.ts';
 export function Dialog({ title, role = 'dialog', close, onSubmit, wide = false, children }: { title: ReactNode; role?: 'dialog' | 'alertdialog'; close: () => void; onSubmit?: () => void; wide?: boolean; children: ReactNode }) {
   const props = {
     className: wide ? 'dialog wide' : 'dialog',
-    'data-context': typeof title === 'string' ? `Dialog: ${title}` : 'A dialog',
     role,
     'aria-modal': true,
     'aria-labelledby': 'dialog-title',

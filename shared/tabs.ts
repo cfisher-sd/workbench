@@ -1,6 +1,6 @@
 import type { TabId } from './types.ts';
 
-export const ALL_TABS: readonly TabId[] = ['calendar', 'slack', 'projects', 'tasks', 'agents', 'assistant', 'environments', 'workshop'];
+export const ALL_TABS: readonly TabId[] = ['calendar', 'slack', 'projects', 'tasks', 'agents', 'assistant', 'environments'];
 
 export const TAB_LABELS: Record<TabId, string> = {
   calendar: 'Calendar',
@@ -10,7 +10,6 @@ export const TAB_LABELS: Record<TabId, string> = {
   agents: 'Agents',
   assistant: 'Assistant',
   environments: 'Environments',
-  workshop: 'Workshop',
 };
 
 /** What each tab not built yet will do, and the build phase it lands in. Shown on its placeholder. */

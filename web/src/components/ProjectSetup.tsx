@@ -36,12 +36,6 @@ export function ProjectSetupPanel({ item, sessions, onError, openEnv }: { item: 
             <input type="radio" name={`tickets-${item.id}`} checked={setup.tickets === 'none'} onChange={() => save({ ...setup, tickets: 'none' })} /> Its own, no Jira
           </label>
         </div>
-        <div className="setup-row">
-          <span className="muted small">Quick add</span>
-          <label className="check wraps">
-            <input type="checkbox" checked={setup.inbox} onChange={(e) => save({ ...setup, inbox: e.target.checked })} /> ⌘I files here (with where you were), not on the Workshop list
-          </label>
-        </div>
         {editing && <ProjectEnvironmentsDialog project={item} close={() => setEditing(false)} />}
       </section>
       {envs === null ? null : <EnvironmentPanels project={item} envs={envs} sessions={sessions} onOpen={openEnv} onEdit={() => setEditing(true)} />}

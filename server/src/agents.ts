@@ -30,7 +30,6 @@ export interface NewSession {
   branch?: string;
   dirs?: string[];
   itemId?: string | null;
-  workItemId?: string | null;
   /** Work directly in this repo's checkout (its id), on the branch there, instead of a new worktree. */
   inPlace?: string | null;
   /** Written once the branch, worktree and folders are known. */
@@ -46,7 +45,6 @@ interface Row {
   worktree: string;
   dirs: string;
   item_id: string | null;
-  work_item_id: string | null;
   ticket: string | null;
   prompt: string;
   status: Session['status'];
@@ -86,7 +84,6 @@ function fromRow(r: Row): Session {
     parked: r.parked === 1,
     dirs,
     itemId: r.item_id,
-    workItemId: r.work_item_id,
     ticket: r.ticket,
     prompt: r.prompt,
     status: r.status,
@@ -173,11 +170,11 @@ export class AgentService {
   private write(s: Session): void {
     if (this.stopping) return;
     this.deps.db.run(
-      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, work_item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind, day, in_place, parked)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO sessions (id, claude_id, title, repo_id, branch, worktree, dirs, item_id, ticket, prompt, status, note, started_at, created_at, updated_at, pr, kind, day, in_place, parked)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET title = excluded.title, status = excluded.status, note = excluded.note, started_at = excluded.started_at, updated_at = excluded.updated_at, pr = excluded.pr,
          repo_id = excluded.repo_id, worktree = excluded.worktree, dirs = excluded.dirs, in_place = excluded.in_place, parked = excluded.parked`,
-      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.workItemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind, s.day, s.inPlace ? 1 : 0, s.parked ? 1 : 0,
+      s.id, s.claudeId, s.title, s.repoId, s.branch, s.worktree, JSON.stringify(s.dirs), s.itemId, s.ticket, s.prompt, s.status, s.note, s.startedAt, s.createdAt, s.updatedAt, s.pr ? JSON.stringify(s.pr) : null, s.kind, s.day, s.inPlace ? 1 : 0, s.parked ? 1 : 0,
     );
     const i = this.sessions.findIndex((x) => x.id === s.id);
     this.sessions = i < 0 ? [...this.sessions, s] : this.sessions.map((x) => (x.id === s.id ? s : x));
@@ -223,7 +220,6 @@ export class AgentService {
       parked: false,
       dirs,
       itemId: input.itemId ?? null,
-      workItemId: input.workItemId ?? null,
       ticket,
       status: 'creating',
       note: 'Starting',
@@ -286,7 +282,6 @@ export class AgentService {
       itemId: input.itemId,
       inPlace: false,
       parked: false,
-      workItemId: null,
       ticket: null,
       prompt: input.prompt,
       status: 'ready',

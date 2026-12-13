@@ -6,25 +6,23 @@ import type { WrapUp } from '../../shared/wrapup.ts';
 import type { PrReview } from '../../shared/prReview.ts';
 import { SlackView } from './views/SlackView.tsx';
 import { emptyReviewState, type ReviewState } from '../../shared/reviews.ts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Health } from '../../shared/api.ts';
 import type { CalendarState } from '../../shared/calendar.ts';
 import { bannerState, occurrenceKey, type AlertState, type Meeting } from '../../shared/meetings.ts';
 import { lightLevel, offLights, type Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
-import { pathOf, type Item } from '../../shared/items.ts';
+import type { Item } from '../../shared/items.ts';
 import type { JiraState } from '../../shared/jira.ts';
 import type { Session } from '../../shared/agents.ts';
 import { AgentsView } from './views/AgentsView.tsx';
 import { AssistantView } from './views/AssistantView.tsx';
 import { JiraTickets } from './jiraContext.ts';
-import type { WorkItem } from '../../shared/workItems.ts';
 import { TAB_LABELS, visibleTabs } from '../../shared/tabs.ts';
 import { api, CLARIFICATIONS_EVENT, subscribe } from './api.ts';
-import { QuickAdd } from './components/QuickAdd.tsx';
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
-import { go, routeLabel, useRoute } from './route.ts';
+import { go, useRoute } from './route.ts';
 import { shortcutList, useShortcuts } from './shortcuts.ts';
 import { useNow } from './useNow.ts';
 import { CalendarView } from './views/CalendarView.tsx';
@@ -32,7 +30,6 @@ import { ProjectsView } from './views/ProjectsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
 import { Placeholder } from './views/Placeholder.tsx';
 import { SettingsView } from './views/SettingsView.tsx';
-import { WorkshopView } from './views/WorkshopView.tsx';
 import { EnvironmentsView } from './views/EnvironmentsView.tsx';
 
 export function App() {
@@ -42,7 +39,6 @@ export function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [help, setHelp] = useState(false);
-  const [workItems, setWorkItems] = useState<WorkItem[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [jira, setJira] = useState<JiraState | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -52,8 +48,6 @@ export function App() {
   const [plan, setPlan] = useState<PlanState>(emptyPlanState());
   const [wrapups, setWrapUps] = useState<WrapUp[]>([]);
   const [prReviews, setPrReviews] = useState<PrReview[]>([]);
-  const [quickAdd, setQuickAdd] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const [calendar, setCalendar] = useState<CalendarState | null>(null);
   const [alerts, setAlerts] = useState<AlertState>({ dismissed: [], snoozed: {} });
   /** Meetings a pushed warning named that the calendar may not have (a test warning). */
@@ -63,8 +57,8 @@ export function App() {
   const now = useNow(1000);
 
   useEffect(() => {
-    Promise.all([api.settings(), api.lights(), api.health(), api.workItems(), api.calendar(), api.alerts(), api.items(), api.jira(), api.sessions(), api.reviews(), api.slack(), api.proposals(), api.plan(), api.wrapups(), api.prReviews()])
-      .then(([s, l, h, w, c, a, it, j, ss, rv, sl, pr, pl, wu, prr]) => {
+    Promise.all([api.settings(), api.lights(), api.health(), api.calendar(), api.alerts(), api.items(), api.jira(), api.sessions(), api.reviews(), api.slack(), api.proposals(), api.plan(), api.wrapups(), api.prReviews()])
+      .then(([s, l, h, c, a, it, j, ss, rv, sl, pr, pl, wu, prr]) => {
         setWrapUps(wu);
         setPrReviews(prr);
         setSlack(sl);
@@ -76,7 +70,6 @@ export function App() {
         setItems(it);
         setCalendar(c);
         setAlerts(a);
-        setWorkItems(w);
         setSettings(s);
         setLights(l);
         setHealth(h);
@@ -85,7 +78,6 @@ export function App() {
     return subscribe((e) => {
       if (e.type === 'lights') setLights(e.lights);
       if (e.type === 'settings') setSettings(e.settings);
-      if (e.type === 'workItems') setWorkItems(e.items);
       if (e.type === 'items') setItems(e.items);
       if (e.type === 'jira') setJira(e.jira);
       if (e.type === 'agents') setSessions(e.sessions);
@@ -143,25 +135,6 @@ export function App() {
 
   const toggleHelp = useCallback(() => setHelp((h) => !h), []);
   const closeHelp = useCallback(() => setHelp(false), []);
-  // The last thing you pressed that says what it is (data-context: an environment card, a work item,
-  // an agent), so quick add can note it.
-  const lastSpot = useRef<{ el: Element; label: string } | null>(null);
-  useEffect(() => {
-    const on = (e: PointerEvent) => {
-      const el = (e.target as Element | null)?.closest?.('[data-context]');
-      const label = el?.getAttribute('data-context');
-      if (el && label && !el.closest('.quick-add')) lastSpot.current = { el, label };
-    };
-    document.addEventListener('pointerdown', on, true);
-    return () => document.removeEventListener('pointerdown', on, true);
-  }, []);
-  const [spot, setSpot] = useState<string | null>(null);
-  const openQuickAdd = useCallback(() => {
-    setHelp(false);
-    // Only if it's still on the page.
-    setSpot(lastSpot.current?.el.isConnected ? lastSpot.current.label : null);
-    setQuickAdd(true);
-  }, []);
   // The sidebar narrowed to a rail, kept between visits.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('workbench.sidebarCollapsed') === '1');
   const toggleSidebar = useCallback(
@@ -172,13 +145,7 @@ export function App() {
       }),
     [],
   );
-  useShortcuts(tabs, toggleHelp, closeHelp, openQuickAdd, toggleSidebar);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(t);
-  }, [toast]);
+  useShortcuts(tabs, toggleHelp, closeHelp, toggleSidebar);
 
   const save = useCallback(async (next: Settings) => {
     setSettings(next);
@@ -195,37 +162,23 @@ export function App() {
   return (
     <JiraTickets.Provider value={jira?.tickets ?? {}}>
     <div className="app">
-      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} warning={banner} hideWarning={hide} items={items} collapsed={collapsed} toggle={toggleSidebar} />
+      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} live={live} now={now} warning={banner} hideWarning={hide} items={items} collapsed={collapsed} toggle={toggleSidebar} />
       <TodayTags.Provider value={plan.tags ?? []}>
       <main className="main">
-        {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} inbox={items.find((i) => i.kind === 'project' && i.status === 'open' && i.setup?.inbox) ?? null} />}
         {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}
         {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} jira={jira} />}
         {route.kind === 'tab' && route.tab === 'projects' && <ProjectsView items={items} sessions={sessions} focus={route.focus} projectsDir={health?.projectsDir ?? null} repos={settings?.agents.repos ?? []} />}
-        {route.kind === 'tab' && route.tab === 'agents' && settings && <AgentsView sessions={sessions} settings={settings} items={items} workItems={workItems} focus={route.focus} />}
+        {route.kind === 'tab' && route.tab === 'agents' && settings && <AgentsView sessions={sessions} settings={settings} items={items} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'assistant' && settings && <AssistantView sessions={sessions} reviews={reviews} settings={settings} items={items} proposals={proposals} plan={plan} wrapups={wrapups} prReviews={prReviews} focus={route.focus} />}
         {route.kind === 'tab' && route.tab === 'slack' && settings && <SlackView slack={slack} settings={settings} />}
         {route.kind === 'tab' && route.tab === 'environments' && <EnvironmentsView />}
-        {route.kind === 'tab' && !['workshop', 'calendar', 'tasks', 'projects', 'agents', 'assistant', 'slack', 'environments'].includes(route.tab) && <Placeholder tab={route.tab} />}
+        {route.kind === 'tab' && !['calendar', 'tasks', 'projects', 'agents', 'assistant', 'slack', 'environments'].includes(route.tab) && <Placeholder tab={route.tab} />}
         {route.kind === 'settings' && (
           <SettingsView section={route.section} settings={settings} save={save} lights={lights} health={health} jira={jira} />
         )}
       </main>
       </TodayTags.Provider>
       {help && <ShortcutsHelp shortcuts={shortcutList(tabs, TAB_LABELS)} close={closeHelp} />}
-      {quickAdd && (() => {
-        // Where you were: the page, the item open there, and the panel you last pressed.
-        const focus = route.kind === 'tab' && route.focus ? items.find((i) => i.id === route.focus) : undefined;
-        const trail = focus ? [...pathOf(items, focus.id), focus].map((i) => i.title).join(' → ') : null;
-        const context = [routeLabel(route, TAB_LABELS), trail, spot].filter(Boolean).join(' · ') || null;
-        const into = items.find((i) => i.kind === 'project' && i.status === 'open' && i.setup?.inbox)?.title ?? null;
-        return <QuickAdd context={context} into={into} close={() => setQuickAdd(false)} added={(t, where) => setToast(`Added to ${where}: ${t}`)} />;
-      })()}
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
-      )}
     </div>
     </JiraTickets.Provider>
   );

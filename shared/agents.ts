@@ -150,8 +150,6 @@ export interface Session {
   dirs: string[];
   /** The initiative or task it's for, if any. */
   itemId: string | null;
-  /** The Workshop item it's for, if any. */
-  workItemId: string | null;
   ticket: string | null;
   prompt: string;
   status: SessionStatus;
