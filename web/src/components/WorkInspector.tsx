@@ -96,7 +96,7 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
 
       <section className="inspect-section">
         <h3>Note for agent</h3>
-        <DescriptionField key={item.id} item={item} onError={onError} rows={3} bare placeholder="Anything the agent should know beyond the ticket and the thread" />
+        <DescriptionField key={item.id} item={item} onError={onError} rows={3} bare placeholder={link ? 'Anything the agent should know beyond the ticket and the thread' : 'Anything the agent should know beyond its title and the thread'} />
       </section>
 
       {session && (

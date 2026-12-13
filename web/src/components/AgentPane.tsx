@@ -39,7 +39,7 @@ function ExploreIcon({ size = 40 }: { size?: number }) {
  * explore it, an initiative's to plan it). Until then the space is held by a dashed box with Explore or
  * Plan in it; after, it's the chat's terminal, with Close and Resume (Esc in the terminal interrupts Claude).
  */
-export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) {
+export function AgentPane({ item, chat, code = null }: { item: Item; chat: Session | null; code?: string | null }) {
   const planning = item.kind === 'initiative';
   const { busy, error, run: act } = useAction();
   const explore = () => act(() => api.openItemChat(item.id));
@@ -54,8 +54,8 @@ export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) 
             {item.status !== 'open'
               ? `Reopen the ${item.kind} to ${planning ? 'plan' : 'explore'} it.`
               : planning
-                ? 'A chat with Claude in this initiative’s folder, for shaping the work: where it stands, what’s missing, and splitting it into threads and sub-initiatives, which it can make for you.'
-                : 'A chat with Claude in this thread’s folder: it reads what’s there, saves what’s worth keeping beside it, keeps the description current, and can start new threads.'}
+                ? `A chat with Claude ${code ? `in your ${code} checkout, with this initiative’s folder beside it,` : 'in this initiative’s folder,'} for shaping the work: where it stands, what’s missing, and splitting it into threads and sub-initiatives, which it can make for you.`
+                : `A chat with Claude ${code ? `in your ${code} checkout, where the code is, with this thread’s folder beside it` : 'in this thread’s folder'}: it reads what’s there, saves what’s worth keeping in the thread’s folder, keeps the description current, and can start new threads.`}
           </span>
         </button>
         {error && <p className="error small agent-error">{error}</p>}
@@ -248,7 +248,9 @@ function StartChoices({ item, repos, setup, sessions, busy, error, last, start }
           <WorkIcon size={30} />
           <div>
             <h2>{busy ? 'Starting Claude…' : 'Start agent'}</h2>
-            <p className="muted small">A Claude Code session on a branch of its own, starting from the ticket and what its thread knows. Pick where it works.</p>
+            <p className="muted small">
+              A Claude Code session{direct.every((r) => r.agentBranch === 'current') && trees.length === 0 ? '' : ' on a branch of its own'}, starting from the {item.links.some((l) => l.type === 'jira') ? 'ticket' : 'work item'} and what its thread knows. Pick where it works.
+            </p>
           </div>
         </div>
         {(parked ?? error) && <p className="error small">{parked ?? error}</p>}

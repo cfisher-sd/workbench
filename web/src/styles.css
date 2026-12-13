@@ -1087,3 +1087,4 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-add { display: flex; gap: 8px; margin-top: 8px; }
 .work-add input { flex: 1; }
 .own-stage { display: flex; gap: 6px; margin: 6px 0 8px; }
+.project-setup .check { white-space: nowrap; }
