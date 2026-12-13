@@ -6,7 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Health } from '../../shared/api.ts';
 import { cleanSite, PROJECT_KEY, reviewTransition, startTransition, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
 import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
-import { localDay, pathOf, workItemsOf, type Item } from '../../shared/items.ts';
+import { localDay, pathOf, projectOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, inPlaceRules, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
@@ -287,7 +287,11 @@ export async function buildApp(opts: AppOptions): Promise<App> {
         return repo ? inPlaceRules(repo, s.branch) : null;
       }
       const item = chatInFolder(s);
-      return item ? chatRules(chatContext(item), s.worktree) : null;
+      if (!item) return null;
+      const home = chatItem(s)!.home;
+      if (home === s.worktree) return chatRules(chatContext(item), home);
+      const repo = settings.get().agents.repos.find((r) => realPath(r.path) === realPath(s.worktree));
+      return chatRules(chatContext(item), home, { name: repo?.name ?? path.basename(s.worktree), path: s.worktree });
     },
     // An artifact published from a chat about a thread or initiative is recorded in its folder.
     toolUsed: (s, b) => {
@@ -929,6 +933,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const home = chatItem(s)?.home;
     const inProjects = s.worktree.startsWith(items.tree.root + path.sep);
     if (home && home !== s.worktree && inProjects && !existsSync(s.worktree)) agents.moveChat(s.id, home);
+    // One running where the code is: its notes folder follows the item instead.
+    else if (home && s.kind === 'chat' && s.dirs.length > 0 && !s.dirs.includes(home) && s.dirs.some((d) => d.startsWith(items.tree.root + path.sep) && !existsSync(d))) agents.setChatDirs(s.id, [home]);
   };
   app.post<{ Params: { id: string }; Body: { cols?: unknown; rows?: unknown } }>('/api/agents/sessions/:id/start', async (req) => {
     const { cols, rows } = req.body ?? {};
@@ -1363,10 +1369,16 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const item = items.list().find((i) => i.id === s.itemId);
     return item?.path ? { item, home: items.tree.abs(item.path) } : null;
   }
-  /** The item a chat is about, if it runs in that item's folder; else null. */
+  /** The item a chat is about, if it runs in that item's folder or has it as its notes folder; else null. */
   function chatInFolder(s: Session): Item | null {
     const at = chatItem(s);
-    return at && at.home === s.worktree ? at.item : null;
+    return at && (at.home === s.worktree || s.dirs.includes(at.home)) ? at.item : null;
+  }
+  /** Where an item's code is: its project's first environment, if that checkout is there. */
+  function codeHome(item: Item): Repo | null {
+    const id = projectOf(items.list(), item)?.setup?.environments[0];
+    const repo = id ? settings.get().agents.repos.find((r) => r.id === id) : undefined;
+    return repo && existsSync(repo.path) ? repo : null;
   }
   /** What a chat about an item is told about it. */
   const chatContext = (item: Item): ChatContext => {
@@ -1395,9 +1407,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const item = typeof b.itemId === 'string' ? items.get(b.itemId) : null;
     const context: ChatContext | null = item && chatContext(item);
     const question = typeof b.question === 'string' ? b.question.slice(0, 20_000) : '';
-    // A chat about a project, initiative or thread runs in its folder, so what it writes stays with it.
-    const folder = (typeof b.folder === 'string' && b.folder.trim()) || context?.home || defaultChatFolder(settings.get().agents) || os.homedir();
-    const chat = agents.createChat({ title: chatTitle(typeof b.title === 'string' ? b.title : '', question, context), folder, itemId: item?.id ?? null, prompt: chatPrompt({ question, folder, context }) });
+    // A chat about a project, initiative or thread runs in its folder, so what it writes stays with it;
+    // or, when its project says where its code is, there, with its folder added for what it writes.
+    const picked = typeof b.folder === 'string' && b.folder.trim() ? b.folder.trim() : null;
+    const code = !picked && item && context?.home ? codeHome(item) : null;
+    const folder = picked || code?.path || context?.home || defaultChatFolder(settings.get().agents) || os.homedir();
+    const addDirs = code && context?.home ? [context.home] : [];
+    const chat = agents.createChat({ title: chatTitle(typeof b.title === 'string' ? b.title : '', question, context), folder, itemId: item?.id ?? null, prompt: chatPrompt({ question, folder, context, notesAdded: addDirs.length > 0 }), addDirs });
     if (item) await items.addLink(item.id, { type: 'session', sessionId: chat.id });
     return chat;
   };

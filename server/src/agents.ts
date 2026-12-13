@@ -259,7 +259,7 @@ export class AgentService {
   }
 
   /** A chat: Claude Code in `folder`, with no branch or worktree of its own. Claude starts at once. */
-  createChat(input: { title: string; folder: string; itemId: string | null; prompt: string; pr?: PullRequest | null; day?: string | null }): Session {
+  createChat(input: { title: string; folder: string; itemId: string | null; prompt: string; pr?: PullRequest | null; day?: string | null; addDirs?: string[] }): Session {
     const folder = input.folder.trim().replace(/(.)\/+$/, '$1');
     if (!folder.startsWith('/')) throw new AgentError(400, 'The folder must be a full path, starting with /.');
     let dir = false;
@@ -278,7 +278,8 @@ export class AgentService {
       repoId: '',
       branch: '',
       worktree: folder,
-      dirs: [],
+      // A chat's other folders (its item's, when it runs where the code is), given to Claude with --add-dir.
+      dirs: input.addDirs ?? [],
       itemId: input.itemId,
       inPlace: false,
       parked: false,
@@ -312,6 +313,12 @@ export class AgentService {
     if (this.deps.terms.has(id)) throw new AgentError(409, 'Close the chat before moving it.');
     this.moveConversation(s, folder);
     return this.patch(id, { worktree: folder });
+  }
+
+  /** A chat's other folders (its item's folder moved, say); taken up the next time it starts. */
+  setChatDirs(id: string, dirs: string[]): Session {
+    const s = this.get(id);
+    return s.kind === 'chat' ? this.patch(id, { dirs }) : s;
   }
 
   /** Claude Code files a conversation under the folder it ran in: it goes to `folder`'s place, so Resume finds it there. */

@@ -526,7 +526,11 @@ session** on the Agents tab.
 - **Chats**, on the **Assistant** tab, are Claude Code with no branch: for talking through code,
   architecture, an initiative or an artifact. Start one with **New chat** there, or **Chat** on any task
   or initiative, which gives Claude the item's notes, status, what's under it, its Jira tickets and its links. A chat about a
-  project, initiative or thread runs in its folder, told to save notes and plans there; any other runs in
+  project, initiative or thread runs in its folder, told to save notes and plans there; when its
+  project's setup names environments, it runs where the code is (the first one's checkout, so the
+  repo's CLAUDE.md and Claude's memory for it apply) with its own folder added (`--add-dir`) as the
+  place for notes, plans and tasks, and is told not to change code unless asked. If the item's folder
+  moves, the added folder follows it the next time the chat starts; any other runs in
   the **chat folder** (Settings → Agents; empty means the folder holding your first repo, so Claude can
   read every repo there), a repo's checkout, or any folder you pick. Claude is told it's a conversation:
   read what helps, change nothing unless asked. Chats have their own permission mode; **Plan** keeps

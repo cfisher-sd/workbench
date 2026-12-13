@@ -517,7 +517,7 @@ export function chatTitle(title: string, question: string, context: Pick<ChatCon
 }
 
 /** What a chat's Claude Code is told first. */
-export function chatPrompt(o: { question: string; folder: string; context: ChatContext | null }): string {
+export function chatPrompt(o: { question: string; folder: string; context: ChatContext | null; notesAdded?: boolean }): string {
   const lines: string[] = [];
   const c = o.context;
   if (c) {
@@ -539,7 +539,9 @@ export function chatPrompt(o: { question: string; folder: string; context: ChatC
     }
     lines.push('');
   }
-  if (c?.home && c.home === o.folder) {
+  if (c?.home && c.home !== o.folder && o.notesAdded) {
+    lines.push(`You’re in ${o.folder}, where its code is, and its own folder is ${c.home}. How to work in them is in your system prompt, which Workbench gives again each time this chat starts: if it and an earlier message disagree (a folder that moved, say), it wins.`);
+  } else if (c?.home && c.home === o.folder) {
     lines.push(`You’re in its own folder, ${o.folder}. How to work in it is in your system prompt, which Workbench gives again each time this chat starts: if it and an earlier message disagree (a folder that moved, say), it wins.`);
   } else {
     lines.push(
@@ -577,10 +579,16 @@ function cap(s: string): string {
  * Claude Code as an extra system prompt each time the chat starts or resumes, so they're current (its
  * folder now, how tasks work now) even in a conversation begun long ago.
  */
-export function chatRules(c: ChatContext, folder: string): string {
+export function chatRules(c: ChatContext, folder: string, code?: { name: string; path: string } | null): string {
   const out: string[] = [`This chat belongs to my Workbench ${c.kind} “${c.title}”${c.id ? ` (id ${c.id})` : ''}${c.parentRef ? `, under “${c.parentRef.title}”` : ''}.`, ''];
+  if (code) {
+    out.push(
+      `You’re running in my ${code.name} checkout, ${code.path}, where its code is: the repo’s own instructions (CLAUDE.md) and what you remember about it apply. Read code there as much as helps, but don’t change, commit or push it unless I ask.`,
+      '',
+    );
+  }
   out.push(
-    `You’re in its own folder, ${folder}: its about.md holds its details and notes, and the other files are what earlier work on it produced (folders with an about.md of their own are the items inside it). Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit about.md’s frontmatter.`,
+    `${code ? `Its own folder is ${folder}, added to your working folders` : `You’re in its own folder, ${folder}`}: its about.md holds its details and notes, and the other files are what earlier work on it produced (folders with an about.md of their own are the items inside it). Read them first. This is a conversation, not a coding task, but when we work something out that’s worth keeping (notes, a plan, a summary of what we decided), save it here as a markdown file with a plain name. Don’t edit about.md’s frontmatter.`,
   );
   if (c.kind === 'initiative') {
     out.push(

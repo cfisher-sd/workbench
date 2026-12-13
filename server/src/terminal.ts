@@ -64,8 +64,10 @@ export function mcpConfig(opts: { node: string; shim: string; port: number; sess
 }
 
 /** The launcher: cd into the worktree, then resume the conversation if Claude Code has it, else start it. */
-export function launcherScript(session: Pick<Session, 'id' | 'claudeId' | 'title' | 'worktree'>, files: { prompt: string; settings: string; mcp?: string; system?: string }, mode: PermissionMode, claudeBin = 'claude'): string {
-  const common = `--settings ${sq(files.settings)}${files.mcp ? ` --mcp-config ${sq(files.mcp)}` : ''}${files.system ? ` --append-system-prompt "$(cat ${sq(files.system)})"` : ''}${mode === 'default' ? '' : ` --permission-mode ${sq(mode)}`}`;
+export function launcherScript(session: Pick<Session, 'id' | 'claudeId' | 'title' | 'worktree'> & Partial<Pick<Session, 'kind' | 'dirs'>>, files: { prompt: string; settings: string; mcp?: string; system?: string }, mode: PermissionMode, claudeBin = 'claude'): string {
+  // A chat's other folders (an agent's dirs are its sparse folders, already in its worktree).
+  const extra = session.kind === 'chat' ? (session.dirs ?? []).map((d) => ` --add-dir ${sq(d)}`).join('') : '';
+  const common = `--settings ${sq(files.settings)}${extra}${files.mcp ? ` --mcp-config ${sq(files.mcp)}` : ''}${files.system ? ` --append-system-prompt "$(cat ${sq(files.system)})"` : ''}${mode === 'default' ? '' : ` --permission-mode ${sq(mode)}`}`;
   const bin = sq(claudeBin);
   return [
     '#!/bin/zsh',

@@ -571,6 +571,24 @@ describe('finishing', () => {
 });
 
 describe('chats', () => {
+  it('runs a thread’s chat where its project’s code is, with the thread’s folder added', async () => {
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Cube work' })).json();
+    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'jira', environments: ['cube2'] } });
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: proj.id })).json();
+    const chat = (await call('POST', '/api/agents/chats', { itemId: thread.id, question: 'Where are we?' })).json();
+    const notes = path.join(dir, 'data', 'projects', 'Cube-work', 'Footers');
+    expect(chat).toMatchObject({ worktree: host, dirs: [notes] });
+    expect(readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'open.sh'), 'utf8')).toContain(`--add-dir '${notes}'`);
+    const rules = readFileSync(path.join(dir, 'data', 'sessions', chat.id, 'system.txt'), 'utf8');
+    expect(rules).toContain(`You’re running in my cube2 checkout, ${host}, where its code is`);
+    expect(rules).toContain(`Its own folder is ${notes}, added to your working folders: its about.md`);
+    expect(chat.prompt).toContain(`You’re in ${host}, where its code is, and its own folder is ${notes}.`);
+    // A project without environments keeps its chats in their own folders.
+    const other = (await call('POST', '/api/items', { kind: 'project', title: 'Notes only' })).json();
+    const c2 = (await call('POST', '/api/agents/chats', { itemId: other.id })).json();
+    expect(c2).toMatchObject({ worktree: path.join(dir, 'data', 'projects', 'Notes-only'), dirs: [] });
+  });
+
   it('starts Claude in a folder with the item as context, and goes without touching anything', async () => {
     const settings = (await call('GET', '/api/settings')).json();
     await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, chatPermissionMode: 'plan' } });
