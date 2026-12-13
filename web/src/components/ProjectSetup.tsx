@@ -32,7 +32,7 @@ export function ProjectSetupPanel({ item, onError, openEnv }: { item: Item; onEr
       </div>
       <div className="setup-row">
         <span className="muted small">Quick add</span>
-        <label className="check">
+        <label className="check wraps">
           <input type="checkbox" checked={setup.inbox} onChange={(e) => save({ ...setup, inbox: e.target.checked })} /> ⌘I files here (with where you were), not on the Workshop list
         </label>
       </div>

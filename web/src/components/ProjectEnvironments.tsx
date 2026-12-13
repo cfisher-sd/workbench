@@ -248,10 +248,13 @@ export function EnvironmentsSummary({ project, envs, onEdit, onOpen }: { project
                 <button type="button" className="link-btn inline env-name" title={`Open ${h.name}`} onClick={() => onOpen?.(h.id)}>
                   {h.name}
                 </button>{' '}
-                <span className="muted small">{h.type === 'unity' ? 'Unity checkout' : 'web app'}</span>
+                <span className="muted small">
+                  {h.type === 'unity' ? 'Unity checkout' : 'web app'}
+                  {f ? ', and' : ''}
+                </span>
                 {f && (
                   <>
-                    <span className="muted small">, and</span>{' '}
+                    {' '}
                     <button type="button" className="link-btn inline small" title={`Open ${f.name}`} onClick={() => onOpen?.(f.id)}>
                       up to {f.limit} worktrees of it
                     </button>

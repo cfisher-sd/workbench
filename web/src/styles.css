@@ -1128,3 +1128,4 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .env-facts dt { color: var(--muted); }
 .env-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .env-name { font-weight: 600; }
+.project-setup .check.wraps { white-space: normal; }
