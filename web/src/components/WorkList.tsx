@@ -90,12 +90,19 @@ export function WorkList({ item, items, sessions, onError }: { item: Item; items
       })}
       {removing && (
         <ConfirmDialog title={`Take ${keyOf(removing)} off “${item.title}”?`} yes="Take it off" close={() => setRemoving(null)} confirm={() => reportTo(onError)(api.deleteItem(removing.id))}>
-          <p className="muted small">The ticket stays in Jira; the agent session, if it has one, stays on the Agents tab.</p>
+          <p className="muted small">{hasTicket(removing) ? 'The ticket stays in Jira; the agent session, if it has one, stays on the Agents tab.' : 'It’s deleted; the agent session, if it has one, stays on the Agents tab.'}</p>
         </ConfirmDialog>
       )}
     </div>
   );
 }
+
+/** Whether a work item is a Jira ticket (else it's its project's own). */
+function hasTicket(w: Item): boolean {
+  return w.links.some((l) => l.type === 'jira');
+}
+
+const OWN_STAGE = { todo: 'To do', doing: 'In progress', blocked: 'Blocked' } as const;
 
 /** A work item's ticket key. */
 export function keyOf(w: Item): string {
@@ -128,7 +135,8 @@ function WorkCard({
   const ticket = useContext(JiraTickets)[key];
   const known = ticket && !ticket.missing ? ticket : null;
   const light = session ? chatLight(session) : null;
-  const where = [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
+  const own = !hasTicket(w);
+  const where = own ? [w.status === 'open' ? OWN_STAGE[w.stage] : 'Done', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ') : [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
   return (
     <li
       className={`work-card${w.status !== 'open' ? ' is-done' : ''}${dragging ? ' dragging' : ''}${line ? ` drop-${line}` : ''}`}
@@ -150,7 +158,7 @@ function WorkCard({
         </span>
       </button>
       {light && <span className={`chat-dot light-${light}`} role="img" aria-label={AGENT_LABEL[light]} title={AGENT_LABEL[light]} />}
-      <button type="button" className="check-remove work-remove" aria-label={`Take ${key} off`} title="Take it off (the ticket stays in Jira)" onClick={remove}>
+      <button type="button" className="check-remove work-remove" aria-label={own ? `Delete ${w.title}` : `Take ${key} off`} title={own ? 'Delete it' : 'Take it off (the ticket stays in Jira)'} onClick={remove}>
         ×
       </button>
     </li>

@@ -25,13 +25,15 @@ export function ticketStage(t: Pick<JiraTicket, 'status' | 'category'>): 'review
 }
 
 /** Where a work item goes: by its ticket's status, else (Jira not heard from) by its own status. */
-export function workBucket(item: Pick<Item, 'status'>, ticket: Pick<JiraTicket, 'status' | 'category' | 'missing'> | undefined): WorkBucket {
+export function workBucket(item: Pick<Item, 'status'> & Partial<Pick<Item, 'stage'>>, ticket: Pick<JiraTicket, 'status' | 'category' | 'missing'> | undefined): WorkBucket {
   if (ticket && !ticket.missing) {
     if (ticket.category === 'done') return 'done';
     if (ticket.category === 'new') return 'todo';
     return ticketStage(ticket) === 'qa' ? 'qa' : 'doing';
   }
-  return item.status === 'open' ? 'todo' : 'done';
+  // Its own (no ticket): where you put it.
+  if (item.status !== 'open') return 'done';
+  return item.stage === 'doing' || item.stage === 'blocked' ? 'doing' : 'todo';
 }
 
 /** A ticket's key as a whole word in a PR's title or branch ("SNAP-12" isn't in "snap-123-fix"). */

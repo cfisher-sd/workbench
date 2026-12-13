@@ -1084,3 +1084,6 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .project-setup ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .project-setup li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .project-setup .setup-envs > p { flex-basis: 100%; margin: 4px 0 0; }
+.work-add { display: flex; gap: 8px; margin-top: 8px; }
+.work-add input { flex: 1; }
+.own-stage { display: flex; gap: 6px; margin: 6px 0 8px; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardColumn, byFolder, deriveKinds, placeBeside, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
+import { isWorkItem, projectOf, workItemsOf, boardColumn, byFolder, deriveKinds, placeBeside, canMoveInto, cleanDay, dueLabel, initiativeOrder, moveToColumn, lastActivity, makeLink, moveAmongSiblings, normalizeItems, parseJiraRef, pathOf, progress, taskSections, type Item } from '../items.ts';
 
 const NOW = new Date(2026, 11, 9, 12, 0);
 
@@ -25,6 +25,24 @@ function item(id: string, extra: Partial<Item> = {}): Item {
     ...extra,
   };
 }
+
+describe('own work items', () => {
+  const jira = { id: 'l1', type: 'jira' as const, key: 'SNAP-1', url: null };
+  const world = (tickets: 'jira' | 'none') => [
+    item('p', { kind: 'project', setup: { tickets, environments: [] } }),
+    item('t', { kind: 'thread', parentId: 'p' }),
+    item('a', { parentId: 't', links: [jira] }),
+    item('b', { parentId: 't' }),
+  ];
+  it('are every tracked task under a thread where the project tracks its own, else only Jira ones', () => {
+    expect(workItemsOf(world('jira'), 't').map((i) => i.id)).toEqual(['a']);
+    expect(workItemsOf(world('none'), 't').map((i) => i.id)).toEqual(['a', 'b']);
+    const w = world('none');
+    expect(isWorkItem(w, w[3]!)).toBe(true);
+    expect(isWorkItem(world('jira'), world('jira')[3]!)).toBe(false);
+    expect(projectOf(w, w[3]!)?.id).toBe('p');
+  });
+});
 
 describe('byFolder', () => {
   it('orders by folder name as read from disk, whatever changed', () => {

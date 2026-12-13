@@ -342,6 +342,25 @@ describe('sessions', () => {
     expect(back.json()).toMatchObject({ session: { inPlace: true, worktree: host }, stashed: null });
   });
 
+  it('works an own work item (no Jira) on the checkout’s branch, and frees it when you mark it done', async () => {
+    const settings = (await call('GET', '/api/settings')).json();
+    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo({ agentBranch: 'current', hostsWorktrees: false })] } });
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Workbench' })).json();
+    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'none', environments: ['cube2'] } });
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: proj.id })).json();
+    const work = (await call('POST', '/api/items', { kind: 'task', title: 'Make footers one height', parentId: thread.id })).json();
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', itemId: work.id, inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    expect(built.agents.get(s.id)).toMatchObject({ ticket: null, branch: 'main', inPlace: true, title: 'Make footers one height' });
+    expect(built.agents.get(s.id).prompt).not.toContain('Jira tickets:');
+
+    // Done while Claude runs: it keeps the checkout until Claude closes, then its turn there is over.
+    await call('PUT', `/api/items/${work.id}`, { status: 'done' });
+    expect(built.agents.get(s.id).inPlace).toBe(true);
+    await closeClaude(s.id);
+    expect(built.agents.get(s.id)).toMatchObject({ inPlace: false, parked: false, activityNote: 'Left cube2: its work item is done.' });
+  });
+
   it('frees a checkout by itself once its agent’s PR is merged or closed, and when another ticket asks', async () => {
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-9', inPlace: 'cube2' })).json();
     await built.agents.settled();

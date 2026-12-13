@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { PullRequest, Repo, Session } from '../../../shared/agents.ts';
 import { ticketStage } from '../../../shared/work.ts';
 import { api, CLARIFICATIONS_EVENT } from '../api.ts';
+import { reportTo } from '../useAction.ts';
 import type { Clarification } from '../../../shared/ticketNotes.ts';
 import { ConfirmDialog } from './ItemDialogs.tsx';
 import type { Item } from '../../../shared/items.ts';
@@ -17,6 +18,34 @@ import { EnvCard, hasBranch, useEnvironments } from '../views/EnvironmentsView.t
  * requests once the ticket is in review or QA, what its agent had to ask about it, notes for its agent, and what its agent made (branch, PR).
  * Its agent is the panel beside it.
  */
+/** A work item of a project that tracks its own: its title, and where it stands, as you set it. */
+function OwnWork({ item, thread, onError }: { item: Item; thread: Item | null; onError: (m: string | null) => void }) {
+  const at = item.status !== 'open' ? 'done' : item.stage === 'doing' || item.stage === 'blocked' ? 'doing' : 'todo';
+  const set = (to: 'todo' | 'doing' | 'done') => void reportTo(onError)(api.updateItem(item.id, to === 'done' ? { status: 'done' } : { status: 'open', stage: to }));
+  return (
+    <section className="inspect-section work-ticket">
+      <h3>Work item</h3>
+      <p className="work-summary">{item.title}</p>
+      <div className="own-stage" role="group" aria-label="Where it stands">
+        {(['todo', 'doing', 'done'] as const).map((s) => (
+          <button key={s} type="button" className={`btn small${at === s ? ' primary' : ''}`} aria-pressed={at === s} onClick={() => set(s)}>
+            {s === 'todo' ? 'To do' : s === 'doing' ? 'In progress' : 'Done'}
+          </button>
+        ))}
+      </div>
+      {thread && (
+        <p className="muted small">
+          One of the work items of{' '}
+          <button type="button" className="link-btn inline" onClick={() => showItem(thread.id)}>
+            {thread.title}
+          </button>
+          ; the agent starts from what the {thread.kind} knows. Done frees its checkout once its Claude is closed.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function WorkInspector({ item, thread, session, repos, onError }: { item: Item; thread: Item | null; session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void }) {
   const key = keyOf(item);
   const ticket = useTicket(key);
@@ -25,6 +54,9 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
   const stage = ticket && !ticket.missing ? ticketStage(ticket) : null;
   return (
     <div className="inspect work-inspect">
+      {!link ? (
+        <OwnWork item={item} thread={thread} onError={onError} />
+      ) : (
       <section className="inspect-section work-ticket">
         <h3>Ticket</h3>
         <p className="work-summary">{ticket && !ticket.missing ? ticket.summary : item.title}</p>
@@ -56,10 +88,11 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
           </p>
         )}
       </section>
+      )}
 
       {stage && <TicketPrs ticketKey={key} stage={stage} status={ticket!.status} />}
 
-      <Clarifications ticketKey={key} />
+      {link && <Clarifications ticketKey={key} />}
 
       <section className="inspect-section">
         <h3>Note for agent</h3>
@@ -79,7 +112,8 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
             )}
             {session.parked && <> · parked: no folder until it’s resumed</>}
           </p>
-          <Ship session={session} onError={onError} />
+          {/* In a checkout that keeps its branch (main), the agent commits and pushes as the repo says: no PR. */}
+          {repos.find((x) => x.id === session.repoId)?.agentBranch !== 'current' && <Ship session={session} onError={onError} />}
           {session.pr ? (
             <p className="small">
               <a href={session.pr.url} target="_blank" rel="noreferrer noopener">

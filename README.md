@@ -415,6 +415,13 @@ environments:          # the checkouts (Settings → Agents) its agents work in;
   - workbench
 ```
 
+With `tickets: none`, a thread's work items are its own, not Jira tickets: **+** on Work's header
+names one (a tracked task under it), its card shows where it stands, and its inspector has **To do**,
+**In progress** and **Done** in place of the ticket. Its agent starts from its title, note and the
+thread; nothing goes to Jira, and Done frees the checkout its agent works in once its Claude is
+closed, as a ticket reaching QA does. Where agents stay on the checkout's branch, there's no **Push &
+open PR**: the agent commits (and pushes) as the repo's own instructions say.
+
 A work item's **Start agent** shows a card to work directly in each of the project's environments, and
 one for a new worktree from each that makes them. With none set, it's every checkout with a Unity
 project, as before. Settings → Agents keeps what each checkout is on this machine (its path, kind,

@@ -78,16 +78,26 @@ export function lifecycleOf(item: Pick<Item, 'links' | 'files'> & { reached?: Re
   return 'concept';
 }
 
-/** A thread's or initiative's work items: the tasks directly under it that carry a Jira ticket. */
-export function workItemsOf(items: readonly Item[], id: string): Item[] {
-  return items.filter((i) => i.parentId === id && i.kind === 'task' && i.links.some((l) => l.type === 'jira'));
+/** Whether what sits under this item tracks its own work, not Jira tickets: its project says `tickets: none`. */
+export function ownTickets(items: readonly Item[], item: Item | undefined): boolean {
+  return !!item && projectOf(items, item)?.setup?.tickets === 'none';
 }
 
-/** A work item: a task with a Jira ticket under a thread or initiative. */
+/**
+ * A thread's or initiative's work items: the tasks directly under it that carry a Jira ticket, or, in a
+ * project that tracks its own work, every tracked task under it.
+ */
+export function workItemsOf(items: readonly Item[], id: string): Item[] {
+  const own = ownTickets(items, items.find((i) => i.id === id));
+  return items.filter((i) => i.parentId === id && i.kind === 'task' && (own || i.links.some((l) => l.type === 'jira')));
+}
+
+/** A work item: a task with a Jira ticket (or any task, where the project tracks its own) under a thread or initiative. */
 export function isWorkItem(items: readonly Item[], item: Item): boolean {
-  if (item.kind !== 'task' || !item.links.some((l) => l.type === 'jira')) return false;
+  if (item.kind !== 'task') return false;
   const parent = items.find((i) => i.id === item.parentId);
-  return parent?.kind === 'thread' || parent?.kind === 'initiative';
+  if (parent?.kind !== 'thread' && parent?.kind !== 'initiative') return false;
+  return item.links.some((l) => l.type === 'jira') || ownTickets(items, parent);
 }
 
 /** What a thread or initiative shows as its stage: an initiative with no work of its own yet is a parent. */

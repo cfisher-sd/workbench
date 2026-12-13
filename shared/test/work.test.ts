@@ -5,6 +5,11 @@ import { mentionsKey, ticketStage, workBucket, workMoveDelta } from '../work.ts'
 const task = (id: string): Item => ({ id, kind: 'task', parentId: 'th', status: 'open' }) as Item;
 
 describe('work buckets', () => {
+  it('buckets one with no ticket by where you put it', () => {
+    expect(workBucket({ status: 'open', stage: 'todo' }, undefined)).toBe('todo');
+    expect(workBucket({ status: 'open', stage: 'doing' }, undefined)).toBe('doing');
+    expect(workBucket({ status: 'done', stage: 'doing' }, undefined)).toBe('done');
+  });
   it('buckets by the ticket’s status, else its own', () => {
     expect(workBucket({ status: 'open' }, { status: 'To Do', category: 'new', missing: false })).toBe('todo');
     expect(workBucket({ status: 'open' }, { status: 'In Progress', category: 'indeterminate', missing: false })).toBe('doing');

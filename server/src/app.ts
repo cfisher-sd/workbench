@@ -331,6 +331,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (s.pr?.state === 'MERGED' || s.pr?.state === 'CLOSED') return `PR #${s.pr.number} is ${s.pr.state.toLowerCase()}`;
     const t = s.ticket ? jiraSvc.get().tickets[s.ticket] : undefined;
     if (t && !t.missing && (t.category === 'done' || ticketStage(t) === 'qa')) return `its ticket is in ${t.status}`;
+    // A work item of its project's own, marked done.
+    const w = !s.ticket && s.itemId ? items.list().find((i) => i.id === s.itemId) : undefined;
+    if (w?.kind === 'task' && w.status === 'done') return 'its work item is done';
     return null;
   };
   // Freed when it *becomes* done while working there (an agent moved in on purpose to fix a ticket in QA
@@ -641,6 +644,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     });
     // You marked it done: draft the follow-ups for its tickets and Slack threads.
     if (was === 'open' && updated.status === 'done') wrapups?.make('done', updated, sessionFor(updated));
+    // A work item marked done frees the checkout its agent works in (once its Claude closes).
+    if (was !== updated.status) freeDoneCheckouts();
     return updated;
   });
   app.post<{ Params: { id: string }; Body: { beside?: unknown; after?: unknown } }>('/api/items/:id/place', async (req, reply) => {

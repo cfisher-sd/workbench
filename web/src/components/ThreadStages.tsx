@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { stageOf, STAGE_TITLES, workItemsOf, type Item, type ItemStage, type LinkDraft } from '../../../shared/items.ts';
+import { ownTickets, stageOf, STAGE_TITLES, workItemsOf, type Item, type ItemStage, type LinkDraft } from '../../../shared/items.ts';
 import type { Session } from '../../../shared/agents.ts';
 import { WorkList } from './WorkList.tsx';
 import { folderChildren } from '../../../shared/projects.ts';
@@ -32,6 +32,15 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
   const urls = item.links.filter((l) => l.type === 'url');
   const work = workItemsOf(items, item.id);
   const [creating, setCreating] = useState(false);
+  // A project that tracks its own work: work items are its own, named here, not Jira tickets.
+  const own = ownTickets(items, item);
+  const [addingWork, setAddingWork] = useState(false);
+  const [workTitle, setWorkTitle] = useState('');
+  const addWork = () => {
+    const title = workTitle.trim();
+    if (!title) return;
+    void act(api.addItem({ kind: 'task', title, parentId: item.id }).then(() => setWorkTitle('')));
+  };
   // The Concept header's +: name a new section.
   const [addingSection, setAddingSection] = useState(false);
   // Exploration's or Execution's +: a dialog for a web link or a Jira ticket.
@@ -101,10 +110,24 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
       )}
 
       {reached >= 2 && (
-        <Stage stage="execution" current={stage} count={work.length} action={<HeaderAdd label="Add a Jira ticket" onClick={() => setAddingLink('jira')} />}>
+        <Stage stage="execution" current={stage} count={work.length} action={<HeaderAdd label={own ? 'Add a work item' : 'Add a Jira ticket'} onClick={() => (own ? setAddingWork(true) : setAddingLink('jira'))} />}>
           <WorkList item={item} items={items} sessions={sessions} onError={onError} />
-          {work.length === 0 && <p className="muted small">The Jira tickets that carry it out, each with its own agent: + on this header adds one.</p>}
-          {open && !creating && (
+          {work.length === 0 && <p className="muted small">{own ? 'The work items that carry it out, each with its own agent: + on this header adds one.' : 'The Jira tickets that carry it out, each with its own agent: + on this header adds one.'}</p>}
+          {own && (addingWork || work.length === 0) && open && (
+            <form
+              className="work-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addWork();
+              }}
+            >
+              <input autoFocus={addingWork} value={workTitle} placeholder="A work item: what to do" aria-label="New work item" onChange={(e) => setWorkTitle(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setAddingWork(false)} />
+              <button type="submit" className="btn small" disabled={!workTitle.trim()}>
+                Add
+              </button>
+            </form>
+          )}
+          {!own && open && !creating && (
             <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
               Create ticket
             </button>
@@ -124,7 +147,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
             type="button"
             className="btn small"
             disabled={reached === 0}
-            title={reached === 0 ? 'Explore it first' : 'Open its Work: the Jira tickets that carry it out'}
+            title={reached === 0 ? 'Explore it first' : own ? 'Open its Work: the work items that carry it out' : 'Open its Work: the Jira tickets that carry it out'}
             onClick={() => void act(api.updateItem(item.id, { reached: 'execution' }))}
           >
             Work
