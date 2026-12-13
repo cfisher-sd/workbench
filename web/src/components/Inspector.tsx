@@ -77,7 +77,7 @@ export function Inspector({ item, items, sessions, onError, openFile, openEnv }:
               <LinkChips links={item.links} onRemove={(id) => void reportTo(onError)(api.removeLink(item.id, id))} />
             </section>
           )}
-          <ProjectSetupPanel item={item} onError={onError} openEnv={openEnv} />
+          <ProjectSetupPanel item={item} sessions={sessions} onError={onError} openEnv={openEnv ?? (() => undefined)} />
         </>
       ) : (
         <>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { cleanDirs, slugify } from '../../../shared/agents.ts';
-import { DEFAULT_LIMIT, factories, hardEnvs, MAX_LIMIT, type Environment, type Factory, type HardEnv, type HardType } from '../../../shared/projectEnvs.ts';
+import { DEFAULT_LIMIT, MAX_LIMIT, type Environment, type Factory, type HardEnv, type HardType } from '../../../shared/projectEnvs.ts';
 import type { Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
@@ -226,48 +226,6 @@ function FactoryFields({ d, hard, refOf, set }: { d: Draft; hard: Draft[]; refOf
       <textarea id={`${k}-sparse`} rows={4} value={d.sparseText} placeholder="One per line. Empty for the whole repo." onChange={(e) => set({ sparseText: e.target.value })} />
       <label htmlFor={`${k}-presets`}>Folder presets</label>
       <textarea id={`${k}-presets`} rows={3} value={d.presetsText} placeholder="Backend: Backend, SharedDlls, Tools" onChange={(e) => set({ presetsText: e.target.value })} />
-    </div>
-  );
-}
-
-/** A project's environments in a line or two, with the button that edits them. */
-export function EnvironmentsSummary({ project, envs, onEdit, onOpen }: { project: Item; envs: Environment[] | null; onEdit: () => void; onOpen?: (id: string) => void }) {
-  return (
-    <div className="setup-row setup-envs">
-      <span className="muted small">Environments</span>
-      {envs === null ? (
-        <span className="muted small">Looking…</span>
-      ) : envs.length === 0 ? (
-        <span className="muted small">None yet, so {project.title}’s threads chat but no agent can start.</span>
-      ) : (
-        <ul>
-          {hardEnvs(envs).map((h) => {
-            const f = factories(envs).find((x) => x.from === h.id);
-            return (
-              <li key={h.id}>
-                <button type="button" className="link-btn inline env-name" title={`Open ${h.name}`} onClick={() => onOpen?.(h.id)}>
-                  {h.name}
-                </button>{' '}
-                <span className="muted small">
-                  {h.type === 'unity' ? 'Unity checkout' : 'web app'}
-                  {f ? ', and' : ''}
-                </span>
-                {f && (
-                  <>
-                    {' '}
-                    <button type="button" className="link-btn inline small" title={`Open ${f.name}`} onClick={() => onOpen?.(f.id)}>
-                      up to {f.limit} worktrees of it
-                    </button>
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <button type="button" className="link-btn inline" onClick={onEdit}>
-        {envs && envs.length > 0 ? 'Edit them' : 'Add one'}
-      </button>
     </div>
   );
 }

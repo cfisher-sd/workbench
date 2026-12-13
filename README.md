@@ -463,7 +463,7 @@ Notes, if you like.
   project's checkout loses it to the project listed first.
 - **A project with none** can't start an agent (its Start agent says so, with **Add an environment**);
   its threads still chat, each in its own folder.
-- **In the project's inspector**, each environment's name opens it in the inspector in place of the project (‹ goes back): how it's set up, with **Edit**, the agent working in it, and its card as on the Environments tab; a factory's, the worktrees it has made, against its limit.
+- **In the project's inspector**, each environment is a panel saying how it stands now (its branch, the agent there, Unity, the server or app, its last tests; a factory's worktrees against its limit), and pressing one opens it in the inspector in place of the project (‹ goes back): how it's set up, with **Edit**, the agent working in it, and its card as on the Environments tab; a factory's, the worktrees it has made, against its limit.
 - **Its first checkout is where its code is:** a thread's chat runs there, with the thread's folder added.
 - **Moving in from Settings:** a Workbench that had checkouts in Settings → Agents moves them, once, into
   the project their agents' work was in (Workbench's own checkout into a new **Workbench** project, as a

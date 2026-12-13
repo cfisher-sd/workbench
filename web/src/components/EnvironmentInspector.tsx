@@ -177,3 +177,87 @@ function FactoryNow({ f, list, sessions }: { f: Factory; list: Environment[]; se
     </section>
   );
 }
+
+/**
+ * The project's environments as panels, one each, in its inspector: what each is and how it stands now
+ * (its branch, the agent there, its server, Unity or app, its last tests; a factory's worktrees against
+ * its limit). Pressing one opens it in the inspector.
+ */
+export function EnvironmentPanels({ project, envs, sessions, onOpen, onEdit }: { project: Item; envs: Environment[]; sessions: readonly Session[]; onOpen: (id: string) => void; onEdit: () => void }) {
+  const { envs: live } = useEnvironments();
+  return (
+    <section className="inspect-section env-panels-section">
+      <div className="env-panels-head">
+        <h3>Environments</h3>
+        <button type="button" className="link-btn inline small" onClick={onEdit}>
+          {envs.length > 0 ? 'Edit' : 'Add one'}
+        </button>
+      </div>
+      {envs.length === 0 ? (
+        <p className="muted small">None yet, so {project.title}’s threads chat but no agent can start.</p>
+      ) : (
+        <div className="env-panels">
+          {envs.map((e) => {
+            const info = live?.find((x) => x.id === e.id) ?? null;
+            const lines: ReactNode[] = [];
+            if (e.type === 'worktrees') {
+              const made = sessions.filter((s) => s.kind === 'agent' && s.repoId === e.from && !s.inPlace && !s.parked && s.status !== 'failed');
+              const from = hardEnvs(envs).find((h) => h.id === e.from);
+              if (!e.name.includes(from?.name ?? e.from)) lines.push(`Of ${from?.name ?? e.from}`);
+              lines.push(
+                <>
+                  <strong className={made.length >= e.limit ? 'warn-text' : ''}>
+                    {made.length} of {e.limit}
+                  </strong>{' '}
+                  in use
+                </>,
+              );
+              if (made.length > 0) lines.push(<span className="muted">{made.map(who).join(', ')}</span>);
+            } else {
+              const holder = sessions.find((s) => s.kind === 'agent' && s.inPlace && s.repoId === e.id && s.status !== 'failed');
+              lines.push(
+                info?.branch ? (
+                  <>
+                    On <code>{info.branch}</code>
+                    {info.changes ? <span className="muted"> · {info.changes} changed</span> : null}
+                  </>
+                ) : (
+                  <span className="muted">{live ? 'Its folder isn’t there' : 'Looking…'}</span>
+                ),
+              );
+              lines.push(holder ? <strong>{who(holder)}’s agent works here</strong> : <span className="muted">No agent here</span>);
+              if (info?.unity) lines.push(<Dot on={info.unity.open} text={info.unity.open ? 'Unity open' : 'Unity not open'} />);
+              if (info?.solution) lines.push(<Dot on={info.server !== null} text={info.server ? 'Server running' : info.runs.some((r) => r.live) ? 'Server starting' : 'Server not running'} />);
+              if (info?.app) lines.push(<Dot on={info.app.up} text={info.app.up ? 'App up' : 'App not answering'} />);
+              const t = info?.tests?.run;
+              if (t) lines.push(<Dot on={!t.live && t.exitCode === 0} bad={!t.live && t.exitCode !== 0} text={t.live ? 'Tests running' : t.exitCode === 0 ? 'Tests passed' : 'Tests failed'} />);
+            }
+            return (
+              <button key={e.id} type="button" className={`env-panel type-${e.type}`} onClick={() => onOpen(e.id)} title={`Open ${e.name}`}>
+                <span className="env-panel-head">
+                  <strong>{e.name}</strong>
+                  <span className="env-panel-kind">{TYPE_NAME[e.type]}</span>
+                </span>
+                <span className="env-panel-body">
+                  {lines.map((l, i) => (
+                    <span key={i} className="env-panel-line">
+                      {l}
+                    </span>
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Dot({ on, bad = false, text }: { on: boolean; bad?: boolean; text: string }) {
+  return (
+    <>
+      <span className={`env-dot${on ? ' on' : bad ? ' bad' : ''}`} aria-hidden="true" /> {text}
+    </>
+  );
+}

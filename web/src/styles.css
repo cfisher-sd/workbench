@@ -1129,3 +1129,28 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .env-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .env-name { font-weight: 600; }
 .project-setup .check.wraps { white-space: normal; }
+
+/* The project's environments, a panel each, in its inspector. */
+.env-panels-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.env-panels-head h3 { margin: 0; }
+.env-panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.env-panel { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent, var(--line)); transition: border-color 0.1s; min-width: 0; }
+.env-panel:hover, .env-panel:focus-visible { border-color: color-mix(in srgb, var(--accent, var(--brass)) 50%, var(--line)); }
+.env-panel.type-unity { --accent: var(--green); }
+.env-panel.type-web { --accent: #6aa8ff; }
+.env-panel.type-worktrees { --accent: var(--brass); }
+.env-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.env-panel-head strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-panel-body { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.env-panel-line { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.env-panel-line code { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-panel-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-panel-line .env-dot { display: inline-block; vertical-align: -1px; margin-right: 2px; }
+.env-panel-line code { white-space: nowrap; }
+/* Stacked, full width: names and branches have room. */
+.env-panels { grid-template-columns: 1fr; gap: 8px; }
+.env-panel { gap: 6px; padding: 10px 14px; }
+.env-panel-head { justify-content: flex-start; align-items: baseline; gap: 10px; }
+.env-panel-head strong { white-space: normal; overflow: visible; }
+.env-panel-kind { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent, var(--muted)); }
+.env-panel-body { gap: 3px; }
