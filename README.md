@@ -720,6 +720,14 @@ box notes which page you were on (untick to leave it out). Open items keep the o
 They're kept in the database's `work_items` table. **Start session** opens a new Agents session for
 the item, on the Workbench repo.
 
+**The inbox project.** Tick **Quick add** in a project's Setup (kept as `inbox: true` in its
+`about.md`) and ⌘I files there instead: a task under that project, its notes ending with where you
+were (the page, the item open there, and the panel you last pressed: an environment card, a start
+card, a work card, an agent or a dialog, each marked with `data-context`). Untick the note in the
+dialog to leave it out. One project is the inbox at a time (ticking another moves it), and when a
+project becomes the inbox, the open Workshop items move into it as tasks. The Workshop tab then points
+there; hide it in Settings if you like.
+
 ## Sidebar lights
 
 Each tab has a light: steady green when there's something new there (opening the tab puts it out), and

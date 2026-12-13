@@ -2,14 +2,17 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { api } from '../api.ts';
 
 interface Props {
-  /** Where you are, e.g. "Settings → Lights", noted on the item unless you untick it. */
-  page: string | null;
+  /** Where you are (the page, the item open there, the panel you last pressed), noted unless you untick it. */
+  context: string | null;
+  /** The project it goes to (its setup says quick add files there); null: the Workshop list. */
+  into: string | null;
   close: () => void;
-  added: (title: string) => void;
+  added: (title: string, where: string) => void;
 }
 
-/** Drops a Workshop item in from any page, without leaving it. */
-export function QuickAdd({ page, close, added }: Props) {
+/** Drops an idea in from any page, without leaving it: into the inbox project, else the Workshop list. */
+export function QuickAdd({ context, into, close, added }: Props) {
+  const page = context;
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [notePage, setNotePage] = useState(true);
@@ -23,8 +26,8 @@ export function QuickAdd({ page, close, added }: Props) {
     }
     setBusy(true);
     try {
-      const item = await api.addWorkItem({ title, details, page: notePage ? page : null });
-      added(item.title);
+      const r = await api.quickAdd({ title, details, context: notePage ? page : null });
+      added(r.title, r.where);
       close();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -52,8 +55,8 @@ export function QuickAdd({ page, close, added }: Props) {
         onKeyDown={onKeyDown}
         onSubmit={submit}
       >
-        <h2 id="quick-add-title">Improve Workbench</h2>
-        <p className="muted">Goes on the Workshop list. Enter adds it; ⌘Enter from the details too.</p>
+        <h2 id="quick-add-title">Quick add</h2>
+        <p className="muted">{into ? `A task in ${into}.` : 'Goes on the Workshop list.'} Enter adds it; ⌘Enter from the details too.</p>
         <label className="field">
           <span>What should change?</span>
           <input autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Show the week number on Calendar" />
@@ -65,7 +68,7 @@ export function QuickAdd({ page, close, added }: Props) {
         {page && (
           <label className="check">
             <input type="checkbox" checked={notePage} onChange={(e) => setNotePage(e.target.checked)} />
-            Note that I was on {page}
+            Note where I was: {page}
           </label>
         )}
         {error && <p className="error">{error}</p>}
@@ -74,7 +77,7 @@ export function QuickAdd({ page, close, added }: Props) {
             Cancel
           </button>
           <button type="submit" className="btn primary" disabled={!title.trim() || busy}>
-            {busy ? 'Adding…' : 'Add to Workshop'}
+            {busy ? 'Adding…' : `Add to ${into ?? 'Workshop'}`}
           </button>
         </div>
       </form>

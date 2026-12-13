@@ -623,12 +623,48 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
   });
 
+  // ---------- quick add ----------
+  /** The project quick add files into, if one says so. */
+  const inbox = (): Item | null => items.list().find((i) => i.kind === 'project' && i.status === 'open' && i.setup?.inbox) ?? null;
+  /** Notes for a quick-added task: its details, then where you were. */
+  const quickNotes = (details: string, context: string | null) => [details.trim(), context ? `Added from ${context}.` : ''].filter(Boolean).join('\n\n');
+  /**
+   * A project made the inbox: the only one (another loses it), and what was on the Workshop list moves
+   * into it, each open item a task under it.
+   */
+  const becomeInbox = async (project: Item): Promise<Item> => {
+    for (const other of items.list()) {
+      if (other.id !== project.id && other.kind === 'project' && other.setup?.inbox) await items.update(other.id, { setup: { ...other.setup, inbox: false } });
+    }
+    for (const w of workItems.list()) {
+      if (w.status !== 'open') continue;
+      await items.add({ kind: 'task', title: w.title, parentId: project.id, notes: quickNotes(w.details, w.page) });
+      await workItems.remove(w.id);
+    }
+    return items.get(project.id);
+  };
+  // ⌘I from anywhere: a task in the inbox project, with where you were; else the Workshop list.
+  app.post<{ Body: { title?: unknown; details?: unknown; context?: unknown } }>('/api/quick-add', async (req) => {
+    const b = req.body ?? {};
+    const title = typeof b.title === 'string' ? b.title : '';
+    const details = typeof b.details === 'string' ? b.details.slice(0, 20_000) : '';
+    const context = typeof b.context === 'string' && b.context.trim() ? b.context.trim().slice(0, 500) : null;
+    const into = inbox();
+    if (into) {
+      const item = await items.add({ kind: 'task', title, parentId: into.id, notes: quickNotes(details, context) });
+      return { where: into.title, itemId: item.id, title: item.title };
+    }
+    const w = await workItems.add({ title, details, page: context });
+    return { where: 'Workshop', itemId: null, title: w.title };
+  });
+
   // ---------- initiatives and tasks ----------
   app.get('/api/items', async () => items.list());
   app.post<{ Body: Record<string, unknown> }>('/api/items', async (req) => items.add((req.body ?? {}) as never));
   app.put<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/items/:id', async (req) => {
     const b = req.body ?? {};
     const was = items.get(req.params.id).status;
+    const wasInbox = items.get(req.params.id).setup?.inbox === true;
     const updated = await items.update(req.params.id, {
       kind: b.kind as never,
       title: b.title as never,
@@ -646,6 +682,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (was === 'open' && updated.status === 'done') wrapups?.make('done', updated, sessionFor(updated));
     // A work item marked done frees the checkout its agent works in (once its Claude closes).
     if (was !== updated.status) freeDoneCheckouts();
+    if (updated.setup?.inbox && !wasInbox) return becomeInbox(updated);
     return updated;
   });
   app.post<{ Params: { id: string }; Body: { beside?: unknown; after?: unknown } }>('/api/items/:id/place', async (req, reply) => {

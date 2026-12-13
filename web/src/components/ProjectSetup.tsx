@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { envKind, type Repo } from '../../../shared/agents.ts';
-import type { Item, ProjectSetup } from '../../../shared/items.ts';
+import { defaultSetup, type Item, type ProjectSetup } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { reportTo } from '../useAction.ts';
 
@@ -15,7 +15,7 @@ export function ProjectSetupPanel({ item, onError }: { item: Item; onError: (m: 
   useEffect(() => {
     void api.settings().then((s) => setRepos(s.agents.repos), () => setRepos([]));
   }, []);
-  const setup = item.setup ?? { tickets: 'jira', environments: [] };
+  const setup: ProjectSetup = item.setup ?? defaultSetup();
   const save = (next: ProjectSetup) => void reportTo(onError)(api.updateItem(item.id, { setup: next }));
   const toggle = (id: string, on: boolean) => save({ ...setup, environments: on ? [...setup.environments, id] : setup.environments.filter((e) => e !== id) });
   const first = (id: string) => save({ ...setup, environments: [id, ...setup.environments.filter((e) => e !== id)] });
@@ -30,6 +30,12 @@ export function ProjectSetupPanel({ item, onError }: { item: Item; onError: (m: 
         </label>
         <label className="check">
           <input type="radio" name={`tickets-${item.id}`} checked={setup.tickets === 'none'} onChange={() => save({ ...setup, tickets: 'none' })} /> Its own, no Jira
+        </label>
+      </div>
+      <div className="setup-row">
+        <span className="muted small">Quick add</span>
+        <label className="check">
+          <input type="checkbox" checked={setup.inbox} onChange={(e) => save({ ...setup, inbox: e.target.checked })} /> ⌘I files here (with where you were), not on the Workshop list
         </label>
       </div>
       <div className="setup-row setup-envs">

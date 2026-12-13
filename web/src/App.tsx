@@ -6,13 +6,13 @@ import type { WrapUp } from '../../shared/wrapup.ts';
 import type { PrReview } from '../../shared/prReview.ts';
 import { SlackView } from './views/SlackView.tsx';
 import { emptyReviewState, type ReviewState } from '../../shared/reviews.ts';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Health } from '../../shared/api.ts';
 import type { CalendarState } from '../../shared/calendar.ts';
 import { bannerState, occurrenceKey, type AlertState, type Meeting } from '../../shared/meetings.ts';
 import { lightLevel, offLights, type Lights } from '../../shared/lights.ts';
 import type { Settings } from '../../shared/settings.ts';
-import type { Item } from '../../shared/items.ts';
+import { pathOf, type Item } from '../../shared/items.ts';
 import type { JiraState } from '../../shared/jira.ts';
 import type { Session } from '../../shared/agents.ts';
 import { AgentsView } from './views/AgentsView.tsx';
@@ -143,8 +143,23 @@ export function App() {
 
   const toggleHelp = useCallback(() => setHelp((h) => !h), []);
   const closeHelp = useCallback(() => setHelp(false), []);
+  // The last thing you pressed that says what it is (data-context: an environment card, a work item,
+  // an agent), so quick add can note it.
+  const lastSpot = useRef<{ el: Element; label: string } | null>(null);
+  useEffect(() => {
+    const on = (e: PointerEvent) => {
+      const el = (e.target as Element | null)?.closest?.('[data-context]');
+      const label = el?.getAttribute('data-context');
+      if (el && label && !el.closest('.quick-add')) lastSpot.current = { el, label };
+    };
+    document.addEventListener('pointerdown', on, true);
+    return () => document.removeEventListener('pointerdown', on, true);
+  }, []);
+  const [spot, setSpot] = useState<string | null>(null);
   const openQuickAdd = useCallback(() => {
     setHelp(false);
+    // Only if it's still on the page.
+    setSpot(lastSpot.current?.el.isConnected ? lastSpot.current.label : null);
     setQuickAdd(true);
   }, []);
   // The sidebar narrowed to a rail, kept between visits.
@@ -183,7 +198,7 @@ export function App() {
       <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} quickAdd={openQuickAdd} live={live} now={now} warning={banner} hideWarning={hide} items={items} collapsed={collapsed} toggle={toggleSidebar} />
       <TodayTags.Provider value={plan.tags ?? []}>
       <main className="main">
-        {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} />}
+        {route.kind === 'tab' && route.tab === 'workshop' && <WorkshopView items={workItems} inbox={items.find((i) => i.kind === 'project' && i.status === 'open' && i.setup?.inbox) ?? null} />}
         {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}
         {route.kind === 'tab' && route.tab === 'tasks' && <TasksView key={route.focus ?? ''} items={items} focus={route.focus} jira={jira} />}
         {route.kind === 'tab' && route.tab === 'projects' && <ProjectsView items={items} sessions={sessions} focus={route.focus} projectsDir={health?.projectsDir ?? null} repos={settings?.agents.repos ?? []} />}
@@ -198,7 +213,14 @@ export function App() {
       </main>
       </TodayTags.Provider>
       {help && <ShortcutsHelp shortcuts={shortcutList(tabs, TAB_LABELS)} close={closeHelp} />}
-      {quickAdd && <QuickAdd page={routeLabel(route, TAB_LABELS)} close={() => setQuickAdd(false)} added={(t) => setToast(`Added to Workshop: ${t}`)} />}
+      {quickAdd && (() => {
+        // Where you were: the page, the item open there, and the panel you last pressed.
+        const focus = route.kind === 'tab' && route.focus ? items.find((i) => i.id === route.focus) : undefined;
+        const trail = focus ? [...pathOf(items, focus.id), focus].map((i) => i.title).join(' → ') : null;
+        const context = [routeLabel(route, TAB_LABELS), trail, spot].filter(Boolean).join(' · ') || null;
+        const into = items.find((i) => i.kind === 'project' && i.status === 'open' && i.setup?.inbox)?.title ?? null;
+        return <QuickAdd context={context} into={into} close={() => setQuickAdd(false)} added={(t, where) => setToast(`Added to ${where}: ${t}`)} />;
+      })()}
       {toast && (
         <div className="toast" role="status">
           {toast}

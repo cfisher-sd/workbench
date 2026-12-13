@@ -140,6 +140,7 @@ function WorkCard({
   return (
     <li
       className={`work-card${w.status !== 'open' ? ' is-done' : ''}${dragging ? ' dragging' : ''}${line ? ` drop-${line}` : ''}`}
+      data-context={`Work card: ${known?.summary ?? w.title}`}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move';

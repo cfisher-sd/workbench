@@ -346,7 +346,7 @@ describe('sessions', () => {
     const settings = (await call('GET', '/api/settings')).json();
     await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo({ agentBranch: 'current', hostsWorktrees: false })] } });
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Workbench' })).json();
-    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'none', environments: ['cube2'] } });
+    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'none', environments: ['cube2'], inbox: false } });
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: proj.id })).json();
     const work = (await call('POST', '/api/items', { kind: 'task', title: 'Make footers one height', parentId: thread.id })).json();
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', itemId: work.id, inPlace: 'cube2' })).json();
@@ -592,7 +592,7 @@ describe('finishing', () => {
 describe('chats', () => {
   it('runs a thread’s chat where its project’s code is, with the thread’s folder added', async () => {
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Cube work' })).json();
-    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'jira', environments: ['cube2'] } });
+    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'jira', environments: ['cube2'], inbox: false } });
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: proj.id })).json();
     const chat = (await call('POST', '/api/agents/chats', { itemId: thread.id, question: 'Where are we?' })).json();
     const notes = path.join(dir, 'data', 'projects', 'Cube-work', 'Footers');

@@ -108,7 +108,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
   };
 
   return (
-    <article className={`env-card${running ? ' is-running' : ''}${compact ? ' compact' : ''}`}>
+    <article className={`env-card${running ? ' is-running' : ''}${compact ? ' compact' : ''}`} data-context={`Environment ${env.name}${compact ? ' (in the inspector)' : ''}`}>
       <header className="env-head">
         <h2>{env.name}</h2>
         {!compact && <code className="path small">{env.path}</code>}

@@ -64,7 +64,7 @@ export function AgentPane({ item, chat }: { item: Item; chat: Session | null }) 
   }
 
   return (
-    <div className="pane agent-pane">
+    <div className="pane agent-pane" data-context={`Chat: ${chat.title}`}>
       <div className="agent-bar">
         <ActivityChip s={chat} />
         {chat.activity === 'needs-you' && chat.activityNote && <span className="small muted agent-note">{chat.activityNote}</span>}
@@ -133,7 +133,7 @@ export function WorkAgentPane({ item, session, sessions, repos, setup }: { item:
   if (!session) return <StartChoices item={item} repos={repos} setup={setup} sessions={sessions} busy={busy} error={error} last={last} start={start} />;
 
   return (
-    <div className="pane agent-pane">
+    <div className="pane agent-pane" data-context={`Agent: ${session.title}`}>
       <div className="agent-bar">
         <ActivityChip s={session} />
         {session.activity === 'needs-you' && session.activityNote && <span className="small muted agent-note">{session.activityNote}</span>}
@@ -227,7 +227,7 @@ function StartChoices({ item, repos, setup, sessions, busy, error, last, start }
   const [starting, setStarting] = useState<Repo | null>(null);
   const closed = item.status !== 'open';
   const card = (key: string, cls: string, title: string, lead: string, facts: ReactNode[], action: ReactNode) => (
-    <article key={key} className={`start-card ${cls}${last === key ? ' is-last' : ''}`}>
+    <article key={key} className={`start-card ${cls}${last === key ? ' is-last' : ''}`} data-context={`Start agent card: ${title}`}>
       <header>
         <h3>{title}</h3>
         {last === key && <span className="start-last">last used</span>}

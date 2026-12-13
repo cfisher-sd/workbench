@@ -16,7 +16,7 @@ const base: FileFields = {
   updatedAt: '2026-12-02T10:00:00.000Z',
   doneAt: null,
   titleSource: null,
-  setup: { tickets: 'jira', environments: [] },
+  setup: { tickets: 'jira', environments: [], inbox: false },
   order: 2,
 };
 
@@ -24,11 +24,11 @@ describe('project files', () => {
   it('keeps a project’s setup in its frontmatter, leaving out the defaults', () => {
     const plain = writeFile(base);
     expect(plain).not.toMatch(/tickets|environments/);
-    expect(parseFile(plain).fields.setup).toEqual({ tickets: 'jira', environments: [] });
-    const own = writeFile({ ...base, setup: { tickets: 'none', environments: ['workbench'] } });
+    expect(parseFile(plain).fields.setup).toEqual({ tickets: 'jira', environments: [], inbox: false });
+    const own = writeFile({ ...base, setup: { tickets: 'none', environments: ['workbench'], inbox: false } });
     expect(own).toContain('tickets: none\n');
     expect(own).toContain('environments:\n  - workbench\n');
-    expect(parseFile(own).fields.setup).toEqual({ tickets: 'none', environments: ['workbench'] });
+    expect(parseFile(own).fields.setup).toEqual({ tickets: 'none', environments: ['workbench'], inbox: false });
   });
 
 

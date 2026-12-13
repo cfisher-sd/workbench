@@ -81,6 +81,7 @@ export function writeFile(f: FileFields): string {
   // A project's setup, where it isn't the default.
   if (f.setup?.tickets === 'none') front.tickets = 'none';
   if (f.setup && f.setup.environments.length > 0) front.environments = f.setup.environments;
+  if (f.setup?.inbox) front.inbox = true;
   front.order = f.order;
   front.created = f.createdAt;
   front.updated = f.updatedAt;
@@ -167,7 +168,7 @@ export function parseFile(text: string): ParsedFile {
       pinnedFirst: front.pin === true,
       reached: cleanReached(front.stage),
       titleSource: str('title-from'),
-      setup: cleanSetup({ tickets: front.tickets, environments: front.environments }),
+      setup: cleanSetup({ tickets: front.tickets, environments: front.environments, inbox: front.inbox }),
       createdAt: iso(str('created')),
       updatedAt: iso(str('updated')),
       doneAt: closed ? iso(str('done')) : null,

@@ -29,7 +29,7 @@ function item(id: string, extra: Partial<Item> = {}): Item {
 describe('own work items', () => {
   const jira = { id: 'l1', type: 'jira' as const, key: 'SNAP-1', url: null };
   const world = (tickets: 'jira' | 'none') => [
-    item('p', { kind: 'project', setup: { tickets, environments: [] } }),
+    item('p', { kind: 'project', setup: { tickets, environments: [], inbox: false } }),
     item('t', { kind: 'thread', parentId: 'p' }),
     item('a', { parentId: 't', links: [jira] }),
     item('b', { parentId: 't' }),

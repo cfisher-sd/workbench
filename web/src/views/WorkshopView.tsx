@@ -1,3 +1,4 @@
+import { showItem } from '../route.ts';
 import { useState, type FormEvent } from 'react';
 import { splitItems, type WorkItem } from '../../../shared/workItems.ts';
 import { api } from '../api.ts';
@@ -5,7 +6,7 @@ import { api } from '../api.ts';
 import { go } from '../route.ts';
 
 /** Work items for improving Workbench itself. */
-export function WorkshopView({ items }: { items: WorkItem[] }) {
+export function WorkshopView({ items, inbox }: { items: WorkItem[]; inbox: { id: string; title: string } | null }) {
   const { open, done } = splitItems(items);
   const [error, setError] = useState<string | null>(null);
   const act = (p: Promise<unknown>) => p.then(() => setError(null), (e: Error) => setError(e.message));
@@ -13,7 +14,17 @@ export function WorkshopView({ items }: { items: WorkItem[] }) {
   return (
     <section className="page">
       <h1>Workshop</h1>
-      <p className="muted lead">Improvements to Workbench itself. Add one from any page with the ✎ button or ⌘I.</p>
+      {inbox ? (
+        <p className="muted lead">
+          Quick add (✎ or ⌘I) files into{' '}
+          <button type="button" className="link-btn inline" onClick={() => showItem(inbox.id)}>
+            {inbox.title}
+          </button>{' '}
+          now, as tasks with where you were; this list moved there when it became the inbox. You can hide this tab in Settings.
+        </p>
+      ) : (
+        <p className="muted lead">Improvements to Workbench itself. Add one from any page with the ✎ button or ⌘I, or make a project the inbox in its Setup.</p>
+      )}
       <AddForm act={act} />
       {error && <p className="error">{error}</p>}
       <h2 className="list-head">

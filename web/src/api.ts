@@ -52,6 +52,7 @@ export const api = {
   checkSecrets: () => request<{ ok: boolean; error?: string }>('POST', '/api/secrets/check', {}),
   workItems: () => request<WorkItem[]>('GET', '/api/work-items'),
   addWorkItem: (d: WorkItemDraft) => request<WorkItem>('POST', '/api/work-items', d),
+  quickAdd: (d: { title: string; details: string; context: string | null }) => request<{ where: string; itemId: string | null; title: string }>('POST', '/api/quick-add', d),
   updateWorkItem: (id: string, p: WorkItemPatch) => request<WorkItem>('PUT', `/api/work-items/${encodeURIComponent(id)}`, p),
   moveWorkItem: (id: string, delta: number) => request<WorkItem[]>('POST', `/api/work-items/${encodeURIComponent(id)}/move`, { delta }),
   deleteWorkItem: (id: string) => request<{ ok: true }>('DELETE', `/api/work-items/${encodeURIComponent(id)}`),
