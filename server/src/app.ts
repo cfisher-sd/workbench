@@ -12,6 +12,8 @@ import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, inPlaceRules, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
 import { jiraKeyOf, publishedArtifact } from '../../shared/artifacts.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
+import { EnvStore, EnvStoreError } from './projectEnvs.ts';
+import { environmentsFromRepo, type Environment } from '../../shared/projectEnvs.ts';
 import { handleRpc } from './mcp.ts';
 import { TicketNotes } from './ticketNotes.ts';
 import { ticketStage } from '../../shared/work.ts';
@@ -145,8 +147,11 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     lights.setSignal('tasks', { green: [...tasksGreen(items.list(), new Date()), ...flagsGreen(items.list(), 'task'), ...inbox], red: null });
     lights.setSignal('projects', { green: flagsGreen(items.list(), 'initiative'), red: null });
   };
+  // A project renamed, moved or dropped changes where its environments are read from; set once they're up.
+  let onEnvs: () => void = () => undefined;
   const items = await ItemStore.load(db, opts.projectsDir ?? path.join(opts.dataDir, 'projects'), (list) => {
     hub.publish({ type: 'items', items: list });
+    onEnvs();
     jira?.itemsChanged();
     updateTasksLight();
   });
@@ -323,6 +328,67 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     turnEnded: (s) => void ticketNotes.post(s.id),
   });
   agents.load();
+  // Each project's environments, in its folder: Workbench's checkouts come from them.
+  const envStore = new EnvStore({
+    root: items.tree.root,
+    projects: () => items.list(),
+    agentsIn: (envId) => agents.list().flatMap((s) => (s.kind === 'agent' && s.repoId === envId ? [s.ticket ?? s.title] : [])),
+  });
+  settings.useRepos(() => envStore.repos());
+  /** The checkouts may have changed (a project's environments.md, or a project renamed or dropped): pages hear. */
+  function envsChanged(): void {
+    if (envStore.changed()) hub.publish({ type: 'settings', settings: settings.get() });
+  }
+  await moveReposIntoProjects();
+  onEnvs = envsChanged;
+  /**
+   * Once: checkouts set up in Settings before environments become environments of the project their agents'
+   * work is in (Workbench's own checkout, a project of its own), then leave Settings.
+   */
+  async function moveReposIntoProjects(): Promise<void> {
+    const legacy = settings.legacyRepos();
+    if (legacy.length === 0) return;
+    const ownPath = realPath(process.cwd());
+    const ownUrl = `http://localhost:${opts.port}`;
+    const projectOfId = (id: string | null) => {
+      const item = id ? items.list().find((i) => i.id === id) : undefined;
+      return item ? projectOf(items.list(), item) : null;
+    };
+    const score = new Map<string, Map<string, number>>();
+    for (const s of agents.list()) {
+      const p = projectOfId(s.workItemId ?? s.itemId);
+      if (!p || s.kind !== 'agent') continue;
+      const m = score.get(s.repoId) ?? new Map<string, number>();
+      m.set(p.id, (m.get(p.id) ?? 0) + 1);
+      score.set(s.repoId, m);
+    }
+    const best = (m: Map<string, number> | undefined) => [...(m ?? new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    const totals = new Map<string, number>();
+    for (const m of score.values()) for (const [p, n] of m) totals.set(p, (totals.get(p) ?? 0) + n);
+    const main = best(totals) ?? items.list().find((i) => i.kind === 'project' && i.status === 'open')?.id ?? null;
+    const into = new Map<string, Environment[]>();
+    for (const r of legacy) {
+      const own = realPath(r.path) === ownPath;
+      let projectId = best(score.get(r.id));
+      if (!projectId && own) {
+        const made = await items.add({ kind: 'project', title: 'Workbench' });
+        await items.update(made.id, { setup: { tickets: 'none', inbox: false } });
+        projectId = made.id;
+      }
+      projectId ??= main;
+      if (!projectId) projectId = (await items.add({ kind: 'project', title: r.name })).id;
+      const envs = environmentsFromRepo(r as unknown as Record<string, unknown>, { ownPath: own ? r.path : undefined, ownUrl });
+      into.set(projectId, [...(into.get(projectId) ?? []), ...envs]);
+    }
+    for (const [projectId, envs] of into) {
+      const p = items.get(projectId);
+      const had = envStore.of(projectId).environments;
+      const merged = [...had, ...envs.filter((e) => !had.some((h) => h.id === e.id))];
+      envStore.write(p, merged, envStore.of(projectId).notes);
+      app.log.info(`Moved ${envs.map((e) => e.id).join(', ')} from Settings into ${p.title}’s environments`);
+    }
+    await settings.save({ ...settings.get(), agents: { ...settings.get().agents, repos: [] } });
+  }
   /**
    * Why an agent working in a checkout is done with it, or null: its PR merged or closed, or its ticket in
    * QA (or done). Then the checkout is freed for the next agent (once its Claude is closed).
@@ -381,7 +447,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     jiraSvc.start();
     backups.start();
     // Edits made to the projects folder outside Workbench come in as they happen.
-    items.watch();
+    items.watch(envsChanged);
     lightTimer = setInterval(() => {
       updateCalendarLight();
       updateTasksLight();
@@ -498,7 +564,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   // Workshop: work items for improving Workbench itself.
   app.setErrorHandler(async (err, _req, reply) => {
-    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError || err instanceof PlanError || err instanceof EnvError || err instanceof GitError) {
+    if (err instanceof WorkItemError || err instanceof ItemError || err instanceof AgentError || err instanceof ProposalError || err instanceof WrapUpError || err instanceof PrReviewError || err instanceof PlanError || err instanceof EnvError || err instanceof EnvStoreError || err instanceof GitError) {
       return reply.code(err.status).send({ error: err.message });
     }
     const e = err as { statusCode?: number; message?: string };
@@ -661,6 +727,14 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   // ---------- initiatives and tasks ----------
   app.get('/api/items', async () => items.list());
   app.post<{ Body: Record<string, unknown> }>('/api/items', async (req) => items.add((req.body ?? {}) as never));
+  app.get<{ Params: { id: string } }>('/api/projects/:id/environments', async (req) => envStore.of(req.params.id));
+  app.put<{ Params: { id: string }; Body: { environments?: unknown } }>('/api/projects/:id/environments', async (req, reply) => {
+    if (!Array.isArray(req.body?.environments)) return reply.code(400).send({ error: 'Need a list of environments.' });
+    const saved = envStore.save(req.params.id, req.body.environments);
+    hub.publish({ type: 'settings', settings: settings.get() });
+    return saved;
+  });
+
   app.put<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/items/:id', async (req) => {
     const b = req.body ?? {};
     const was = items.get(req.params.id).status;
@@ -1383,7 +1457,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   });
   app.post<{ Params: { id: string }; Body: { flags?: unknown } }>('/api/prreviews/:id/run', async (req, reply) => {
     const repo = reviewRepo(req.params.id);
-    if (!repo) return reply.code(400).send({ error: 'Its repo is no longer in Settings → Agents.' });
+    if (!repo) return reply.code(400).send({ error: 'Its checkout is no longer in any project’s environments.' });
     const flags = Array.isArray(req.body?.flags) ? req.body.flags.filter((f): f is string => typeof f === 'string') : [];
     return prReviews!.run(req.params.id, flags, repo);
   });
@@ -1416,10 +1490,10 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const at = chatItem(s);
     return at && (at.home === s.worktree || s.dirs.includes(at.home)) ? at.item : null;
   }
-  /** Where an item's code is: its project's first environment, if that checkout is there. */
+  /** Where an item's code is: its project's first checkout, if it's there. */
   function codeHome(item: Item): Repo | null {
-    const id = projectOf(items.list(), item)?.setup?.environments[0];
-    const repo = id ? settings.get().agents.repos.find((r) => r.id === id) : undefined;
+    const p = projectOf(items.list(), item);
+    const repo = p ? settings.get().agents.repos.find((r) => r.projectId === p.id) : undefined;
     return repo && existsSync(repo.path) ? repo : null;
   }
   /** What a chat about an item is told about it. */

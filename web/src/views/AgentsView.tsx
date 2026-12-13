@@ -59,9 +59,9 @@ export function AgentsView({ sessions, settings, items, workItems, focus }: Prop
       </div>
       {repos.length === 0 && (
         <div className="card">
-          <p>To start agent sessions, add a repo first: Settings → Agents. Each session gets a worktree made from a repo’s checkout.</p>
-          <button type="button" className="btn primary small" onClick={() => go({ kind: 'settings', section: 'agents' })}>
-            Open Settings → Agents
+          <p>To start agent sessions, give a project an environment first, in its Setup on the Projects tab. Each session works in one of its checkouts, or in a worktree made from one.</p>
+          <button type="button" className="btn primary small" onClick={() => go({ kind: 'tab', tab: 'projects' })}>
+            Open Projects
           </button>
         </div>
       )}
@@ -176,7 +176,7 @@ function NewSession({ focus, repos, items, workItems }: { focus: string; repos: 
   const knownDirs = repo ? [...new Set([...repo.defaultDirs, ...repo.presets.flatMap((p) => p.dirs)])] : [];
 
   if (hosts.length === 0) {
-    return <div className="card">None of your repos makes worktrees. Turn it on for one in Settings → Agents.</div>;
+    return <div className="card">No checkout has a worktree factory. Add one in a project’s environments (its Setup).</div>;
   }
 
   const submit = async (e: FormEvent) => {

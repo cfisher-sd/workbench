@@ -157,8 +157,12 @@ export class ItemStore {
   }
 
   /** Watches the projects folder, so changes made outside Workbench come in. */
-  watch(): void {
-    this.tree.watch(() => this.reload());
+  /** Reloads on any change in the projects folder; `also` hears of every one (a file that isn't an item's, too). */
+  watch(also?: () => void): void {
+    this.tree.watch(() => {
+      this.reload();
+      also?.();
+    });
   }
 
   close(): void {

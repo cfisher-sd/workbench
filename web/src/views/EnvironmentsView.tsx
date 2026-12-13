@@ -18,12 +18,12 @@ export function EnvironmentsView() {
   return (
     <section className="page environments-page">
       <h1>Environments</h1>
-      <p className="muted lead">Your checkouts, as places to run things: a server and Unity, or a web app. Set what each has in Settings → Agents.</p>
+      <p className="muted lead">Your projects’ checkouts, as places to run things, a server and Unity or a web app. Each project sets its own in its Setup.</p>
       {error && <p className="error">{error}</p>}
       {envs === null ? (
         <p className="muted">Looking…</p>
       ) : envs.length === 0 ? (
-        <p className="muted">No environments yet: give a checkout a server solution, a Unity project or a web app in Settings → Agents.</p>
+        <p className="muted">No environments yet. Add them to a project in its Setup, on the Projects tab.</p>
       ) : (
         <div className="env-cards">
           {envs.map((e) => (
@@ -127,7 +127,8 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
         {env.changes ? <span className="muted"> · {env.changes} changed file{env.changes === 1 ? '' : 's'}</span> : null}
       </p>
 
-      <LingeringPanel envId={env.id} envName={env.name} changes={env.changes} />
+      {/* Left by Unity, mostly: a web app's checkout is where you work yourself, so its changes are yours. */}
+      {env.kind === 'unity' && <LingeringPanel envId={env.id} envName={env.name} changes={env.changes} />}
 
       {env.solution && (
         <section className="env-section env-server">

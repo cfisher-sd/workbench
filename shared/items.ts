@@ -183,25 +183,22 @@ export interface Item {
 
 /**
  * How a project's work is done, kept in its `about.md`. `tickets`: its work items are Jira tickets, or
- * its own (`none`: a title and notes, done when you say). `environments`: the checkouts (repo ids from
- * Settings → Agents) its agents work in, the first being where its code lives (its chats run there);
- * none set means every checkout with a Unity project, as before projects said.
+ * its own (`none`: a title and notes, done when you say). Where its agents work is its environments, in
+ * `environments.md` beside it (shared/projectEnvs.ts).
  */
 export interface ProjectSetup {
   tickets: 'jira' | 'none';
-  environments: string[];
   /** Quick add (⌘I) files here: ideas for Workbench itself, say. One project at a time. */
   inbox: boolean;
 }
 
 export function defaultSetup(): ProjectSetup {
-  return { tickets: 'jira', environments: [], inbox: false };
+  return { tickets: 'jira', inbox: false };
 }
 
 export function cleanSetup(v: unknown): ProjectSetup {
   const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  const envs = Array.isArray(r.environments) ? r.environments.filter((e): e is string => typeof e === 'string' && /^[\w.-]{1,60}$/.test(e)) : [];
-  return { tickets: r.tickets === 'none' ? 'none' : 'jira', environments: [...new Set(envs)].slice(0, 20), inbox: r.inbox === true };
+  return { tickets: r.tickets === 'none' ? 'none' : 'jira', inbox: r.inbox === true };
 }
 
 /** The project an item sits in (itself, for a project); null if it's in none. */

@@ -8,9 +8,9 @@ import { useAction } from '../useAction.ts';
  * A modal over the page: closes on Escape or a click outside. Given `onSubmit`, it's a form. Drawn at the
  * end of the page's body, so nothing in the panel that opened it can show through it.
  */
-export function Dialog({ title, role = 'dialog', close, onSubmit, children }: { title: ReactNode; role?: 'dialog' | 'alertdialog'; close: () => void; onSubmit?: () => void; children: ReactNode }) {
+export function Dialog({ title, role = 'dialog', close, onSubmit, wide = false, children }: { title: ReactNode; role?: 'dialog' | 'alertdialog'; close: () => void; onSubmit?: () => void; wide?: boolean; children: ReactNode }) {
   const props = {
-    className: 'dialog',
+    className: wide ? 'dialog wide' : 'dialog',
     'data-context': typeof title === 'string' ? `Dialog: ${title}` : 'A dialog',
     role,
     'aria-modal': true,

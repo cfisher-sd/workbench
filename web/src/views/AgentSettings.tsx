@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { cleanDirs, defaultChatFolder, slugify, type PermissionMode, type Repo } from '../../../shared/agents.ts';
+import { defaultChatFolder, type PermissionMode, type Repo } from '../../../shared/agents.ts';
 import type { Settings } from '../../../shared/settings.ts';
-import { api } from '../api.ts';
 
 type Save = (s: Settings) => Promise<void>;
 
@@ -13,10 +12,9 @@ const MODES: { id: PermissionMode; label: string }[] = [
   { id: 'plan', label: 'Plan (reads and talks; asks before changing anything)' },
 ];
 
-/** Settings → Agents: the repos sessions work in, and how Claude Code opens. */
+/** Settings → Agents: how Claude Code opens, chats, and the checkouts the projects have (set in each project). */
 export function AgentSettings({ settings, save }: { settings: Settings; save: Save }) {
   const a = settings.agents;
-  const setRepos = (repos: Repo[]) => save({ ...settings, agents: { ...a, repos } });
   return (
     <>
       <div className="card">
@@ -34,136 +32,28 @@ export function AgentSettings({ settings, save }: { settings: Settings; save: Sa
         <p className="muted small">Claude runs in a terminal inside Workbench, on each session’s page. Approvals and questions show there, and light the Agents tab red.</p>
       </div>
       <ChatSettings settings={settings} save={save} />
-      {a.repos.map((r) => (
-        <RepoCard key={r.id} repo={r} onSave={(next) => setRepos(a.repos.map((x) => (x.id === r.id ? next : x)))} onRemove={() => setRepos(a.repos.filter((x) => x.id !== r.id))} />
-      ))}
-      <AddRepo existing={a.repos} onAdd={(r) => setRepos([...a.repos, r])} />
+      <Checkouts repos={a.repos} />
     </>
   );
 }
 
-function RepoCard({ repo, onSave, onRemove }: { repo: Repo; onSave: (r: Repo) => Promise<void>; onRemove: () => Promise<void> }) {
-  const [draft, setDraft] = useState(repo);
-  const [dirsText, setDirsText] = useState(repo.defaultDirs.join('\n'));
-  const [presetsText, setPresetsText] = useState(repo.presets.map((p) => `${p.name}: ${p.dirs.join(', ')}`).join('\n'));
-  const [saved, setSaved] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const set = (p: Partial<Repo>) => {
-    setDraft({ ...draft, ...p });
-    setSaved(false);
-  };
-  const submit = async () => {
-    const presets = presetsText
-      .split('\n')
-      .map((l) => l.split(':'))
-      .filter((p) => p.length >= 2 && p[0]!.trim())
-      .map(([name, dirs]) => ({ name: name!.trim(), dirs: cleanDirs(dirs!.split(',').map((d) => d.trim())) }))
-      .filter((p) => p.dirs.length > 0);
-    await onSave({ ...draft, defaultDirs: cleanDirs(dirsText.split(/[\n,]+/).map((d) => d.trim())), presets });
-    setSaved(true);
-  };
+/** Where the checkouts come from now: each project's environments. Listed here so you can find them. */
+function Checkouts({ repos }: { repos: Repo[] }) {
   return (
     <div className="card">
-      <h2>
-        {repo.name} <span className="muted small">{repo.hostsWorktrees ? 'makes worktrees' : 'listed only'}</span>
-      </h2>
-      <div className="form-grid">
-        <span>Checkout</span>
-        <code className="path">{repo.path}</code>
-        <label htmlFor={`r-${repo.id}-name`}>Name</label>
-        <input id={`r-${repo.id}-name`} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
-        <label htmlFor={`r-${repo.id}-unity`}>Unity project</label>
-        <input id={`r-${repo.id}-unity`} value={draft.unityProject} placeholder="CubeUnity (leave empty if none)" onChange={(e) => set({ unityProject: e.target.value })} />
-        <label htmlFor={`r-${repo.id}-server`}>Server solution</label>
-        <input id={`r-${repo.id}-server`} value={draft.serverProject} placeholder="Backend/CubeBackend.sln (opened in Rider when testing)" onChange={(e) => set({ serverProject: e.target.value })} />
-        <label htmlFor={`r-${repo.id}-app`}>Web app</label>
-        <input id={`r-${repo.id}-app`} value={draft.appUrl} placeholder="http://localhost:4646 (the app it serves, if any)" onChange={(e) => set({ appUrl: e.target.value })} />
-        <span>Agent in place</span>
-        <label className="check">
-          <input type="checkbox" checked={draft.agentBranch === 'current'} onChange={(e) => set({ agentBranch: e.target.checked ? 'current' : 'new' })} /> An agent working directly here stays on the checkout’s branch (no branch of its own)
-        </label>
-        <span>Worktrees</span>
-        <label className="check">
-          <input type="checkbox" checked={draft.hostsWorktrees} onChange={(e) => set({ hostsWorktrees: e.target.checked })} /> New sessions make worktrees from this checkout
-        </label>
-        {draft.hostsWorktrees && (
-          <>
-            <label htmlFor={`r-${repo.id}-root`}>Worktree folder</label>
-            <input id={`r-${repo.id}-root`} value={draft.worktreeRoot} placeholder={`${repo.path}-worktrees`} onChange={(e) => set({ worktreeRoot: e.target.value })} />
-            <label htmlFor={`r-${repo.id}-base`}>Base branch</label>
-            <input id={`r-${repo.id}-base`} value={draft.base} onChange={(e) => set({ base: e.target.value })} />
-            <label htmlFor={`r-${repo.id}-prefix`}>Branch prefix</label>
-            <input id={`r-${repo.id}-prefix`} value={draft.branchPrefix} placeholder="cfish/" onChange={(e) => set({ branchPrefix: e.target.value })} />
-            <span>Sparse</span>
-            <label className="check">
-              <input type="checkbox" checked={draft.sparse} onChange={(e) => set({ sparse: e.target.checked })} /> Check out only some folders (for a big repo)
-            </label>
-            {draft.sparse && (
-              <>
-                <label htmlFor={`r-${repo.id}-dirs`}>Default folders</label>
-                <textarea id={`r-${repo.id}-dirs`} rows={4} value={dirsText} onChange={(e) => (setDirsText(e.target.value), setSaved(false))} placeholder="One per line" />
-                <label htmlFor={`r-${repo.id}-presets`}>Presets</label>
-                <textarea
-                  id={`r-${repo.id}-presets`}
-                  rows={3}
-                  value={presetsText}
-                  onChange={(e) => (setPresetsText(e.target.value), setSaved(false))}
-                  placeholder="Backend: Backend, SharedDlls, Tools"
-                />
-              </>
-            )}
-          </>
-        )}
-      </div>
-      <div className="row-actions">
-        <button type="button" className="btn primary small" onClick={() => void submit()}>
-          Save
-        </button>
-        {saved && <span className="ok small">Saved.</span>}
-        {confirm ? (
-          <>
-            <button type="button" className="btn danger small" onClick={() => void onRemove()}>
-              Remove from Workbench
-            </button>
-            <button type="button" className="btn small" onClick={() => setConfirm(false)}>
-              Cancel
-            </button>
-            <span className="muted small">Nothing on disk changes.</span>
-          </>
-        ) : (
-          <button type="button" className="btn small" onClick={() => setConfirm(true)}>
-            Remove…
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function AddRepo({ existing, onAdd }: { existing: Repo[]; onAdd: (r: Repo) => Promise<void> }) {
-  const [path, setPath] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const add = async () => {
-    const p = path.trim().replace(/\/+$/, '');
-    const r = await api.checkRepo(p);
-    if (!r.ok) return setMsg({ ok: false, text: r.message });
-    const name = p.split('/').pop() ?? 'repo';
-    let id = slugify(name);
-    for (let n = 2; existing.some((x) => x.id === id); n++) id = `${slugify(name)}-${n}`;
-    await onAdd({ id, name, path: p, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: '', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', appUrl: '', agentBranch: 'new' as const });
-    setPath('');
-    setMsg({ ok: true, text: `${r.message} Added; set it up above.` });
-  };
-  return (
-    <div className="card">
-      <h2>Add a repo</h2>
-      <div className="add-row wrap">
-        <input aria-label="Checkout folder" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/Users/you/Developer/repo" />
-        <button type="button" className="btn primary" disabled={!path.trim()} onClick={() => void add()}>
-          Add
-        </button>
-      </div>
-      {msg && <p className={msg.ok ? 'ok' : 'error'}>{msg.text}</p>}
+      <h2>Checkouts</h2>
+      <p className="muted small">Each project says where its agents work, in its Setup (Environments). They’re kept in the project’s folder, in environments.md.</p>
+      {repos.length === 0 ? (
+        <p className="muted small">No project has any yet.</p>
+      ) : (
+        <ul className="plain-list">
+          {repos.map((r) => (
+            <li key={r.id}>
+              <strong>{r.name}</strong> <span className="muted small">{r.kind === 'unity' ? 'Unity checkout' : 'web app'}{r.hostsWorktrees ? `, up to ${r.worktreeLimit} worktrees` : ''}</span> <code className="path">{r.path}</code>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

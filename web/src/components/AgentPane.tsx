@@ -3,13 +3,14 @@ import { ConfirmDialog, Dialog } from './ItemDialogs.tsx';
 import { LingeringPanel } from './Lingering.tsx';
 import { sparseSummary } from '../../../shared/environments.ts';
 import type { Repo, Session } from '../../../shared/agents.ts';
-import type { Item, ProjectSetup } from '../../../shared/items.ts';
+import type { Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
 import { go, showItem } from '../route.ts';
 import { ActivityChip } from '../views/AgentsView.tsx';
 import { keyOf } from './WorkList.tsx';
 import { useEnvironments } from '../views/EnvironmentsView.tsx';
+import { ProjectEnvironmentsDialog } from './ProjectEnvironments.tsx';
 
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
 
@@ -109,19 +110,15 @@ export function AgentPane({ item, chat, code = null }: { item: Item; chat: Sessi
  * worktree of the repo you pick (so a thread's tickets can each have one running at once). Until then a
  * card per place it could work (see StartChoices); after, the session's terminal, with Close and Resume.
  */
-export function WorkAgentPane({ item, session, sessions, repos, setup }: { item: Item; session: Session | null; sessions: readonly Session[]; repos: readonly Repo[]; setup: ProjectSetup | null }) {
+export function WorkAgentPane({ item, session, sessions, repos, project }: { item: Item; session: Session | null; sessions: readonly Session[]; repos: readonly Repo[]; project: Item | null }) {
   const { busy, error, run: act } = useAction();
   // The session started but the ticket didn't move: said under the terminal, not blocking anything.
   const [ticketError, setTicketError] = useState<string | null>(null);
   // The choice last started with: its card is marked, as where you usually start.
   const last = localStorage.getItem('workbench.workChoice') ?? '';
-  const start = (repo: Repo, inPlace: boolean, enableWorktrees = false) => {
+  const start = (repo: Repo, inPlace: boolean) => {
     localStorage.setItem('workbench.workChoice', `${inPlace ? 'in' : 'tree'}:${repo.id}`);
     void act(async () => {
-      if (enableWorktrees) {
-        const settings = await api.settings();
-        await api.saveSettings({ ...settings, agents: { ...settings.agents, repos: settings.agents.repos.map((r) => (r.id === repo.id ? { ...r, hostsWorktrees: true } : r)) } });
-      }
       const s = await api.startSession({ repoId: repo.id, itemId: item.id, inPlace: inPlace ? repo.id : null, dirs: !inPlace && repo.sparse ? repo.defaultDirs : undefined });
       // Work has started: a To Do ticket moves to In Progress (Workbench does it, not the agent).
       const key = keyOf(item);
@@ -130,7 +127,7 @@ export function WorkAgentPane({ item, session, sessions, repos, setup }: { item:
     });
   };
 
-  if (!session) return <StartChoices item={item} repos={repos} setup={setup} sessions={sessions} busy={busy} error={error} last={last} start={start} />;
+  if (!session) return <StartChoices item={item} repos={repos} project={project} sessions={sessions} busy={busy} error={error} last={last} start={start} />;
 
   return (
     <div className="pane agent-pane" data-context={`Agent: ${session.title}`}>
@@ -183,20 +180,18 @@ export function WorkAgentPane({ item, session, sessions, repos, setup }: { item:
   );
 }
 
-/** A wrench: work. */
 /**
- * Where a work item's agent starts, as a card per choice: directly in each checkout with a Unity project
- * (where your Unity Editor is), or in a new worktree from each repo (beside other agents). Each says what
- * the folder holds (sparse or full, from git), what's there now, and what starting does to it.
+ * Where a work item's agent starts, as a card per choice from its project's environments: directly in
+ * each checkout (one agent at a time), or in a new worktree from each worktree factory (beside other
+ * agents, up to its limit). Each says what the folder holds (sparse or full, from git), what's there now,
+ * and what starting does to it. A project with none can't start one: it says so, with a way to add one.
  */
-function StartChoices({ item, repos, setup, sessions, busy, error, last, start }: { item: Item; repos: readonly Repo[]; setup: ProjectSetup | null; sessions: readonly Session[]; busy: boolean; error: string | null; last: string; start: (repo: Repo, inPlace: boolean, enableWorktrees?: boolean) => void }) {
+function StartChoices({ item, repos, project, sessions, busy, error, last, start }: { item: Item; repos: readonly Repo[]; project: Item | null; sessions: readonly Session[]; busy: boolean; error: string | null; last: string; start: (repo: Repo, inPlace: boolean) => void }) {
   const { envs } = useEnvironments();
-  // The project's own environments, if it names them: each a place to work directly, and a worktree
-  // from each that makes them. Else every checkout with a Unity project, as before projects said.
-  const named = setup && setup.environments.length > 0 ? setup.environments.flatMap((id) => repos.filter((r) => r.id === id)) : null;
-  const direct = named ?? repos.filter((r) => r.unityProject);
-  // With Unity checkouts about (cube, cube2), their worktrees; other repos are under More choices.
-  const trees = named ? named.filter((r) => r.hostsWorktrees) : direct.length > 0 ? direct : repos.filter((r) => r.hostsWorktrees);
+  const [editing, setEditing] = useState(false);
+  const direct = project ? repos.filter((r) => r.projectId === project.id) : [];
+  const trees = direct.filter((r) => r.hostsWorktrees);
+  const inWorktrees = (r: Repo) => sessions.filter((x) => x.kind === 'agent' && x.repoId === r.id && !x.inPlace && !x.parked && x.status !== 'failed').length;
   // An agent already working in a checkout has it: one at a time.
   const holder = (r: Repo) => sessions.find((x) => x.kind === 'agent' && x.inPlace && x.repoId === r.id && x.status !== 'failed') ?? null;
   // A checkout taken by another ticket's agent: asked now whether that one's done (its PR from GitHub,
@@ -249,14 +244,14 @@ function StartChoices({ item, repos, setup, sessions, busy, error, last, start }
           <div>
             <h2>{busy ? 'Starting Claude…' : 'Start agent'}</h2>
             <p className="muted small">
-              A Claude Code session{direct.every((r) => r.agentBranch === 'current') && trees.length === 0 ? '' : ' on a branch of its own'}, starting from the {item.links.some((l) => l.type === 'jira') ? 'ticket' : 'work item'} and what its thread knows. Pick where it works.
+              A Claude Code session{direct.every((r) => r.agentBranch === 'current') && trees.length === 0 ? '' : ' on a branch of its own'}, starting from the {item.links.some((l) => l.type === 'jira') ? 'ticket' : 'work item'} and what its thread knows.{direct.length > 0 ? ' Pick where it works.' : ''}
             </p>
           </div>
         </div>
         {(parked ?? error) && <p className="error small">{parked ?? error}</p>}
         {direct.length > 0 && (
           <section className="start-group">
-            <h4>{direct.some((r) => r.unityProject) ? 'Directly in a checkout · with your Unity Editor' : 'Directly in a checkout · one agent at a time'}</h4>
+            <h4>{direct.some((r) => r.kind === 'unity') ? 'Directly in a checkout · with your Unity Editor' : 'Directly in a checkout · one agent at a time'}</h4>
             <div className="start-grid">
               {direct.map((r) => {
                 const env = envs?.find((e) => e.id === r.id);
@@ -267,21 +262,23 @@ function StartChoices({ item, repos, setup, sessions, busy, error, last, start }
                   `in:${r.id}`,
                   'is-direct',
                   `Directly in ${r.name}`,
-                  r.unityProject
+                  r.kind === 'unity'
                     ? `It works in your ${r.name} checkout itself, so it can check prefabs and scenes in the Unity Editor there.`
                     : `It works in your ${r.name} checkout itself${r.agentBranch === 'current' ? ', on the branch it’s on' : ''}, one agent at a time.`,
                   [
                     // A server from before it said can't tell sparse from full: don't guess.
                     env && env.sparse !== undefined ? sparseSummary(env.sparse) : envs && !env ? 'Your checkout as it is.' : 'Looking at it…',
-                    !r.unityProject ? (
+                    r.kind === 'web' ? (
                       r.appUrl ? (
                         <>
                           Serves <code>{r.appUrl}</code>
                           {env?.app && <strong className={env.app.up ? 'good' : ''}>{env.app.up ? ', up now' : ', not answering'}</strong>}
                         </>
                       ) : (
-                        'No Unity project or app.'
+                        'No address set for its app.'
                       )
+                    ) : !r.unityProject ? (
+                      'No Unity project set.'
                     ) : env?.unity ? (
                       <>
                         Unity project {env.unity.project}: <strong className={env.unity.open ? 'good' : ''}>{env.unity.open ? 'open now' : 'not open'}</strong>
@@ -370,35 +367,49 @@ function StartChoices({ item, repos, setup, sessions, busy, error, last, start }
           <section className="start-group">
             <h4>In a new worktree · beside other agents</h4>
             <div className="start-grid">
-              {trees.map((r) =>
-                card(
+              {trees.map((r) => {
+                const held = inWorktrees(r);
+                const full = r.worktreeLimit > 0 && held >= r.worktreeLimit;
+                return card(
                   `tree:${r.id}`,
                   'is-tree',
-                  `New worktree from ${r.name}`,
+                  r.factoryName || `New worktree from ${r.name}`,
                   `A folder of its own on a new branch from origin/${r.base}, so several agents can work at once without touching your checkouts.`,
                   [
-                    r.sparse ? sparseSummary(r.defaultDirs) : 'Full checkout: the whole repo.',
-                    r.unityProject ? (r.sparse ? 'Unity can’t open it: Move it to a checkout to check its work in Unity.' : `Unity can open ${r.unityProject} there, in an Editor of its own.`) : 'No Unity project.',
-                    `Made under ${r.worktreeRoot || `${r.name}-worktrees`}; your ${r.name} checkout isn’t touched.`,
+                    r.sparse ? sparseSummary(r.defaultDirs) : 'Full checkout, the whole repo.',
+                    r.kind === 'unity' ? 'Never opened in Unity, so its agent doesn’t use the Unity tools. Move it to a checkout to check its work there.' : 'Its app isn’t served from here. Move it to a checkout to try it.',
+                    full ? (
+                      <strong className="warn-text">
+                        {held} of {r.worktreeLimit} worktrees in use, its limit. Remove one that’s done first.
+                      </strong>
+                    ) : (
+                      `${held} of ${r.worktreeLimit} worktrees in use, made under ${r.worktreeRoot || `${r.name}-worktrees`}. Your ${r.name} checkout isn’t touched.`
+                    ),
                   ],
-                  r.hostsWorktrees ? (
-                    <button type="button" className={`btn${last === `tree:${r.id}` ? ' primary' : ''}`} disabled={busy || closed} onClick={() => start(r, false)}>
-                      Start in a worktree
-                    </button>
-                  ) : (
-                    <button type="button" className="btn" disabled={busy || closed} title={`${r.name} doesn’t make worktrees yet: this turns it on (Settings → Agents) and starts`} onClick={() => start(r, false, true)}>
-                      Turn on worktrees and start
-                    </button>
-                  ),
-                ),
-              )}
+                  <button type="button" className={`btn${last === `tree:${r.id}` ? ' primary' : ''}`} disabled={busy || closed || full} onClick={() => start(r, false)}>
+                    Start in a worktree
+                  </button>,
+                );
+              })}
             </div>
           </section>
         )}
-        {direct.length === 0 && trees.length === 0 && <p className="muted">None of your repos is set up for agents yet. Add one in Settings → Agents.</p>}
-        <button type="button" className="link-btn start-more" onClick={() => go({ kind: 'tab', tab: 'agents', focus: `new:item:${item.id}` })}>
-          More choices (branch, folders) on the Agents tab
-        </button>
+        {direct.length === 0 && (
+          <div className="start-none">
+            <p className="muted">{project ? `${project.title} has no environments yet, so there’s nowhere for an agent to work. Its threads can still chat.` : 'This isn’t in a project, so there’s nowhere for an agent to work.'}</p>
+            {project && (
+              <button type="button" className="btn" onClick={() => setEditing(true)}>
+                Add an environment
+              </button>
+            )}
+          </div>
+        )}
+        {editing && project && <ProjectEnvironmentsDialog project={project} close={() => setEditing(false)} />}
+        {direct.length > 0 && (
+          <button type="button" className="link-btn start-more" onClick={() => go({ kind: 'tab', tab: 'agents', focus: `new:item:${item.id}` })}>
+            More choices (branch, folders) on the Agents tab
+          </button>
+        )}
       </div>
       {starting && (
         <Dialog title={`Start in ${starting.name}?`} close={() => setStarting(null)}>

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type App } from '../src/app.ts';
 import { HostTerminals } from '../src/ptyClient.ts';
 import { MemorySecrets } from '../src/secrets.ts';
+import { useRepos } from './envs.ts';
 
 // The terminal host: sessions' terminals run in a process of their own, so they keep going while the
 // Workbench server restarts, and the next server takes them back (screen, token and all).
@@ -117,7 +118,8 @@ describe('Workbench restarting with an agent running', () => {
     writeFileSync(path.join(dir, 'fake-gh'), `#!/bin/sh\necho '{"number":3,"url":"https://github.com/o/r/pull/3","title":"T","state":"MERGED","isDraft":false}'\n`, { mode: 0o755 });
     built = await start();
     const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { repos: [{ id: 'app', name: 'app', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', appUrl: '', agentBranch: 'new' as const }] } });
+    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, permissionMode: 'default' } });
+    await useRepos(call, [{ id: 'app', name: 'app', path: host, branchPrefix: 't/' }]);
   });
 
   it('keeps the agent running, and the next Workbench takes it back', async () => {

@@ -329,8 +329,7 @@ files, so it doesn't move a thread along.
     a few seconds later (it saves as it goes). Each terminal remembers the folder it started in: while
     an agent that left a checkout still has its Claude running there, nothing else starts or moves in,
     and the card says so, with **Close <ticket> Claude**. The last choice you started with is marked, and its
-    button lit. A repo that doesn't make worktrees yet offers **Turn on worktrees and start**, which
-    sets that in Settings → Agents first. Starting makes a Claude Code session on a branch of its own
+    button lit. The cards are the project's environments; a project with none says so. Starting makes a Claude Code session on a branch of its own
     (in a worktree, so a thread's tickets can all run at once without touching each other), prompted with the ticket, the thread's description, where its folder
     is, its artifacts, and its other tickets (to keep to this one). Starting it also moves the ticket to **In Progress** in Jira if it's still To Do (Workbench does that itself, not the agent; a ticket already further along is left alone, and if Jira has no such move it says so under the terminal). **More choices** opens the Agents
     tab's form for a branch or folders of your own. Directly in a checkout, the agent works on its branch in
@@ -411,9 +410,63 @@ inspector):
 
 ```yaml
 tickets: none          # its work items are its own, not Jira tickets (left out: Jira)
-environments:          # the checkouts (Settings → Agents) its agents work in; the first is where its code is
-  - workbench
+inbox: true            # quick add (⌘I) files here
 ```
+
+### Project environments
+
+Where a project's agents work is its **environments**, kept in `environments.md` in the project's
+folder (edit it there, or with **Environments → Edit them** in its Setup, which opens a dialog to add,
+change and remove them). Workbench's checkouts are built from every project's file: nothing about them
+is in Settings any more.
+
+```yaml
+---
+environments:
+  - id: cube                     # how agents and the Environments tab name it; kept once it's saved
+    type: unity                  # a Unity checkout
+    path: /Users/me/code/cube
+    unity: CubeUnity             # the Unity project in it
+    server: Backend/CubeBackend.sln   # the server's solution, run here and opened in Rider
+    prefix: me/                  # put before every branch name (base: main, left out)
+  - id: workbench
+    type: web                    # a web app's checkout
+    path: /Users/me/code/workbench
+    url: http://localhost:4646   # its address, up or not answering on its card
+    test: npm test               # how its tests run
+  - id: cube2-worktrees
+    type: worktrees              # a worktree factory
+    from: cube2                  # the project's checkout it makes worktrees of
+    limit: 4                     # how many may exist at once
+    sparse: [Backend, Tools]     # only these folders (left out: the whole repo)
+    presets:
+      - name: Backend
+        dirs: [Backend, SharedDlls]
+---
+Notes, if you like.
+```
+
+- **The type decides how it behaves** (it isn't a setting). A **Unity checkout** is one you open in
+  Unity: an agent there gets a branch of its own (the checkout's changes stashed first) and can use the
+  Unity tools; its card has Unity, the server and lingering changes. A **web app**'s checkout keeps its
+  branch: an agent there works on `main` as it is, nothing stashed, and when it's parked or done it just
+  ends its turn there (`main` can't be out twice, so there's no worktree to park it in); **Move to
+  <checkout>** brings it back. Both take one agent at a time.
+- **A worktree factory** makes a worktree of one of the project's checkouts for each agent, on a branch
+  of its own, and the worktree goes when its work is done. It's never opened in Unity, and its agent is
+  told not to use the Unity tools. Its **limit** is a guard rail: once that many worktrees of it exist,
+  Start in a worktree (and Resume of a parked agent) is refused until one is removed. A checkout has at
+  most one factory.
+- **A checkout belongs to one project.** Saving one another project has (by folder or id) is refused,
+  as is taking away or moving a checkout an agent still has. A file edited by hand that claims another
+  project's checkout loses it to the project listed first.
+- **A project with none** can't start an agent (its Start agent says so, with **Add an environment**);
+  its threads still chat, each in its own folder.
+- **Its first checkout is where its code is:** a thread's chat runs there, with the thread's folder added.
+- **Moving in from Settings:** a Workbench that had checkouts in Settings → Agents moves them, once, into
+  the project their agents' work was in (Workbench's own checkout into a new **Workbench** project, as a
+  web app at its own address, with its own work items), then forgets them there. Settings → Agents now
+  just lists the checkouts, by project.
 
 With `tickets: none`, a thread's work items are its own, not Jira tickets: **+** on Work's header
 names one (a tracked task under it), its card shows where it stands, and its inspector has **To do**,
@@ -422,10 +475,8 @@ thread; nothing goes to Jira, and Done frees the checkout its agent works in onc
 closed, as a ticket reaching QA does. Where agents stay on the checkout's branch, there's no **Push &
 open PR**: the agent commits (and pushes) as the repo's own instructions say.
 
-A work item's **Start agent** shows a card to work directly in each of the project's environments, and
-one for a new worktree from each that makes them. With none set, it's every checkout with a Unity
-project, as before. Settings → Agents keeps what each checkout is on this machine (its path, kind,
-worktrees); the project only picks them.
+A work item's **Start agent** shows a card to work directly in each of the project's checkouts, and
+one for a new worktree from each worktree factory, saying how many of its limit are in use.
 
 ### Jira
 
@@ -476,17 +527,11 @@ A session is a Claude Code session in its own git worktree, on its own branch, s
 never touched. Start one with **Start session** on a task, initiative or Workshop item, or **New
 session** on the Agents tab.
 
-- **Repos** (Settings → Agents): each is a full checkout. One that **makes worktrees** hosts new
-  sessions; one that doesn't is only listed on the Worktrees page. Per repo: the worktree folder
-  (default `<checkout>-worktrees/`), base branch (`main`, so branches start from `origin/main`), branch
-  prefix (`cfish/`), **sparse**: check out only some folders, with default folders and presets, and its
-  **Unity project** (like `CubeUnity`; empty if none) and **server solution** (like `Backend/CubeBackend.sln`),
-  which make it an environment (below) and a place to test work items' branches. A **web app** (its
-  address, like `http://localhost:4646` for Workbench itself) makes it an environment too, whose app
-  shows as up or not answering. **Agent in place** keeps an agent working directly in the checkout on
-  the branch it's on (no branch of its own, nothing stashed): for a checkout worked one agent at a
-  time, on `main`. There, an agent that's parked or done just ends its turn (there's no worktree to
-  park it in: `main` can't be out twice); **Move to <checkout>** brings it back.
+- **Checkouts** come from the projects' environments (see Project environments): each is a full
+  checkout. One with a **worktree factory** hosts new sessions, up to its limit; one without is only
+  listed on the Worktrees page. A checkout has its base branch (`main`, so branches start from
+  `origin/main`) and branch prefix (`cfish/`); its factory has the worktree folder (default
+  `<checkout>-worktrees/`), **sparse** folders and presets.
 - **Making a session:** Workbench fetches `origin/<base>`, makes branch
   `<prefix><ticket>-<slug>` (lowercase; the ticket is the item's first Jira link) with no upstream, and a
   worktree at `<worktree folder>/<ticket>-<slug>`. A sparse one is made with
@@ -610,7 +655,7 @@ Claude, for talking things through rather than changing code. On the tab:
   `gh pr diff` and gives a summary, risks and suggestions. It doesn't check out branches, change files,
   or post anything on GitHub unless you ask.
 - **Review locally:** a deeper review with your checkout's `sd-code-review` skill, from a review
-  request's **Review locally** button. It needs one of your repos in Settings → Agents with worktrees on
+  request's **Review locally** button. It needs one of your projects' checkouts with a worktree factory
   whose `origin` is that GitHub repo, and that has `.claude/skills/sd-code-review/run-review.py`.
   - **The worktree:** Workbench fetches the pull request's head (`refs/pull/<n>/head`) and its base, and
     makes a worktree at the head on a local branch `review/pr-<n>` (sparse when the repo is: the PR's
@@ -667,15 +712,15 @@ Sessions started before this existed get it the next time you Resume them.
 
 ## Environments
 
-The **Environments** tab shows your checkouts that have a server solution, a Unity project or a web
-app (Settings → Agents), like cube and cube2, or Workbench's own checkout, as places to run things, side by side, each the full height of the
+The **Environments** tab shows your projects' checkouts (their environments), like cube and cube2, or
+Workbench's own checkout, as places to run things, side by side, each the full height of the
 window (a running server's output takes the room that's left). Each card says what it's on (branch, or the
 commit when detached, and how many files are changed), and (the one a work item's agent works in
 shows in its inspector too, compact, until you hide it). Each card has a footer like the panels' (all
 footers are one height):
 
 - **App:** a checkout serving a web app says whether it answers at its address, with **Open it**.
-- **Lingering changes:** what's left uncommitted in a checkout (tracked files; new ones are left alone)
+- **Lingering changes:** (Unity checkouts; a web app's checkout is yours to work in) what's left uncommitted in a checkout (tracked files; new ones are left alone)
   once no agent works there or the one there is done (PR merged or closed, ticket in QA) shows as a
   prompt on its card (here and in the ticket inspector), never blocking anything. Each file is in a
   group: **Unity noise** (TextMeshPro font assets Unity adds glyphs to, a material whose only change is

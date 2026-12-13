@@ -8,6 +8,7 @@ import { unityVersionOf, type Repo } from '../../shared/agents.ts';
 import { buildApp, type App } from '../src/app.ts';
 import { Git } from '../src/git.ts';
 import { MemorySecrets } from '../src/secrets.ts';
+import { useRepos } from './envs.ts';
 
 // Moving an agent to a checkout of yours with a Unity project (a separate clone of the one hosting its
 // worktree): its branch goes there, then Unity and the server's solution are opened on it.
@@ -63,7 +64,7 @@ describe('POST /api/agents/sessions/:id/move-in', () => {
   let built: App;
   let opened: string[];
   const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
-  const repo = (id: string, p: string, extra: Partial<Repo> = {}): Repo => ({ id, name: id, path: p, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', appUrl: '', agentBranch: 'new' as const, ...extra });
+  const repo = (id: string, p: string, extra: Partial<Repo> = {}) => ({ id, name: id, path: p, hostsWorktrees: false, branchPrefix: 'cfish/', ...extra });
 
   beforeEach(async () => {
     opened = [];
@@ -78,8 +79,7 @@ describe('POST /api/agents/sessions/:id/move-in', () => {
       openUnity: async (p) => (opened.push(p), { version: '6000.0.84f1', already: false }),
       openSolution: async (f) => (opened.push(f), 'Rider'),
     });
-    const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo('cube2', host, { hostsWorktrees: true }), repo('cube', other, { unityProject: 'Unity', serverProject: 'Backend/App.sln', appUrl: '', agentBranch: 'new' as const })] } });
+    await useRepos(call, [repo('cube2', host, { hostsWorktrees: true }), repo('cube', other, { unityProject: 'Unity', serverProject: 'Backend/App.sln' })]);
   });
   afterEach(async () => {
     await built.agents.settled();

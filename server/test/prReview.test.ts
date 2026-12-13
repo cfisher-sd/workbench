@@ -8,6 +8,7 @@ import type { PrReview } from '../../shared/prReview.ts';
 import { buildApp, type App } from '../src/app.ts';
 import { readFindings, reviewDirs } from '../src/prReview.ts';
 import { MemorySecrets } from '../src/secrets.ts';
+import { useRepos } from './envs.ts';
 
 const PORT = 4999;
 const HOST = `localhost:${PORT}`;
@@ -83,8 +84,8 @@ beforeEach(async () => {
   );
   built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, ghBin: gh, pythonBin: py });
   const settings = (await call('GET', '/api/settings')).json();
-  const repo = { id: 'cube', name: 'cube', path: host, hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 'cfish/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', appUrl: '', agentBranch: 'new' as const };
-  await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo], permissionMode: 'auto' } });
+  await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, permissionMode: 'auto' } });
+  await useRepos(call, [{ id: 'cube', name: 'cube', path: host, branchPrefix: 'cfish/' }]);
 });
 
 afterEach(async () => {

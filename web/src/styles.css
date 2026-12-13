@@ -1088,3 +1088,22 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-add input { flex: 1; }
 .own-stage { display: flex; gap: 6px; margin: 6px 0 8px; }
 .project-setup .check { white-space: nowrap; }
+
+/* A project's environments: the dialog that edits them. */
+.dialog.wide { max-width: 680px; max-height: calc(100vh - 60px); overflow-y: auto; }
+.env-edit-list { list-style: none; margin: 14px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.env-edit { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.env-edit.is-open { border-color: var(--brass-dim); }
+.env-edit-head { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 10px 14px; }
+.env-edit-head .muted { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+.env-edit-body { padding: 0 14px 12px; }
+.env-edit-body .form-grid { margin: 8px 0 12px; }
+.env-edit-body .row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.env-type { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.env-type.type-unity { border-color: var(--green); color: var(--green); }
+.env-type.type-web { border-color: #6aa8ff; color: #a9c4ee; }
+.env-type.type-worktrees { border-color: var(--brass-dim); color: var(--brass); }
+.env-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.env-limit input { width: 70px; }
+.start-none { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.plain-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }

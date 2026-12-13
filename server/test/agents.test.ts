@@ -9,6 +9,7 @@ import { buildApp, type App } from '../src/app.ts';
 import { parseChanges, parseLog, parseWorktreeList } from '../src/git.ts';
 import { MemorySecrets } from '../src/secrets.ts';
 import { hookSettings, launcherScript, sq } from '../src/terminal.ts';
+import { useRepos } from './envs.ts';
 
 const PORT = 4999;
 const HOST = `localhost:${PORT}`;
@@ -69,7 +70,8 @@ beforeEach(async () => {
   );
   built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: fakeGh, claudeProjects: path.join(dir, 'claude-projects') });
   const settings = (await call('GET', '/api/settings')).json();
-  await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo()], permissionMode: 'auto' } });
+  await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, permissionMode: 'auto' } });
+  await useRepos(call, [repo()]);
 });
 
 afterEach(async () => {
@@ -82,8 +84,7 @@ describe('a ticket’s pull requests', () => {
   it('finds them on GitHub by the key in their title or branch, once per repo, open first', async () => {
     // A second checkout of the same repo isn't asked again.
     git(dir, 'clone', '-q', path.join(dir, 'origin'), path.join(dir, 'cube'));
-    const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo(), repo({ id: 'cube', name: 'cube', path: path.join(dir, 'cube') })] } });
+    await useRepos(call, [repo(), repo({ id: 'cube', name: 'cube', path: path.join(dir, 'cube') })]);
     writeFileSync(
       path.join(dir, 'gh-list'),
       JSON.stringify([
@@ -158,6 +159,19 @@ describe('naming', () => {
 });
 
 describe('sessions', () => {
+  it('makes no more worktrees than its factory’s limit, and keeps a checkout its agents are in', async () => {
+    const proj = await useRepos(call, [repo({ worktreeLimit: 1 })]);
+    const first = await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'One' });
+    expect(first.statusCode).toBe(200);
+    const second = await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Two' });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error).toMatch(/Worktrees of cube2 already has 1 \(its limit\)/);
+    await built.agents.settled();
+    const gone = await call('PUT', `/api/projects/${proj}/environments`, { environments: [] });
+    expect(gone.statusCode).toBe(409);
+    expect(gone.json().error).toMatch(/cube2 has agents \(One\)/);
+  });
+
   it('makes a sparse worktree for a task, links it, and starts Claude in it', async () => {
     const task = (await call('POST', '/api/items', { kind: 'task', title: 'Fix prices', notes: 'Shop is wrong' })).json();
     await call('POST', `/api/items/${task.id}/links`, { type: 'jira', key: 'SNAP-9' });
@@ -176,7 +190,7 @@ describe('sessions', () => {
     expect(existsSync(path.join(s.worktree, 'Tools', 'Hooks', 'pre-commit'))).toBe(true);
     expect(existsSync(path.join(s.worktree, 'Client'))).toBe(false);
     expect(git(s.worktree, 'branch', '--show-current').trim()).toBe('cfish/snap-9-fix-prices');
-    expect((await call('GET', '/api/items')).json()[0].links.map((l: { type: string }) => l.type)).toEqual(['jira', 'session']);
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === task.id).links.map((l: { type: string }) => l.type)).toEqual(['jira', 'session']);
     expect(ready).toMatchObject({ terminal: true, activity: 'working' });
     const screen = await screenText(s.id, 'FAKE');
     expect(screen).toContain(`--session-id ${s.claudeId}`);
@@ -319,8 +333,7 @@ describe('sessions', () => {
   });
 
   it('keeps a checkout’s own branch for an agent there when it says so, one at a time', async () => {
-    const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo({ agentBranch: 'current', hostsWorktrees: false })] } });
+    await useRepos(call, [repo({ agentBranch: 'current', hostsWorktrees: false })]);
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Tidy the footer', inPlace: 'cube2' })).json();
     await built.agents.settled();
     expect(built.agents.get(s.id)).toMatchObject({ inPlace: true, branch: 'main', worktree: host });
@@ -343,10 +356,9 @@ describe('sessions', () => {
   });
 
   it('works an own work item (no Jira) on the checkout’s branch, and frees it when you mark it done', async () => {
-    const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo({ agentBranch: 'current', hostsWorktrees: false })] } });
-    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Workbench' })).json();
-    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'none', environments: ['cube2'], inbox: false } });
+    const projId = await useRepos(call, [repo({ agentBranch: 'current', hostsWorktrees: false })], 'Workbench');
+    const proj = { id: projId };
+    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'none', inbox: false } });
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: proj.id })).json();
     const work = (await call('POST', '/api/items', { kind: 'task', title: 'Make footers one height', parentId: thread.id })).json();
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', itemId: work.id, inPlace: 'cube2' })).json();
@@ -591,8 +603,7 @@ describe('finishing', () => {
 
 describe('chats', () => {
   it('runs a thread’s chat where its project’s code is, with the thread’s folder added', async () => {
-    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Cube work' })).json();
-    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'jira', environments: ['cube2'], inbox: false } });
+    const proj = { id: await useRepos(call, [repo()], 'Cube work') };
     const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: proj.id })).json();
     const chat = (await call('POST', '/api/agents/chats', { itemId: thread.id, question: 'Where are we?' })).json();
     const notes = path.join(dir, 'data', 'projects', 'Cube-work', 'Footers');
@@ -814,7 +825,8 @@ describe('push and open a pull request from the ticket', () => {
     await built.app.close();
     built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data2'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: fakeGh, claudeProjects: path.join(dir, 'claude-projects'), fetchImpl });
     const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo()], permissionMode: 'auto' } });
+    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, permissionMode: 'auto' } });
+    await useRepos(call, [repo()]);
     expect((await call('PUT', '/api/jira/credentials', { site: 'https://example.atlassian.net', email: 'me@example.com', token: 'a-token-long-enough' })).statusCode).toBe(200);
 
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-8' })).json();

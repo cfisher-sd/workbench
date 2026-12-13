@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Repo } from '../../shared/agents.ts';
 import { buildApp, type App } from '../src/app.ts';
 import { MemorySecrets } from '../src/secrets.ts';
+import { useRepos } from './envs.ts';
 
 // Environments: a checkout runs its server from Rider's run configurations, and its server can be
 // stopped whoever started it. The "server" here is node idling (a copied system binary won't run), and
@@ -59,9 +60,7 @@ beforeEach(async () => {
   opened = [];
   others = [];
   built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, openSolution: async (f) => (opened.push(f), 'Rider'), settleMs: 300 });
-  const repo: Repo = { id: 'cube', name: 'cube', path: repoDir, hostsWorktrees: false, worktreeRoot: '', base: 'main', branchPrefix: '', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: 'Backend/App.sln', appUrl: '', agentBranch: 'new' as const };
-  const settings = (await call('GET', '/api/settings')).json();
-  await call('PUT', '/api/settings', { ...settings, agents: { repos: [repo] } });
+  await useRepos(call, [{ id: 'cube', name: 'cube', path: repoDir, hostsWorktrees: false, serverProject: 'Backend/App.sln' }]);
 });
 
 afterEach(async () => {
@@ -153,8 +152,7 @@ describe('environments', () => {
     writeFileSync(path.join(repoDir, 'Backend', 'Game.cs'), 'class Game {}\n');
     g('add', '.');
     g('commit', '-q', '-m', 'first');
-    const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: settings.agents.repos.map((r: Repo) => ({ ...r, unityProject: 'Unity' })) } });
+    await useRepos(call, [{ id: 'cube', name: 'cube', path: repoDir, hostsWorktrees: false, serverProject: 'Backend/App.sln', unityProject: 'Unity' }]);
     // What Unity does as it runs, and an edit of yours.
     writeFileSync(path.join(fonts, 'Body SDF.asset'), 'glyphs: [a, b]\n');
     writeFileSync(path.join(fonts, 'Body.mat'), 'm_Name: Body\n  m_CustomRenderQueue: 3008\n');

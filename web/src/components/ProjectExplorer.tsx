@@ -211,9 +211,9 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
             onDoubleClick={ins.reset}
           />
           {agentFor.kind === 'task' ? (
-            <WorkAgentPane key={agentFor.id} item={agentFor} session={workSession(sessions, agentFor.id)} sessions={sessions} repos={repos} setup={project?.setup ?? null} />
+            <WorkAgentPane key={agentFor.id} item={agentFor} session={workSession(sessions, agentFor.id)} sessions={sessions} repos={repos} project={project ?? null} />
           ) : (
-            <AgentPane key={agentFor.id} item={agentFor} chat={ownChat(sessions, agentFor.id)} code={repos.find((r) => r.id === project?.setup?.environments[0])?.name ?? null} />
+            <AgentPane key={agentFor.id} item={agentFor} chat={ownChat(sessions, agentFor.id)} code={(project && repos.find((r) => r.projectId === project.id)?.name) ?? null} />
           )}
         </>
       )}

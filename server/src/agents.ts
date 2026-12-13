@@ -166,7 +166,7 @@ export class AgentService {
 
   repo(id: string): Repo {
     const r = this.deps.settings().repos.find((x) => x.id === id);
-    if (!r) throw new AgentError(400, 'No such repo. Add it in Settings → Agents.');
+    if (!r) throw new AgentError(400, 'No such checkout. Add it in a project’s environments.');
     return r;
   }
 
@@ -195,7 +195,10 @@ export class AgentService {
     const repo = this.repo(input.repoId);
     const place = input.inPlace ? this.repo(input.inPlace) : null;
     if (place) this.checkoutFree(place);
-    else if (!repo.hostsWorktrees) throw new AgentError(400, `${repo.name} doesn’t make worktrees. Pick a repo that does, or turn it on in Settings → Agents.`);
+    else {
+      if (!repo.hostsWorktrees) throw new AgentError(400, `${repo.name} has no worktree factory. Add one in its project’s environments, or start the agent in ${repo.name} itself.`);
+      this.worktreeRoom(repo);
+    }
     const title = input.title.trim().replace(/\s+/g, ' ').slice(0, 200);
     if (!title) throw new AgentError(400, 'A session needs a title.');
     const ticket = input.ticket && /^[A-Z][A-Z0-9]+-\d+$/.test(input.ticket) ? input.ticket : null;
@@ -476,10 +479,24 @@ export class AgentService {
     return freed;
   }
 
+  /** The agents with a worktree of the checkout now. */
+  worktreesOf(repoId: string): Session[] {
+    return this.sessions.filter((s) => s.kind === 'agent' && s.repoId === repoId && !s.inPlace && !s.parked && s.status !== 'failed');
+  }
+
+  /** Refuses when the checkout's factory has made as many worktrees as it may. */
+  private worktreeRoom(repo: Repo): void {
+    const held = this.worktreesOf(repo.id);
+    if (repo.worktreeLimit > 0 && held.length >= repo.worktreeLimit) {
+      throw new AgentError(409, `${repo.factoryName || `${repo.name}’s worktrees`} already has ${held.length} (its limit). Remove one that’s done, or raise the limit in the project’s environments.`);
+    }
+  }
+
   /** Gives a parked agent its worktree (in the background, as one is made at the start), then starts Claude. */
   private unpark(id: string): Session {
     const s = this.get(id);
     const repo = this.repo(s.repoId);
+    this.worktreeRoom(repo);
     const session = this.patch(id, { status: 'creating', note: 'Making its worktree' });
     const step = (note: string) => void this.patch(id, { note });
     const job = (async () => {

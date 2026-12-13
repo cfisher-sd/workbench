@@ -1,6 +1,6 @@
 // Agents: Claude Code sessions, each in its own git worktree made from a host checkout, and chats: Claude
-// Code in a folder, with no branch, for talking things through. Repos and their worktree rules live in
-// settings; sessions in the database. Pure helpers here; git and processes are the server's.
+// Code in a folder, with no branch, for talking things through. Repos and their worktree rules come from
+// each project's environments (shared/projectEnvs.ts); sessions are in the database. Pure helpers here; git and processes are the server's.
 
 import { ARTIFACTS_DIR } from './artifacts.ts';
 import { TASKS_FILE } from './taskList.ts';
@@ -14,13 +14,27 @@ export interface SparsePreset {
   dirs: string[];
 }
 
+/**
+ * A checkout Workbench knows, built from a project's environments (shared/projectEnvs.ts): the checkout
+ * itself, with its worktree factory's rules folded in when it has one.
+ */
 export interface Repo {
   id: string;
   name: string;
   /** A full checkout. */
   path: string;
-  /** New session worktrees are made from this checkout. Off: its worktrees are only listed. */
+  /** The project whose environment it is. */
+  projectId: string;
+  /** Unity (a branch per agent, opened in Unity) or a web app's (agents stay on its branch). */
+  kind: 'unity' | 'web';
+  /** It has a worktree factory: new session worktrees are made from this checkout. Off: its worktrees are only listed. */
   hostsWorktrees: boolean;
+  /** The factory's name, or empty. */
+  factoryName: string;
+  /** How many worktrees of it may exist at once; 0 when it has no factory. */
+  worktreeLimit: number;
+  /** The command its tests run with, set in the project; empty for the default. */
+  test: string;
   /** Where new worktrees go; empty means `<path>-worktrees` beside the checkout. */
   worktreeRoot: string;
   /** What a new branch starts from, as a remote branch: `main` means origin/main. */
@@ -53,9 +67,9 @@ export interface Repo {
 export type AgentBranch = 'new' | 'current';
 
 /** What kind of environment a checkout is, from what it has: a Unity project, a web app, or neither. */
-export type EnvKind = 'unity' | 'app' | 'plain';
-export function envKind(r: Pick<Repo, 'unityProject' | 'serverProject' | 'appUrl'>): EnvKind {
-  return r.unityProject || r.serverProject ? 'unity' : r.appUrl ? 'app' : 'plain';
+export type EnvKind = 'unity' | 'app';
+export function envKind(r: Pick<Repo, 'kind'>): EnvKind {
+  return r.kind === 'web' ? 'app' : 'unity';
 }
 
 /** A web app's address, or empty: http(s) only, without a trailing slash. */
@@ -70,6 +84,10 @@ export function cleanAppUrl(v: unknown): string {
 }
 
 export interface AgentSettings {
+  /**
+   * The checkouts, from every project's environments: filled in by the server, never saved. Settings
+   * saved before environments held theirs here, moved into projects once at startup.
+   */
   repos: Repo[];
   permissionMode: PermissionMode;
   /** Where a chat starts unless you pick another folder; empty means the folder holding the first repo. */
@@ -295,7 +313,12 @@ function normalizeRepo(raw: unknown): Repo | null {
     id,
     name,
     path: path.replace(/\/+$/, ''),
+    projectId: str(r.projectId, '', 100),
+    kind: r.kind === 'web' ? 'web' : 'unity',
     hostsWorktrees: r.hostsWorktrees !== false,
+    factoryName: str(r.factoryName, '', 60),
+    worktreeLimit: typeof r.worktreeLimit === 'number' && r.worktreeLimit >= 0 ? Math.min(Math.round(r.worktreeLimit), 20) : 0,
+    test: str(r.test, '', 300),
     worktreeRoot: worktreeRoot.startsWith('/') ? worktreeRoot.replace(/\/+$/, '') : '',
     base: str(r.base, 'main', 100).replace(/^origin\//, '') || 'main',
     branchPrefix: str(r.branchPrefix, '', 40).toLowerCase().replace(/[^a-z0-9._/-]/g, ''),
@@ -384,6 +407,9 @@ export function sessionPrompt(opts: {
       ? `You're working directly in my ${opts.repo.name} checkout at ${opts.worktree} (not a worktree), on branch ${opts.branch}, made from origin/${opts.repo.base}.`
       : `You're in a git worktree of ${opts.repo.name} at ${opts.worktree}, on branch ${opts.branch}, made from origin/${opts.repo.base}.`,
   );
+  if (!opts.inPlace && opts.repo.kind === 'unity' && opts.repo.unityProject) {
+    lines.push(`This worktree is never opened in Unity, so don't use the Unity Editor or its MCP tools here (they'd act on my ${opts.repo.name} checkout, not this one). Check what you can with the code and tests; I move you to a checkout when it needs Unity.`);
+  }
   if (opts.dirs.length > 0) {
     lines.push(
       `It's a sparse checkout: only ${opts.dirs.join(', ')} and the files at the root are here. If you need another folder, add it with \`git sparse-checkout add <folder>\` and say so.`,

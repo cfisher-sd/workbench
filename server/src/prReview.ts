@@ -133,7 +133,7 @@ export class PrReviewService {
     const open = this.list.find((r) => r.url === url && r.status !== 'failed');
     if (open) return open;
     const repo = await this.deps.repoFor(repoSlug);
-    if (!repo) throw new PrReviewError(400, `None of your repos in Settings → Agents is ${repoSlug} with worktrees on.`);
+    if (!repo) throw new PrReviewError(400, `None of your projects’ checkouts is ${repoSlug} with a worktree factory. Add one in the project’s environments.`);
     if (!existsSync(path.join(repo.path, SKILL))) throw new PrReviewError(400, `Your ${repo.name} checkout has no sd-code-review skill (${SKILL}).`);
     const pr = await this.deps.github.prDetails(repo.path, url);
     const branch = reviewBranch(pr.number);

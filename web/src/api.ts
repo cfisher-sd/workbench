@@ -1,3 +1,4 @@
+import type { Environment, ProjectEnvironments } from '../../shared/projectEnvs.ts';
 import type { DiscardedPatch, Lingering } from '../../shared/lingering.ts';
 import type { Health, LiveEvent } from '../../shared/api.ts';
 import type { CalendarState, GoogleStatus } from '../../shared/calendar.ts';
@@ -176,6 +177,8 @@ export const api = {
   removeWorktree: (repoId: string, path: string, deleteBranch: boolean) => request<{ ok: true; note: string | null }>('POST', '/api/agents/worktrees/remove', { repoId, path, deleteBranch }),
   pruneRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/prune`, {}),
   fetchRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/fetch`, {}),
+  projectEnvironments: (id: string) => request<ProjectEnvironments>('GET', `/api/projects/${encodeURIComponent(id)}/environments`),
+  saveProjectEnvironments: (id: string, environments: Environment[]) => request<ProjectEnvironments>('PUT', `/api/projects/${encodeURIComponent(id)}/environments`, { environments }),
   checkRepo: (path: string) => request<{ ok: boolean; message: string }>('POST', '/api/agents/check-repo', { path }),
   restart: () => request<{ ok: true }>('POST', '/api/restart', {}),
 };

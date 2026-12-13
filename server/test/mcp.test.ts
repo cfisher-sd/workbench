@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type App } from '../src/app.ts';
 import { MemorySecrets } from '../src/secrets.ts';
+import { useRepos } from './envs.ts';
 
 const PORT = 4999;
 const HOST = `localhost:${PORT}`;
@@ -30,8 +31,8 @@ beforeEach(async () => {
   writeFileSync(fakeClaude, '#!/bin/sh\necho "FAKE $*"\nwhile read line; do echo "got:$line"; done\n', { mode: 0o755 });
   built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude });
   const settings = (await call('GET', '/api/settings')).json();
-  const repo = { id: 'app', name: 'app', path: path.join(dir, 'app'), hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 't/', sparse: false, defaultDirs: [], presets: [], unityProject: '', serverProject: '', appUrl: '', agentBranch: 'new' as const };
-  await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, repos: [repo] } });
+  void settings;
+  await useRepos(call, [{ id: 'app', name: 'app', path: path.join(dir, 'app'), branchPrefix: 't/' }]);
 });
 
 afterEach(async () => {
@@ -117,7 +118,8 @@ describe('Workbench connector', () => {
     const [p] = (await call('GET', '/api/proposals')).json();
     expect(p).toMatchObject({ status: 'open', summary: 'Follow-ups from Slack', sessionId: s.id });
     expect(built.lights.signal('assistant').green.map((g) => g.key)).toContain(`proposal:${p.id}`);
-    expect((await call('GET', '/api/items')).json()).toHaveLength(2);
+    // The two it had, and the project holding the checkout.
+    expect((await call('GET', '/api/items')).json()).toHaveLength(3);
 
     // Keep two, renaming one.
     const applied = (await call('POST', `/api/proposals/${p.id}/apply`, { rows: [{ id: p.rows[0].id, title: 'Write the swap migration' }, { id: p.rows[1].id }] })).json();

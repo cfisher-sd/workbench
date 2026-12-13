@@ -1,4 +1,4 @@
-// Environments: checkouts with a server solution or a Unity project (Settings → Agents), as places to run
+// Environments: checkouts with a server solution or a Unity project (a project's environments), as places to run
 // things. The server runs from Rider's run configurations in the repo, in the terminal host (so it keeps
 // going while Workbench restarts), and can be stopped whoever started it, Rider included.
 
@@ -90,12 +90,12 @@ export class EnvironmentService {
   }
 
   private envs(): Repo[] {
-    return this.deps.repos().filter((r) => r.serverProject || r.unityProject || r.appUrl);
+    return [...this.deps.repos()];
   }
 
   private env(id: string): Repo {
     const e = this.envs().find((r) => r.id === id);
-    if (!e) throw new EnvError(404, 'No such environment. Set a server solution or Unity project for the checkout in Settings → Agents.');
+    if (!e) throw new EnvError(404, 'No such environment. Add it in its project’s environments.');
     return e;
   }
 
@@ -523,13 +523,13 @@ export class EnvironmentService {
 
   solutionPath(envId: string): string {
     const env = this.env(envId);
-    if (!env.serverProject) throw new EnvError(400, `${env.name} has no server solution set (Settings → Agents).`);
+    if (!env.serverProject) throw new EnvError(400, `${env.name} has no server solution set (its project’s environments).`);
     return path.join(env.path, env.serverProject);
   }
 
   unityPath(envId: string): string {
     const env = this.env(envId);
-    if (!env.unityProject) throw new EnvError(400, `${env.name} has no Unity project set (Settings → Agents).`);
+    if (!env.unityProject) throw new EnvError(400, `${env.name} has no Unity project set (its project’s environments).`);
     return path.join(env.path, env.unityProject);
   }
 }
