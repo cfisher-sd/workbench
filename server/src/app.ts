@@ -71,6 +71,8 @@ export interface AppOptions {
   launchd: boolean;
   /** Restarts the server (under the LaunchAgent by exiting; otherwise by starting its replacement): called by POST /api/restart after the answer is sent. */
   exit?: () => void;
+  /** Whether the server code on disk loads, null if so (else why not): checked before a restart, and when it's stale. */
+  checkCode?: () => Promise<string | null>;
   logger?: boolean;
   /** Opens a folder in Finder. Tests pass a fake. */
   openFolder?: (dir: string) => Promise<void>;
@@ -572,8 +574,16 @@ export async function buildApp(opts: AppOptions): Promise<App> {
         }
       }
     }
-    return { startedAt, commit: await startCommit, commitNow: await headCommit(), stale: staleSince(files, Date.parse(startedAt)) };
+    const stale = staleSince(files, Date.parse(startedAt));
+    return { startedAt, commit: await startCommit, commitNow: await headCommit(), stale, broken: stale ? await codeLoadsAt(stale.at) : null };
   });
+  // The last load check, for the code as of its newest change: checked again only once that changes.
+  let checked: { at: string; result: Promise<string | null> } | null = null;
+  const codeLoadsAt = (at: string): Promise<string | null> => {
+    if (!opts.checkCode) return Promise.resolve(null);
+    if (checked?.at !== at) checked = { at, result: opts.checkCode().catch(() => null) };
+    return checked.result;
+  };
 
   app.get('/api/settings', async () => settings.get());
 
@@ -1770,6 +1780,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
 
   app.post('/api/restart', async (_req, reply) => {
     if (!opts.exit) return reply.code(409).send({ error: 'This Workbench can’t restart itself. Stop and start it by hand.' });
+    // Only to code that loads: a restart into broken code would leave Workbench down, and its chats out of reach.
+    const broken = opts.checkCode ? await opts.checkCode() : null;
+    if (broken) return reply.code(409).send({ error: `The server’s code on disk doesn’t load, so it kept running as it is. ${broken}` });
     reply.raw.once('finish', () => setTimeout(() => opts.exit?.(), 100));
     return { ok: true };
   });

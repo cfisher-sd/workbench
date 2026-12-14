@@ -5,8 +5,9 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { buildApp } from './app.ts';
+import { checkCode } from './codeCheck.ts';
 import { run } from './exec.ts';
-import { dataDir, port, webDistDir } from './paths.ts';
+import { appDir, dataDir, port, webDistDir } from './paths.ts';
 import { osascriptNotifier } from './notify.ts';
 import { KeychainSecrets } from './secrets.ts';
 import { afplayPlayer } from './sound.ts';
@@ -37,6 +38,7 @@ const { app } = await buildApp({
   // Under the LaunchAgent, a non-zero exit, so it (KeepAlive on failure) starts it again. Otherwise it
   // starts its own replacement: it closes (freeing the port), starts a copy of itself on its own, and exits.
   exit: () => (process.env.WORKBENCH_LAUNCHD === '1' ? process.exit(75) : void respawn()),
+  checkCode: () => checkCode(appDir(), run),
   logger: true,
   notify: osascriptNotifier(run),
   play: afplayPlayer(run),

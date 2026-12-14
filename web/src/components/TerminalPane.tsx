@@ -9,7 +9,8 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 /**
  * A session's Claude Code, drawn in the page. The terminal itself lives in Workbench's server: this
  * attaches to it (getting the screen as it is), sends what you type, and follows the page's size.
- * Leaving the page only detaches.
+ * Leaving the page only detaches. When the server goes away (a restart), Claude keeps running in the
+ * terminal host: this tries again every few seconds and reattaches by itself once the server is back.
  */
 export function TerminalPane({ sessionId, onEnded, path }: { sessionId: string; onEnded: () => void; path?: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -36,24 +37,44 @@ export function TerminalPane({ sessionId, onEnded, path }: { sessionId: string; 
     term.open(el);
     fit.fit();
 
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path ?? `/api/agents/sessions/${encodeURIComponent(sessionId)}/term`}`);
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path ?? `/api/agents/sessions/${encodeURIComponent(sessionId)}/term`}`;
+    let ws: WebSocket | null = null;
+    let disposed = false;
+    let retry: number | undefined;
+    let tries = 0;
     const send = (m: object) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
     };
     const sendSize = () => send({ t: 'resize', cols: term.cols, rows: term.rows });
-    ws.onopen = () => {
-      setState('live');
-      sendSize();
+    const connect = () => {
+      const sock = new WebSocket(url);
+      ws = sock;
+      sock.onopen = () => {
+        tries = 0;
+        setState('live');
+        sendSize();
+      };
+      sock.onmessage = (ev) => {
+        const m = JSON.parse(String(ev.data)) as { t: string; d?: string };
+        // A snapshot comes first on every attach, so a reattach redraws the screen as it is now.
+        if (m.t === 'snapshot') {
+          term.reset();
+          term.write(m.d ?? '');
+        } else if (m.t === 'data') term.write(m.d ?? '');
+        else if (m.t === 'exit' || m.t === 'closed') {
+          disposed = true;
+          onEnded();
+        }
+      };
+      // Gone (the server restarting, say): try again shortly, a little slower each time, up to 5 seconds.
+      sock.onclose = () => {
+        if (disposed || ws !== sock) return;
+        setState((s) => (s === 'connecting' && tries === 0 ? s : 'lost'));
+        tries++;
+        retry = window.setTimeout(connect, Math.min(5000, 500 * tries));
+      };
     };
-    ws.onmessage = (ev) => {
-      const m = JSON.parse(String(ev.data)) as { t: string; d?: string };
-      if (m.t === 'snapshot') {
-        term.reset();
-        term.write(m.d ?? '');
-      } else if (m.t === 'data') term.write(m.d ?? '');
-      else if (m.t === 'exit' || m.t === 'closed') onEnded();
-    };
-    ws.onclose = () => setState((s) => (s === 'live' ? 'lost' : s));
+    connect();
     const typing = term.onData((d) => send({ t: 'in', d }));
     term.attachCustomKeyEventHandler((e) => {
       // Ctrl+Z would suspend claude with no shell to bring it back.
@@ -135,14 +156,16 @@ export function TerminalPane({ sessionId, onEnded, path }: { sessionId: string; 
       el.removeEventListener('paste', onPaste, true);
       ro.disconnect();
       typing.dispose();
-      ws.close();
+      disposed = true;
+      window.clearTimeout(retry);
+      ws?.close();
       term.dispose();
     };
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="terminal-wrap">
-      {state === 'lost' && <p className="terminal-note error small">Lost the connection to Workbench. Reload the page to reattach; Claude keeps running.</p>}
+      {state === 'lost' && <p className="terminal-note error small">Lost the connection to Workbench; reattaching when it’s back. Claude keeps running.</p>}
       {note && <p className={`terminal-note small${note.error ? ' error' : ' muted'}`}>{note.text}</p>}
       <div className={`terminal${over ? ' drop-over' : ''}`} ref={box} />
     </div>

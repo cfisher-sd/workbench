@@ -170,13 +170,14 @@ function ServerButton({ now }: { now: number }) {
     setBusy(false);
   };
   const stale = !down && !busy && !!status?.stale;
+  const broken = stale && !!status?.broken;
   const about = down ? 'The server isn’t answering.' : status ? statusTitle(status, now) : 'Workbench’s server.';
-  const label = busy ? 'Restarting…' : down ? 'Server down' : stale ? 'Server: restart' : status ? `Server up ${span(now - Date.parse(status.startedAt))}` : 'Server';
+  const label = busy ? 'Restarting…' : down ? 'Server down' : broken ? 'Server: code broken' : stale ? 'Server: restart' : status ? `Server up ${span(now - Date.parse(status.startedAt))}` : 'Server';
   return (
     <button
       type="button"
-      className={`server-status${stale ? ' is-stale' : ''}${down ? ' is-down' : ''}`}
-      title={busy ? 'Restarting…' : `${about} Press to restart it.`}
+      className={`server-status${stale ? ' is-stale' : ''}${broken ? ' is-broken' : ''}${down ? ' is-down' : ''}`}
+      title={busy ? 'Restarting…' : broken ? about : `${about} Press to restart it.`}
       aria-label={`${label}. Restart Workbench`}
       disabled={busy || down}
       onClick={restart}

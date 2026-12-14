@@ -90,6 +90,8 @@ button.server-status:disabled { cursor: default; }
 .server-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
 .server-status.is-stale { color: var(--brass); }
 .server-status.is-down .server-dot { background: var(--red); }
+.server-status.is-broken { color: var(--red); }
+.server-status.is-broken .server-pip { background: var(--red); box-shadow: 0 0 6px var(--red); }
 .server-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-pip { position: absolute; top: -3px; right: -5px; width: 7px; height: 7px; border-radius: 50%; background: var(--brass); box-shadow: 0 0 6px var(--brass); }
 /* Closing: ‹ by the logo (or ⌘\) slides the sidebar to nothing; a tab at the window's edge opens it. */

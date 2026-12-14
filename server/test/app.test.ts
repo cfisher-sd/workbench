@@ -137,6 +137,16 @@ describe('secrets and restart', () => {
     await new Promise((res) => setTimeout(res, 200));
     expect(exits).toBe(1);
   });
+
+  it('won’t restart into code that doesn’t load', async () => {
+    await built.app.close();
+    built = await buildApp({ port: PORT, dataDir: dir, secrets: new MemorySecrets(), webDist: path.join(dir, 'no-dist'), launchd: false, exit: () => exits++, checkCode: async () => 'server/src/mcp.ts:3: SyntaxError: nope' });
+    const r = await built.app.inject({ method: 'POST', url: '/api/restart', headers: { host: HOST, origin: ORIGIN }, payload: {} });
+    expect(r.statusCode).toBe(409);
+    expect(r.json().error).toContain('server/src/mcp.ts:3: SyntaxError: nope');
+    await new Promise((res) => setTimeout(res, 200));
+    expect(exits).toBe(0);
+  });
 });
 
 describe('calendar and meetings routes', () => {

@@ -76,6 +76,15 @@ it closes, starts a copy of itself on its own (logging to `server.log` in its da
 so the copy outlives whatever started the first. Agents' terminals keep running either way. Restart
 doesn't rebuild the UI: run `npm run build` first after web changes.
 
+It only restarts into code that loads. First it checks that `server/src/index.ts` parses and that the
+app and everything it imports load (a syntax error, an enum, a missing import; not type errors). If they
+don't, it says where and why and keeps the running server, so a broken change can't leave Workbench, and
+your chats, out of reach. The same check runs when the code changes: the button then reads **Server:
+code broken** with a red pip, and pointing at it says what's wrong.
+
+While the server is away (a restart, or stopped), a chat's or agent's terminal pane says so and
+reattaches by itself once it's back; Claude keeps running in the terminal host meanwhile.
+
 ## Calendar
 
 Today and the next 7 days from your primary Google Calendar, read through the Calendar API every 3

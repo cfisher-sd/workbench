@@ -9,6 +9,22 @@ export interface ServerStatus {
   commitNow: string | null;
   /** The newest server code changed after it started, or null: it runs what's on disk. */
   stale: { file: string; at: string } | null;
+  /** When it's stale and the code on disk doesn't load (so a restart would fail), why; else null. */
+  broken: string | null;
+}
+
+/**
+ * Why server code didn't load, from what Node printed: where (relative to the checkout) and the error,
+ * like "server/src/mcp.ts:369: SyntaxError [ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX]: TypeScript enum is not
+ * supported in strip-only mode".
+ */
+export function loadError(stderr: string, root: string): string {
+  const lines = stderr.split('\n').map((l) => l.trim());
+  // Where: a line that's just a path and line number, as a file:// link or a plain path.
+  const at = lines.find((l) => /^(file:\/\/)?\/\S.*:\d+$/.test(l));
+  const where = at ? decodeURIComponent(at.replace(/^file:\/\//, '')).replace(`${root.replace(/\/$/, '')}/`, '') : null;
+  const error = lines.find((l) => /^[A-Za-z]*Error\b/.test(l)) ?? lines.filter(Boolean).at(-1) ?? 'It exited with an error.';
+  return (where ? `${where}: ${error}` : error).slice(0, 400);
 }
 
 /** Whether a file is code the server runs: .ts under server/src or shared, not tests. */
@@ -39,6 +55,7 @@ export function span(ms: number): string {
 export function statusTitle(s: ServerStatus, now: number): string {
   const up = `Server up ${span(now - Date.parse(s.startedAt))}${s.commit ? `, started on ${s.commit}` : ''}.`;
   if (!s.stale) return `${up} It runs the code on disk.`;
+  if (s.broken) return `${up} Its code changed, but doesn’t load, so a restart would fail: ${s.broken}`;
   const moved = s.commitNow && s.commitNow !== s.commit ? ` The checkout is on ${s.commitNow} now.` : '';
   return `${up} Restart it to run its new code: ${s.stale.file} changed ${span(now - Date.parse(s.stale.at))} ago.${moved}`;
 }
