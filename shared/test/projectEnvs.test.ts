@@ -3,7 +3,7 @@ import { cleanEnvironments, envProblem, environmentsFromRepo, parseEnvironmentsF
 
 const cube: Environment = { id: 'cube', type: 'unity', name: 'cube', path: '/code/cube', unityProject: 'CubeUnity', serverProject: 'Backend/Cube.sln', url: '', test: '', base: 'main', prefix: 'me/' };
 const cube2: Environment = { ...cube, id: 'cube2', name: 'cube2', path: '/code/cube2' };
-const trees: Environment = { id: 'cube2-worktrees', type: 'worktrees', name: 'Worktrees of cube2', from: 'cube2', folder: '', limit: 3, sparse: ['Backend', 'Tools'], presets: [{ name: 'Backend', dirs: ['Backend'] }] };
+const trees: Environment = { id: 'cube2-worktrees', type: 'worktrees', name: 'Worktrees of cube2', from: 'cube2', folder: '', limit: 3, sparse: ['Backend', 'Tools'], presets: [{ name: 'Backend', dirs: ['Backend'] }], land: false, setup: '' };
 const wb: Environment = { id: 'workbench', type: 'web', name: 'workbench', path: '/code/workbench', unityProject: '', serverProject: '', url: 'http://localhost:4646', test: 'npm test', base: 'main', prefix: '' };
 
 describe('project environments', () => {
@@ -58,11 +58,23 @@ describe('project environments', () => {
     const old = { id: 'cube2', name: 'cube2', path: '/code/cube2', hostsWorktrees: true, worktreeRoot: '', base: 'main', branchPrefix: 'me/', sparse: true, defaultDirs: ['Backend'], presets: [], unityProject: 'CubeUnity', serverProject: '' };
     expect(environmentsFromRepo(old)).toEqual([
       { ...cube2, serverProject: '' },
-      { id: 'cube2-worktrees', type: 'worktrees', name: 'Worktrees of cube2', from: 'cube2', folder: '', limit: 4, sparse: ['Backend'], presets: [] },
+      { id: 'cube2-worktrees', type: 'worktrees', name: 'Worktrees of cube2', from: 'cube2', folder: '', limit: 4, sparse: ['Backend'], presets: [], land: false, setup: '' },
     ]);
     expect(environmentsFromRepo({ ...old, id: 'cube', name: 'cube', path: '/code/cube', hostsWorktrees: false })).toHaveLength(1);
     // Workbench's own checkout: a web app at its own address, with no worktrees.
     const own = environmentsFromRepo({ id: 'workbench', name: 'workbench', path: '/code/workbench', hostsWorktrees: true, branchPrefix: '' }, { ownPath: '/code/workbench', ownUrl: 'http://localhost:4646' });
     expect(own).toEqual([{ ...wb, test: '' }]);
+  });
+
+  it('keeps a factory’s landing and setup, and folds them into its checkout', () => {
+    const landing: Environment = { ...trees, id: 'wb-worktrees', name: 'Worktrees of workbench', from: 'workbench', sparse: [], presets: [], land: true, setup: 'npm ci' };
+    const text = writeEnvironmentsFile([wb, landing]);
+    expect(text).toContain('land: true');
+    expect(text).toContain('setup: npm ci');
+    const back = parseEnvironmentsFile(text).environments;
+    expect(back[1]).toMatchObject({ land: true, setup: 'npm ci' });
+    const [r] = reposFrom([{ projectId: 'p', projectTitle: 'P', environments: back, notes: '' }]);
+    expect(r).toMatchObject({ id: 'workbench', hostsWorktrees: true, land: true, setup: 'npm ci' });
+    expect(parseEnvironmentsFile(writeEnvironmentsFile([cube2, trees])).environments[1]).toMatchObject({ land: false, setup: '' });
   });
 });

@@ -1041,7 +1041,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       dirs: Array.isArray(b.dirs) ? (b.dirs as string[]) : undefined,
       itemId: item?.id ?? null,
       inPlace: typeof b.inPlace === 'string' && b.inPlace ? b.inPlace : null,
-      prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, details, links, repo: s.inPlace ? agents.repo(s.repoId) : repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs, inPlace: s.inPlace }),
+      prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, details, links, repo: s.inPlace ? agents.repo(s.repoId) : repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs, inPlace: s.inPlace, unattended: !!item && isWorkItem(items.list(), item) }),
     });
     if (item) await items.addLink(item.id, { type: 'session', sessionId: session.id });
     // A ready work item has started: it's in progress, and off the queue.
@@ -1383,6 +1383,42 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return proposals.apply(req.params.id, picks);
   });
   app.post<{ Params: { id: string } }>('/api/proposals/:id/dismiss', async (req) => proposals.dismiss(req.params.id));
+  /** A work item's agent in a worktree whose factory lands its own work: its repo and item, else null. */
+  const landsItself = (s: Session): { repo: Repo; item: Item } | null => {
+    if (s.kind !== 'agent' || s.inPlace || s.parked || s.status !== 'ready' || !s.itemId) return null;
+    const repo = settings.get().agents.repos.find((r) => r.id === s.repoId);
+    const item = items.list().find((i) => i.id === s.itemId);
+    return repo?.land && item && item.status === 'open' && isWorkItem(items.list(), item) ? { repo, item } : null;
+  };
+  /**
+   * finish_work: the agent says its work is landed. If its branch holds nothing origin's base lacks and
+   * nothing is left uncommitted, its work item is done, the checkout it came from catches up (when it's on
+   * the base and git can fast-forward it without touching anyone's edits), and just after this answers,
+   * its Claude closes and its worktree and branch go.
+   */
+  async function finishWork(s: Session): Promise<string> {
+    const at = landsItself(s);
+    if (!at) throw new Error('Only a work item’s agent, in a worktree whose work lands by itself, finishes this way.');
+    const { repo, item } = at;
+    await git.git(s.worktree, ['fetch', 'origin', repo.base], 5 * 60_000);
+    const c = await agents.changes(s.id);
+    const left = c.uncommitted;
+    if (c.ahead > 0 || left > 0) {
+      const why = [c.ahead > 0 ? `${c.ahead} commit${c.ahead === 1 ? ' is' : 's are'} on your branch but not on ${c.base}` : '', left > 0 ? `${left} uncommitted change${left === 1 ? '' : 's'}` : ''].filter(Boolean).join(', and ');
+      throw new Error(`Not landed yet: ${why}. Commit, rebase on ${c.base}, run the tests, push to ${repo.base}, then call finish_work again.`);
+    }
+    await items.update(item.id, { status: 'done' });
+    let caughtUp = '';
+    const on = (await git.git(repo.path, ['branch', '--show-current']).catch(() => '')).trim();
+    if (on === repo.base) {
+      const r = await git.git(repo.path, ['merge', '--ff-only', '--quiet', `origin/${repo.base}`]).then(() => true, () => false);
+      caughtUp = r ? ` My ${repo.name} checkout is caught up with it.` : ` My ${repo.name} checkout couldn’t fast-forward to it (it has commits or edits in the way), so it’ll catch up when I pull.`;
+    }
+    setTimeout(() => {
+      agents.finish(s.id).catch((err: unknown) => app.log.warn({ err }, `Couldn’t close “${s.title}” after it finished`));
+    }, 1500).unref?.();
+    return `Done: “${item.title}” is marked done.${caughtUp} This session closes and its worktree goes in a moment; there’s nothing more to do.`;
+  }
   // One JSON-RPC message from a session's connector (mcpShim.ts); only with that session's token.
   app.post<{ Params: { sessionId: string } }>('/api/mcp/:sessionId', async (req, reply) => {
     const token = req.headers['x-workbench-token'];
@@ -1395,6 +1431,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       addItem: (i) => items.add({ kind: 'thread', title: i.title, parentId: i.parentId, notes: i.notes }),
       recordClarification: (s, q) => void ticketNotes.record(s.id, s.ticket!, q),
       inFolder: (s) => chatInFolder(s) !== null,
+      canFinish: (s) => landsItself(s) !== null,
+      finishWork: (s) => finishWork(s),
       workHome: (s) => {
         const at = chatInFolder(s);
         return at && (at.kind === 'thread' || at.kind === 'initiative' || at.kind === 'project') && at.status === 'open' ? { id: at.id, title: at.title, kind: at.kind } : null;

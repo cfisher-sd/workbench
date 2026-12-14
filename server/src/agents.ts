@@ -238,7 +238,14 @@ export class AgentService {
     const step = (note: string) => void this.patch(session.id, { note });
     const making = stay
       ? this.deps.git.git(place!.path, ['branch', '--show-current']).then((b) => void (b.trim() && this.patch(session.id, { branch: b.trim() })))
-      : place ? this.deps.git.workIn(place.path, branch, { base: place.base || repo.base }, step) : this.deps.git.addWorktree(repo, branch, session.worktree, dirs, step);
+      : place
+      ? this.deps.git.workIn(place.path, branch, { base: place.base || repo.base }, step)
+      : this.deps.git.addWorktree(repo, branch, session.worktree, dirs, step).then(async () => {
+          // The factory's setup (npm ci, say), so its tests run there.
+          if (!repo.setup) return;
+          step(`Setting up: ${repo.setup}`);
+          await this.deps.git.setup(session.worktree, repo.setup);
+        });
     const job = making
       .then(
         () => {

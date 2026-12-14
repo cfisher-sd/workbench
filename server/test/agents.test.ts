@@ -376,6 +376,49 @@ describe('sessions', () => {
     expect(built.agents.get(s.id)).toMatchObject({ inPlace: false, parked: false, activityNote: 'Left cube2: its work item is done.' });
   });
 
+  it('runs a work item unattended in a worktree that lands its own work, and finishes it: done, closed, worktree gone', async () => {
+    const projId = await useRepos(call, [repo({ sparse: false, defaultDirs: [], land: true, setup: 'touch "$(git rev-parse --git-dir)/set-up"' })], 'Workbench');
+    await call('PUT', `/api/items/${projId}`, { setup: { tickets: 'none', inbox: false } });
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: projId })).json();
+    const work = (await call('POST', '/api/items', { kind: 'task', title: 'Make footers one height', parentId: thread.id })).json();
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', itemId: work.id })).json();
+    await built.agents.settled();
+    expect(built.agents.get(s.id)).toMatchObject({ status: 'ready', inPlace: false });
+    // The factory's setup ran in the new worktree before Claude started.
+    expect(existsSync(path.join(git(s.worktree, 'rev-parse', '--absolute-git-dir').trim(), 'set-up'))).toBe(true);
+    const prompt = built.agents.get(s.id).prompt;
+    expect(prompt).toContain('runs unattended');
+    expect(prompt).toContain('git push origin HEAD:main');
+    expect(prompt).toContain('finish_work');
+    expect(prompt).not.toContain('wait for me to say go');
+
+    const token = JSON.parse(readFileSync(path.join(dir, 'data', 'sessions', s.id, 'mcp.json'), 'utf8')).mcpServers.workbench.env.WORKBENCH_TOKEN as string;
+    const rpc = (method: string, params?: object) => built.app.inject({ method: 'POST', url: `/api/mcp/${s.id}`, headers: { ...headers, 'x-workbench-token': token }, payload: { jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) } });
+    const finish = async () => (await rpc('tools/call', { name: 'finish_work', arguments: {} })).json().result as { content: { text: string }[]; isError?: boolean };
+    expect((await rpc('tools/list')).json().result.tools.map((t: { name: string }) => t.name)).toContain('finish_work');
+
+    // Not landed: a commit only on its branch.
+    writeFileSync(path.join(s.worktree, 'Backend', 'a.cs'), 'footer\n');
+    git(s.worktree, 'commit', '-qam', 'footers');
+    const early = await finish();
+    expect(early.isError).toBe(true);
+    expect(early.content[0]!.text).toMatch(/Not landed yet: 1 commit is on your branch but not on origin\/main/);
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === work.id).status).toBe('open');
+
+    // Landed: pushed to origin's main. The work item is done, the checkout catches up, and the session goes.
+    git(path.join(dir, 'origin'), 'config', 'receive.denyCurrentBranch', 'ignore');
+    git(s.worktree, 'push', '-q', 'origin', 'HEAD:main');
+    const done = await finish();
+    expect(done.isError).toBeFalsy();
+    expect(done.content[0]!.text).toContain('is marked done');
+    expect(done.content[0]!.text).toContain('caught up');
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === work.id).status).toBe('done');
+    expect(readFileSync(path.join(host, 'Backend', 'a.cs'), 'utf8')).toBe('footer\n');
+    await until(() => !built.agents.list().some((x) => x.id === s.id), 8000);
+    expect(existsSync(s.worktree)).toBe(false);
+    expect(git(host, 'branch', '--list', s.branch).trim()).toBe('');
+  });
+
   it('frees a checkout by itself once its agent’s PR is merged or closed, and when another ticket asks', async () => {
     const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-9', inPlace: 'cube2' })).json();
     await built.agents.settled();

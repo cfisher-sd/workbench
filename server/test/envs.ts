@@ -25,7 +25,7 @@ export function envsOf(r: Partial<Repo> & Pick<Repo, 'id' | 'path'>): Environmen
     },
   ];
   if (r.hostsWorktrees !== false) {
-    out.push({ id: `${r.id}-worktrees`, type: 'worktrees', name: `Worktrees of ${r.id}`, from: r.id, folder: r.worktreeRoot ?? '', limit: r.worktreeLimit || 20, sparse: r.sparse ? (r.defaultDirs ?? []) : [], presets: r.presets ?? [] });
+    out.push({ id: `${r.id}-worktrees`, type: 'worktrees', name: `Worktrees of ${r.id}`, from: r.id, folder: r.worktreeRoot ?? '', limit: r.worktreeLimit || 20, sparse: r.sparse ? (r.defaultDirs ?? []) : [], presets: r.presets ?? [], land: r.land ?? false, setup: r.setup ?? '' });
   }
   return out;
 }

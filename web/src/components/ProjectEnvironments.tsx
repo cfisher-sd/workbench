@@ -28,7 +28,7 @@ const draftOf = (env: Environment, isNew = false): Draft => ({
 });
 
 const newHard = (type: HardType): HardEnv => ({ id: '', type, name: '', path: '', unityProject: '', serverProject: '', url: '', test: '', base: 'main', prefix: '' });
-const newFactory = (from: string): Factory => ({ id: '', type: 'worktrees', name: '', from, folder: '', limit: DEFAULT_LIMIT, sparse: [], presets: [] });
+const newFactory = (from: string): Factory => ({ id: '', type: 'worktrees', name: '', from, folder: '', limit: DEFAULT_LIMIT, sparse: [], presets: [], land: false, setup: '' });
 
 /** The project's environments: its checkouts and worktree factories, added and edited here, saved to its environments.md. */
 export function ProjectEnvironmentsDialog({ project, close, openId }: { project: Item; close: () => void; openId?: string }) {
@@ -226,6 +226,12 @@ function FactoryFields({ d, hard, refOf, set }: { d: Draft; hard: Draft[]; refOf
       <textarea id={`${k}-sparse`} rows={4} value={d.sparseText} placeholder="One per line. Empty for the whole repo." onChange={(e) => set({ sparseText: e.target.value })} />
       <label htmlFor={`${k}-presets`}>Folder presets</label>
       <textarea id={`${k}-presets`} rows={3} value={d.presetsText} placeholder="Backend: Backend, SharedDlls, Tools" onChange={(e) => set({ presetsText: e.target.value })} />
+      <label htmlFor={`${k}-setup`}>Set up with</label>
+      <input id={`${k}-setup`} value={env.setup} placeholder="Run in each new worktree, like npm ci" onChange={(e) => put({ setup: e.target.value })} />
+      <span>When done</span>
+      <label className="check">
+        <input type="checkbox" checked={env.land} onChange={(e) => put({ land: e.target.checked })} /> Agents land their own work on {source?.base || 'main'}, after its tests pass, then finish
+      </label>
     </div>
   );
 }

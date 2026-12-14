@@ -139,6 +139,12 @@ export class Git {
     return r.code === 0 ? r.stdout : null;
   }
 
+  /** Runs a worktree's setup command (its factory's, like `npm ci`) in it; a failure throws with the command's last lines. */
+  async setup(dir: string, command: string): Promise<void> {
+    const r = await this.runner('/bin/sh', ['-c', command], { cwd: dir, timeoutMs: 20 * MIN });
+    if (r.code !== 0) throw new GitError(`Setting up the worktree (${command}) failed: ${(r.stderr || r.stdout).trim().split('\n').slice(-3).join(' ') || `exit ${r.code}`}`);
+  }
+
   async isRepo(dir: string): Promise<boolean> {
     return (await this.quiet(dir, ['rev-parse', '--git-dir'])) !== null;
   }

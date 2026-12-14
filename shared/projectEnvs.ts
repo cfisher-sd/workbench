@@ -20,6 +20,12 @@
 //       from: cube2
 //       limit: 4
 //       sparse: [Backend, CubeUnity/Assets/Code]
+//     - id: workbench-worktrees
+//       type: worktrees
+//       from: workbench
+//       limit: 3
+//       land: true          # its agents land their own work on main (tests first), then finish
+//       setup: npm ci       # run in each new worktree before Claude starts
 //   ---
 //
 //   Notes, in markdown.
@@ -72,6 +78,14 @@ export interface Factory {
   /** Sparse worktrees: only these folders (and the files at the root); empty for full ones. */
   sparse: string[];
   presets: SparsePreset[];
+  /**
+   * Its agents land their own work: once done they rebase on the base, run the checkout's tests, push to
+   * origin/<base>, and finish (the work item done, the worktree removed). Off: they commit on their
+   * branch and you review it (a pull request, say).
+   */
+  land: boolean;
+  /** Run in each new worktree before Claude starts, like `npm ci`; empty for nothing. */
+  setup: string;
 }
 
 export type Environment = HardEnv | Factory;
@@ -138,6 +152,8 @@ export function cleanEnvironment(raw: unknown): Environment | null {
       limit: Number.isFinite(limit) && limit >= 1 ? Math.min(limit, MAX_LIMIT) : DEFAULT_LIMIT,
       sparse: cleanDirs(r.sparse),
       presets: cleanPresets(r.presets),
+      land: r.land === true,
+      setup: str(r.setup, 300).replace(/[\n\r]/g, ' '),
     };
   }
   const path = absPath(r.path);
@@ -197,6 +213,8 @@ export function writeEnvironmentsFile(envs: readonly Environment[], notes = ''):
       o.limit = e.limit;
       if (e.sparse.length > 0) o.sparse = e.sparse;
       if (e.presets.length > 0) o.presets = e.presets;
+      if (e.land) o.land = true;
+      if (e.setup) o.setup = e.setup;
       return o;
     }
     if (e.name !== e.id) o.name = e.name;
@@ -266,6 +284,8 @@ export function reposFrom(projects: readonly ProjectEnvironments[]): Repo[] {
         appUrl: e.url,
         test: e.test,
         agentBranch: e.type === 'web' ? 'current' : 'new',
+        land: !!f?.land,
+        setup: f?.setup ?? '',
       });
     }
   }
@@ -300,6 +320,8 @@ export function environmentsFromRepo(r: Record<string, unknown>, opts: { ownUrl?
       limit: DEFAULT_LIMIT,
       sparse: r.sparse === true ? r.defaultDirs : [],
       presets: r.presets,
+      land: r.land === true,
+      setup: r.setup ?? '',
     });
     if (f) out.push(f);
   }

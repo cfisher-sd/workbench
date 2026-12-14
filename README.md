@@ -460,6 +460,12 @@ environments:
     presets:
       - name: Backend
         dirs: [Backend, SharedDlls]
+  - id: workbench-worktrees
+    type: worktrees
+    from: workbench
+    limit: 3
+    land: true                   # its work items' agents land their own work on main, then finish
+    setup: npm ci                # run in each new worktree before Claude starts
 ---
 Notes, if you like.
 ```
@@ -474,7 +480,17 @@ Notes, if you like.
   of its own, and the worktree goes when its work is done. It's never opened in Unity, and its agent is
   told not to use the Unity tools. Its **limit** is a guard rail: once that many worktrees of it exist,
   Start in a worktree (and Resume of a parked agent) is refused until one is removed. A checkout has at
-  most one factory.
+  most one factory. Its **setup** (like `npm ci`) runs in each new worktree before Claude starts.
+- **A factory that lands its work** (`land: true`, "When done" in the editor) is for work items you
+  fire and forget. A work item's agent there doesn't tell you a plan and wait: it does the work, rebases
+  on origin's base, runs the checkout's `test` command, pushes to the base (`git push origin HEAD:main`),
+  and calls `finish_work`. That checks nothing on its branch is missing from origin's base and nothing
+  is left uncommitted (else it says what and changes nothing), marks the work item done, fast-forwards
+  the checkout when it's on the base and git can do it without touching anyone's edits, then closes the
+  session and removes the worktree and branch. If the tests won't pass it doesn't push; it stops and says
+  why, and the work item stays in progress. Your chats in the checkout never hold it up, and several
+  work items run side by side, up to the limit. Without `land`, a work item's agent still starts
+  unattended, commits on its branch, and says when it's done.
 - **A checkout belongs to one project.** Saving one another project has (by folder or id) is refused,
   as is taking away or moving a checkout an agent still has. A file edited by hand that claims another
   project's checkout loses it to the project listed first.
@@ -531,7 +547,8 @@ from the top, making threads (`add_item`), renaming them or rewriting their desc
   worktree from one of its project's worktree factories, while the factory is under its limit; a project
   with a factory waits for room there rather than taking a checkout you may have open. A project with no
   factory starts it directly in one of its checkouts, but only while no agent works there and nothing is
-  left uncommitted there (the queue never stashes or works on top of your changes). A start does what
+  left uncommitted there (the queue never stashes or works on top of your changes), so a checkout your
+  chats edit is better served by a factory that lands its work. A start does what
   Start agent does, moving a To Do ticket to In Progress. One that fails says why on the queue and isn't
   tried again for ten minutes, or until the work item changes. The decision is `shared/queue.ts`; the
   page and the server use the same one.
@@ -767,8 +784,10 @@ draft swap work and start an agent on the first part":
   or redescribe threads and initiatives, create a draft's Jira ticket and mark a work item ready to go
   (see Writing the work, above). The first three run without asking; `create_ticket` and `mark_ready`
   always ask.
+- `finish_work` (only a work item's agent in a worktree whose factory lands its work) marks its own
+  work item done and ends its own session, once its work is on origin's base. It runs without asking.
 
-It can't close, move or delete anything, or edit anything outside its chat's item and what's inside it. A tool that asks always asks: Claude Code's "don't ask again"
+Apart from `finish_work` on an agent's own work item, it can't close, move or delete anything, or edit anything outside its chat's item and what's inside it. A tool that asks always asks: Claude Code's "don't ask again"
 can't outrank it. Claude runs `server/src/mcpShim.ts` (from the session's
 `mcp.json`), which passes each message to `POST /api/mcp/<session>` with the session's token.
 Sessions started before this existed get it the next time you Resume them.

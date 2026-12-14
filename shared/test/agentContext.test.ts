@@ -50,4 +50,18 @@ describe('an agent’s first prompt', () => {
     expect(p).not.toContain('Jira tickets');
     expect(p).not.toContain('Slack');
   });
+
+  it('waits for go, unless it’s a work item: then it runs unattended, landing itself where its factory says to', () => {
+    expect(sessionPrompt({ ...base, tickets: [], links: [] })).toContain('wait for me to say go');
+    const plain = sessionPrompt({ ...base, tickets: [], links: [], unattended: true });
+    expect(plain).toContain('runs unattended');
+    expect(plain).not.toContain('wait for me to say go');
+    expect(plain).not.toContain('finish_work');
+    expect(plain).toContain('Commit on this branch as you go');
+    const lands = sessionPrompt({ ...base, repo: { ...repo, path: '/code/wb', land: true, test: 'npm test' } as Repo, tickets: [], links: [], unattended: true });
+    expect(lands).toContain('Run the tests: `npm test`');
+    expect(lands).toContain('git push origin HEAD:main');
+    expect(lands).toContain('finish_work');
+    expect(lands).toContain('/code/wb is where I and my other chats work');
+  });
 });

@@ -17,7 +17,7 @@ import { cleanClarification } from '../../shared/ticketNotes.ts';
 
 export const SERVER_NAME = 'workbench';
 /** Run without asking. */
-export const READ_TOOLS = ['find_items', 'propose_tasks', 'add_item', 'record_clarification', 'add_work_item', 'update_work_item', 'update_item'] as const;
+export const READ_TOOLS = ['find_items', 'propose_tasks', 'add_item', 'record_clarification', 'add_work_item', 'update_work_item', 'update_item', 'finish_work'] as const;
 /** Always asked about, every time. */
 export const ASK_TOOLS = ['start_agent', 'create_ticket', 'mark_ready'] as const;
 export const toolId = (name: string) => `mcp__${SERVER_NAME}__${name}`;
@@ -32,6 +32,10 @@ export interface McpDeps {
   recordClarification: (session: Session, q: { question: string; answer: string }) => void;
   /** Whether the session is a chat about a project, initiative or thread, run in its folder. */
   inFolder: (session: Session) => boolean;
+  /** Whether the session is a work item's agent in a worktree whose factory lands its own work. */
+  canFinish?: (session: Session) => boolean;
+  /** Its work is on origin: the work item done, the session closed and its worktree removed (just after this answers). */
+  finishWork?: (session: Session) => Promise<string>;
   /** The project, initiative or thread a chat in its folder is about: it writes the work in it and under it. Else null. */
   workHome?: (session: Session) => { id: string; title: string; kind: string } | null;
   /** A work item on `parentId` (default: the home itself), which must be the home or a thread or initiative inside it. */
@@ -59,6 +63,7 @@ const INSTRUCTIONS = `Workbench is the user's local work console. These tools se
 - add_item makes a new thread (one line of work to explore) or sub-initiative (a bigger area holding threads) under an initiative, as a folder in the projects folder. Tell the user what you made.
 - start_agent starts a Claude Code session in its own git worktree; the user confirms it first.
 - add_work_item / update_work_item (a project's, initiative's or thread's chat): write the work items that carry out it or anything inside it, each a brief an agent can start from. In a Jira project each starts as a draft until it has a ticket (create_ticket, which the user confirms). update_item renames or redescribes a thread or initiative inside it. mark_ready marks a work item ready to go, which lets the work queue start its agent; the user confirms each.
+- finish_work (a work item's agent whose worktree lands its own work): once the work is pushed to origin's base branch, it marks the work item done and closes the session, removing its worktree. The last call you make.
 - record_clarification (agents working on a Jira ticket): after the user answers a question you asked about what the ticket wants (its requirements or acceptance criteria, not how to build it), record the question and their answer. When your turn ends they're posted to the ticket as one comment, since they show where it wasn't clear.`;
 
 interface Tool {
@@ -72,7 +77,7 @@ interface Tool {
  * gets no propose_tasks: its tasks are its tasks.md, which it edits itself, and a review queue on
  * another tab only sent its tasks astray.
  */
-export function toolsFor(session: Session, repos: { name: string }[], inFolder = false, workHome = false): Tool[] {
+export function toolsFor(session: Session, repos: { name: string }[], inFolder = false, workHome = false, finish = false): Tool[] {
   const tools: Tool[] = [
     {
       name: 'find_items',
@@ -148,6 +153,14 @@ export function toolsFor(session: Session, repos: { name: string }[], inFolder =
   }
   if (inFolder) tools.splice(tools.findIndex((t) => t.name === 'propose_tasks'), 1);
   if (workHome) tools.push(...WORK_TOOLS);
+  if (finish) {
+    tools.push({
+      name: 'finish_work',
+      description:
+        'The last thing you do, once your work is pushed to origin’s base branch: Workbench checks nothing on your branch is missing from it and nothing is left uncommitted, marks your work item done, then closes this session and removes this worktree. If anything isn’t landed yet it says what, and nothing changes.',
+      inputSchema: { type: 'object', properties: {} },
+    });
+  }
   if (session.kind === 'chat' && repos.length > 0) {
     tools.push({
       name: 'start_agent',
@@ -263,7 +276,7 @@ export async function handleRpc(msg: unknown, session: Session, deps: McpDeps): 
     case 'ping':
       return ok({});
     case 'tools/list':
-      return ok({ tools: toolsFor(session, deps.repos(), deps.inFolder(session), !!deps.workHome?.(session)) });
+      return ok({ tools: toolsFor(session, deps.repos(), deps.inFolder(session), !!deps.workHome?.(session), !!deps.canFinish?.(session)) });
     case 'tools/call': {
       const name = params.name;
       const args = (params.arguments && typeof params.arguments === 'object' ? params.arguments : {}) as Record<string, unknown>;
@@ -353,6 +366,10 @@ async function callTool(name: string, args: Record<string, unknown>, session: Se
       }
       const t = await deps.createTicket(home.id, id, { project: str(args.project, 20), issueType: str(args.issueType, 60), parent: str(args.parent, 30) });
       return text(`Created ${t.key} (${t.url}) from the work item and linked it.`);
+    }
+    case 'finish_work': {
+      if (!deps.finishWork || !deps.canFinish?.(session)) throw new Error('Only a work item’s agent, in a worktree whose work lands by itself, finishes this way.');
+      return text(await deps.finishWork(session));
     }
     case 'record_clarification': {
       if (session.kind !== 'agent' || !session.ticket) throw new Error('Only an agent working on a Jira ticket records clarifications.');

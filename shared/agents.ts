@@ -62,6 +62,10 @@ export interface Repo {
    * changes stashed first); `current` keeps the checkout's branch (`main`, say), for one-at-a-time work.
    */
   agentBranch: AgentBranch;
+  /** Its worktree factory's agents land their own work on the base and finish (see Factory.land). */
+  land: boolean;
+  /** Run in each new worktree before Claude starts, like `npm ci`; empty for nothing. */
+  setup: string;
 }
 
 export type AgentBranch = 'new' | 'current';
@@ -329,6 +333,8 @@ function normalizeRepo(raw: unknown): Repo | null {
     serverProject: cleanDirs([r.serverProject])[0] ?? '',
     appUrl: cleanAppUrl(r.appUrl),
     agentBranch: r.agentBranch === 'current' ? 'current' : 'new',
+    land: r.land === true,
+    setup: str(r.setup, '', 300),
   };
 }
 
@@ -368,6 +374,8 @@ export function sessionPrompt(opts: {
   dirs: string[];
   /** Working directly in the repo's checkout, not a worktree. */
   inPlace?: boolean;
+  /** A work item: it runs unattended, without waiting for me (and lands itself, where its factory says to). */
+  unattended?: boolean;
 }): string {
   const lines = [`Work on: ${opts.title}`];
   if (opts.notes.trim()) lines.push('', 'Notes:', opts.notes.trim());
@@ -416,13 +424,34 @@ export function sessionPrompt(opts: {
       `It's a sparse checkout: only ${opts.dirs.join(', ')} and the files at the root are here. If you need another folder, add it with \`git sparse-checkout add <folder>\` and say so.`,
     );
   }
+  const land = !!opts.unattended && !opts.inPlace && opts.repo.land;
   lines.push(
     opts.inPlace && opts.repo.agentBranch === 'current'
       ? 'Work only inside this checkout. Commit (and push, if they say to) as the repo’s own instructions (CLAUDE.md) say.'
+      : land
+      ? `Work only inside this worktree. My ${opts.repo.name} checkout at ${opts.repo.path} is where I and my other chats work: don’t touch it.`
       : 'Commit only on this branch, and work only inside this worktree. Don’t push or open a pull request unless I ask.',
     '',
-    'Start by reading what’s relevant and telling me your plan, then wait for me to say go.',
   );
+  if (!opts.unattended) lines.push('Start by reading what’s relevant and telling me your plan, then wait for me to say go.');
+  else {
+    lines.push(
+      'This is a work item, and it runs unattended: nobody is watching this session, so don’t tell me a plan and wait, and don’t ask me to say go. Read what’s relevant, make reasonable calls yourself, and do the work. Only if something truly blocks you (the brief contradicts itself, or it needs something only I have), stop and say what in a few lines.',
+    );
+    if (land) {
+      const test = opts.repo.test.trim();
+      lines.push(
+        '',
+        `When it’s done, land it on ${opts.repo.base} yourself:`,
+        '1. Commit everything on this branch.',
+        `2. \`git fetch origin ${opts.repo.base} && git rebase origin/${opts.repo.base}\`, fixing any conflicts (other work items land beside you).`,
+        test ? `3. Run the tests: \`${test}\`. They must pass; fix what fails and commit.` : '3. Check it works as well as you can here.',
+        `4. \`git push origin HEAD:${opts.repo.base}\`. If it’s refused because ${opts.repo.base} moved, go back to step 2.`,
+        '5. Call the Workbench finish_work tool. It checks your work is on origin, marks the work item done, closes this session and removes this worktree, so it’s the last thing you do.',
+        `If you can’t get the tests to pass, don’t push: commit what you have, say what fails, and stop.`,
+      );
+    } else lines.push('Commit on this branch as you go. When it’s done, say so in a few lines and what to check.');
+  }
   return lines.join('\n');
 }
 
