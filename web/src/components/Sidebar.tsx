@@ -84,6 +84,7 @@ export function Sidebar({ tabs, lights, route, live, now, warning, hideWarning, 
           );
         })}
       </ul>
+      <div className="test-line">{TEST_LINE}</div>
       <div className="sidebar-foot">
         <ServerButton now={now} />
         <button
@@ -123,6 +124,12 @@ function ProjectLinks({ projects, shown }: { projects: readonly Item[]; shown: s
     </ul>
   );
 }
+
+/**
+ * A line of test text shown above the server status. Change it freely: it's there for trying out
+ * the work queue, so each landed change shows in the page.
+ */
+const TEST_LINE = 'Test: work queue line 1';
 
 /**
  * The server: how it stands, and the button that restarts it. Up how long, with a pip when its code

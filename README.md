@@ -63,6 +63,10 @@ Pressing the logo row (the icon, **Workbench** or its **‹**), or **⌘\**, clo
 tab at the window's left edge that opens it again (in a meeting warning's colour, flashing red at the
 last one, while a warning is due). Workbench remembers which.
 
+A small line of test text sits just above the server button (`TEST_LINE` in
+`web/src/components/Sidebar.tsx`); it's there to change often while trying out the work queue, so each
+landed change shows in the page. It's hidden when the sidebar is a narrow rail.
+
 The **server button** at the bottom of the sidebar, above Settings, says how the server stands and
 restarts it. It reads **Server up 3h 5m** (point at it for the commit it started on). When the server's
 code (`server/src` or `shared`, not tests) has changed since it started, it reads **Server: restart**
