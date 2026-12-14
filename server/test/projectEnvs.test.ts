@@ -61,6 +61,54 @@ describe('project environments', () => {
     expect((await call('GET', '/api/settings')).json().agents.repos).toHaveLength(2);
   });
 
+  it('reads and switches each project’s work queue, in its environments.md, with the environments it may use', async () => {
+    const snap = (await call('POST', '/api/items', { kind: 'project', title: 'Snap' })).json();
+    const envs = [
+      { type: 'unity', name: 'cube', path: path.join(dir, 'cube'), queue: true },
+      { type: 'unity', name: 'cube2', path: path.join(dir, 'cube2') },
+      { type: 'worktrees', from: 'cube2', limit: 2, queue: true },
+    ];
+    await call('PUT', `/api/projects/${snap.id}/environments`, { environments: envs });
+    const file = () => readFileSync(path.join(dir, 'projects', 'Snap', 'environments.md'), 'utf8');
+    expect((await call('GET', '/api/queue')).json().projects[snap.id]).toEqual({
+      projectId: snap.id,
+      on: false,
+      places: [
+        { repoId: 'cube', inPlace: true },
+        { repoId: 'cube2', inPlace: false },
+      ],
+      errors: {},
+      recent: [],
+    });
+    expect(file()).not.toContain('queue: true\nenvironments');
+    const repos = (await call('GET', '/api/settings')).json().agents.repos;
+    expect(repos.map((r: { id: string; queueInPlace: boolean; queueWorktrees: boolean }) => [r.id, r.queueInPlace, r.queueWorktrees])).toEqual([
+      ['cube', true, false],
+      ['cube2', false, true],
+    ]);
+
+    // Switched on: written at the top of the file.
+    expect((await call('PUT', `/api/queue/${snap.id}`, { on: true })).json()).toMatchObject({ on: true });
+    expect(file().startsWith('---\nqueue: true\nenvironments:')).toBe(true);
+    expect((await call('GET', '/api/queue')).json().projects[snap.id].on).toBe(true);
+    expect((await call('GET', `/api/projects/${snap.id}/environments`)).json().queue).toBe(true);
+    // Saving the environments keeps it, unless the save switches it.
+    await call('PUT', `/api/projects/${snap.id}/environments`, { environments: envs });
+    expect((await call('GET', '/api/queue')).json().projects[snap.id].on).toBe(true);
+    await call('PUT', `/api/projects/${snap.id}/environments`, { environments: envs, queue: false });
+    expect((await call('GET', '/api/queue')).json().projects[snap.id].on).toBe(false);
+    await call('PUT', `/api/queue/${snap.id}`, { on: true });
+    expect((await call('PUT', `/api/queue/${snap.id}`, { on: false })).json().on).toBe(false);
+    expect(file()).not.toContain('queue: true\nenvironments');
+
+    expect((await call('PUT', `/api/queue/${snap.id}`, { on: 'yes' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/queue/nope', { on: true })).statusCode).toBe(404);
+    // A project with no file yet gets one when switched on.
+    const fire = (await call('POST', '/api/items', { kind: 'project', title: 'Fire' })).json();
+    expect((await call('PUT', `/api/queue/${fire.id}`, { on: true })).json()).toMatchObject({ on: true, places: [] });
+    expect(readFileSync(path.join(dir, 'projects', 'Fire', 'environments.md'), 'utf8')).toContain('queue: true');
+  });
+
   it('moves checkouts from Settings into projects once: Workbench’s own into a project of its own', async () => {
     const snap = (await call('POST', '/api/items', { kind: 'project', title: 'Snap' })).json();
     await built.app.close();

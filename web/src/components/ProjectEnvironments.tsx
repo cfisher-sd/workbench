@@ -27,12 +27,13 @@ const draftOf = (env: Environment, isNew = false): Draft => ({
   presetsText: env.type === 'worktrees' ? env.presets.map((p) => `${p.name}: ${p.dirs.join(', ')}`).join('\n') : '',
 });
 
-const newHard = (type: HardType): HardEnv => ({ id: '', type, name: '', path: '', unityProject: '', serverProject: '', url: '', test: '', base: 'main', prefix: '' });
-const newFactory = (from: string): Factory => ({ id: '', type: 'worktrees', name: '', from, folder: '', limit: DEFAULT_LIMIT, sparse: [], presets: [], land: false, setup: '' });
+const newHard = (type: HardType): HardEnv => ({ id: '', type, name: '', path: '', unityProject: '', serverProject: '', url: '', test: '', base: 'main', prefix: '', queue: false });
+const newFactory = (from: string): Factory => ({ id: '', type: 'worktrees', name: '', from, folder: '', limit: DEFAULT_LIMIT, sparse: [], presets: [], land: false, setup: '', queue: false });
 
 /** The project's environments: its checkouts and worktree factories, added and edited here, saved to its environments.md. */
 export function ProjectEnvironmentsDialog({ project, close, openId }: { project: Item; close: () => void; openId?: string }) {
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
+  const [queueOn, setQueueOn] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { busy, error, run } = useAction();
@@ -41,6 +42,7 @@ export function ProjectEnvironmentsDialog({ project, close, openId }: { project:
       (p) => {
         const ds = p.environments.map((e) => draftOf(e));
         setDrafts(ds);
+        setQueueOn(p.queue);
         if (openId) setOpen(ds.find((d) => d.env.id === openId)?.key ?? null);
       },
       (e: Error) => setLoadError(e.message),
@@ -89,7 +91,7 @@ export function ProjectEnvironmentsDialog({ project, close, openId }: { project:
         const r = await api.checkRepo(e.path);
         if (!r.ok) throw new Error(`${e.name}. ${r.message}`);
       }
-      const saved = await api.saveProjectEnvironments(project.id, envs);
+      const saved = await api.saveProjectEnvironments(project.id, envs, queueOn);
       setDrafts(saved.environments.map((e) => draftOf(e)));
       setOpen(null);
       close();
@@ -105,6 +107,12 @@ export function ProjectEnvironmentsDialog({ project, close, openId }: { project:
       </p>
       {loadError && <p className="error small">{loadError}</p>}
       {drafts === null && !loadError && <p className="muted small">Reading it…</p>}
+      {drafts && (
+        <label className="check" title="Starts this project’s work items marked ready by itself, in the environments ticked “Used by the work queue”, as they come free">
+          <input type="checkbox" checked={queueOn} onChange={(e) => setQueueOn(e.target.checked)} /> Work queue on: start work items marked ready by themselves
+          {queueOn && !list.some((d) => d.env.queue) && <span className="muted small"> (tick an environment it may use)</span>}
+        </label>
+      )}
       {drafts && list.length === 0 && <p className="muted">None yet. Without one, its threads can still chat, but no agent can start.</p>}
       <ul className="env-edit-list">
         {list.map((d) => {
@@ -118,6 +126,7 @@ export function ProjectEnvironmentsDialog({ project, close, openId }: { project:
                 <span className={`env-type type-${e.type}`}>{TYPE_NAME[e.type]}</span>
                 <strong>{title}</strong>
                 <span className="muted small">{e.type === 'worktrees' ? `up to ${e.limit} at once` : e.path || 'no folder yet'}</span>
+                {e.queue && <span className="muted small">· work queue</span>}
               </button>
               {isOpen && (
                 <div className="env-edit-body">
@@ -127,6 +136,9 @@ export function ProjectEnvironmentsDialog({ project, close, openId }: { project:
                   ) : (
                     <HardFields d={d} env={e} set={(p) => set(d.key, p)} />
                   )}
+                  <label className="check" title={e.type === 'worktrees' ? 'The work queue may start work items in new worktrees here, while under its limit' : 'The work queue may start work items directly in this checkout, while no agent works there and it has no uncommitted changes'}>
+                    <input type="checkbox" checked={e.queue} onChange={(ev) => set(d.key, { env: { ...e, queue: ev.target.checked } })} /> Used by the work queue
+                  </label>
                   <div className="row-actions">
                     {!d.isNew && <span className="muted small">Its id is {e.id}.</span>}
                     <button type="button" className="btn small" onClick={() => remove(d)}>

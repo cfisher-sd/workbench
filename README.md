@@ -440,6 +440,7 @@ is in Settings any more.
 
 ```yaml
 ---
+queue: true                      # this project's work queue is on (left out: off)
 environments:
   - id: cube                     # how agents and the Environments tab name it; kept once it's saved
     type: unity                  # a Unity checkout
@@ -466,6 +467,7 @@ environments:
     limit: 3
     land: true                   # its work items' agents land their own work on main, then finish
     setup: npm ci                # run in each new worktree before Claude starts
+    queue: true                  # the work queue may start work items here (left out: it may not)
 ---
 Notes, if you like.
 ```
@@ -540,18 +542,24 @@ from the top, making threads (`add_item`), renaming them or rewriting their desc
   the chat with `mark_ready` when you ask it to, which Claude Code asks you to confirm every time (ready
   is what lets the queue start an agent unattended). A draft can't be ready. A ready card has a brass edge, and a ticket card says "ready to go". Starting
   its agent, however it starts, moves it to In progress.
-- **The work queue** (top of the Agents tab, while anything is ready or it's on) lists the ready work
-  items with no agent yet, in your order, each with where it would start or why it waits. **Start them by
-  itself** (also in Settings → Agents; off by default, since it spends money unattended) lets Workbench
-  start them: it looks shortly after anything changes and every half minute. Where one starts: a new
-  worktree from one of its project's worktree factories, while the factory is under its limit; a project
-  with a factory waits for room there rather than taking a checkout you may have open. A project with no
-  factory starts it directly in one of its checkouts, but only while no agent works there and nothing is
-  left uncommitted there (the queue never stashes or works on top of your changes), so a checkout your
-  chats edit is better served by a factory that lands its work. A start does what
-  Start agent does, moving a To Do ticket to In Progress. One that fails says why on the queue and isn't
-  tried again for ten minutes, or until the work item changes. The decision is `shared/queue.ts`; the
-  page and the server use the same one.
+- **Each project has its own work queue.** It's on with `queue: true` at the top of the project's
+  `environments.md` (or **Work queue on** in its environments dialog; off by default, since it spends
+  money unattended), and it uses only the environments marked `queue: true` there (**Used by the work
+  queue** on each in the dialog), in the file's order. While it's on, it starts the project's ready work
+  items with no agent yet, in your order, each in the first of those environments that's free: it looks
+  shortly after anything changes and every half minute. A worktree factory is free while it's under its
+  limit (each item gets a new worktree). A checkout is free while no agent works there, no Claude that
+  left it is still open there, and nothing is left uncommitted there (the queue never stashes or works
+  on top of your changes), so a checkout your chats edit is better left out, and a factory that lands
+  its work opted in instead. An item whose project's queue is off, or that has no environment opted in,
+  says so where it waits. A start does what Start agent does, moving a To Do ticket to In Progress. One
+  that fails says why and isn't tried again for ten minutes, or until the work item changes. The
+  decision is `shared/queue.ts`; the page and the server use the same one. `GET /api/queue` gives each
+  project's queue (on or off, the environments it uses, failed starts, and its recent starts since
+  Workbench started); `PUT /api/queue/<projectId>` with `{ "on": true }` switches it, in the file.
+- **The Work queue panel** (top of the Agents tab, while anything is ready or any queue is on) lists the
+  ready work items by project, each project with whether its queue is on, and each item with where it's
+  starting or why it waits.
 
 ### Jira
 

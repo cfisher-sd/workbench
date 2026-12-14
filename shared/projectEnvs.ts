@@ -2,6 +2,7 @@
 // (hard environments, one agent at a time) and the factories that make a worktree for each agent.
 //
 //   ---
+//   queue: true             # the project's work queue is on (see shared/queue.ts)
 //   environments:
 //     - id: cube
 //       type: unity
@@ -15,6 +16,7 @@
 //       path: /Users/me/code/workbench
 //       url: http://localhost:4646
 //       test: npm test
+//       queue: true         # the work queue may start work items here
 //     - id: cube2-worktrees
 //       type: worktrees
 //       from: cube2
@@ -26,6 +28,7 @@
 //       limit: 3
 //       land: true          # its agents land their own work on main (tests first), then finish
 //       setup: npm ci       # run in each new worktree before Claude starts
+//       queue: true
 //   ---
 //
 //   Notes, in markdown.
@@ -37,6 +40,7 @@
 
 import { parse, stringify } from 'yaml';
 import { cleanAppUrl, cleanDirs, slugify, type Repo, type SparsePreset } from './agents.ts';
+import type { QueuePlace } from './queue.ts';
 
 export const ENVIRONMENTS_FILE = 'environments.md';
 
@@ -62,6 +66,8 @@ export interface HardEnv {
   base: string;
   /** Put before every branch name, like `me/`. */
   prefix: string;
+  /** The work queue may start work items directly in it (while it's free and clean). */
+  queue: boolean;
 }
 
 /** Makes a worktree of one of the project's checkouts for each agent, and removes it when its work is done. */
@@ -86,6 +92,8 @@ export interface Factory {
   land: boolean;
   /** Run in each new worktree before Claude starts, like `npm ci`; empty for nothing. */
   setup: string;
+  /** The work queue may start work items in new worktrees from it (while it's under its limit). */
+  queue: boolean;
 }
 
 export type Environment = HardEnv | Factory;
@@ -94,6 +102,8 @@ export interface ProjectEnvironments {
   projectId: string;
   projectTitle: string;
   environments: Environment[];
+  /** The project's work queue is on: it starts ready work items in the environments that opt in. */
+  queue: boolean;
   /** The file's notes, below its frontmatter. */
   notes: string;
 }
@@ -154,6 +164,7 @@ export function cleanEnvironment(raw: unknown): Environment | null {
       presets: cleanPresets(r.presets),
       land: r.land === true,
       setup: str(r.setup, 300).replace(/[\n\r]/g, ' '),
+      queue: r.queue === true,
     };
   }
   const path = absPath(r.path);
@@ -170,6 +181,7 @@ export function cleanEnvironment(raw: unknown): Environment | null {
     test: str(r.test, 300).replace(/[\n\r]/g, ' '),
     base: str(r.base, 100).replace(/^origin\//, '') || 'main',
     prefix: str(r.prefix ?? r.branchPrefix, 40).toLowerCase().replace(/[^a-z0-9._/-]/g, ''),
+    queue: r.queue === true,
   };
 }
 
@@ -186,24 +198,29 @@ export function cleanEnvironments(raw: unknown): Environment[] {
   return out;
 }
 
-/** Reads `environments.md`: its frontmatter's list (broken frontmatter is an empty one) and its notes. */
-export function parseEnvironmentsFile(text: string): { environments: Environment[]; notes: string } {
-  const src = text.replace(/^﻿/, '').replace(/\r\n/g, '\n');
+/**
+ * Reads `environments.md`: its frontmatter's list (broken frontmatter is an empty one), whether the
+ * project's work queue is on, and its notes.
+ */
+export function parseEnvironmentsFile(text: string): { environments: Environment[]; queue: boolean; notes: string } {
+  const src = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   const m = src.match(/^---\n([\s\S]*?)\n?---[ \t]*(?:\n|$)/);
   let list: unknown = [];
+  let queue = false;
   if (m) {
     try {
       const front = parse(m[1]!) as Record<string, unknown> | null;
       list = front && typeof front === 'object' ? front.environments : [];
+      queue = !!front && typeof front === 'object' && front.queue === true;
     } catch {
       list = [];
     }
   }
-  return { environments: cleanEnvironments(list), notes: (m ? src.slice(m[0].length) : src).trim() };
+  return { environments: cleanEnvironments(list), queue, notes: (m ? src.slice(m[0].length) : src).trim() };
 }
 
 /** The file for a list. Fields left at their defaults are left out. */
-export function writeEnvironmentsFile(envs: readonly Environment[], notes = ''): string {
+export function writeEnvironmentsFile(envs: readonly Environment[], notes = '', queue = false): string {
   const entries = envs.map((e) => {
     const o: Record<string, unknown> = { id: e.id, type: e.type };
     if (e.type === 'worktrees') {
@@ -215,6 +232,7 @@ export function writeEnvironmentsFile(envs: readonly Environment[], notes = ''):
       if (e.presets.length > 0) o.presets = e.presets;
       if (e.land) o.land = true;
       if (e.setup) o.setup = e.setup;
+      if (e.queue) o.queue = true;
       return o;
     }
     if (e.name !== e.id) o.name = e.name;
@@ -225,10 +243,12 @@ export function writeEnvironmentsFile(envs: readonly Environment[], notes = ''):
     if (e.test) o.test = e.test;
     if (e.base !== 'main') o.base = e.base;
     if (e.prefix) o.prefix = e.prefix;
+    if (e.queue) o.queue = true;
     return o;
   });
   const body = notes.trim();
-  return `---\n${stringify({ environments: entries }, { lineWidth: 0 })}---\n` + (body ? `\n${body}\n` : '');
+  const front = queue ? { queue: true, environments: entries } : { environments: entries };
+  return `---\n${stringify(front, { lineWidth: 0 })}---\n` + (body ? `\n${body}\n` : '');
 }
 
 /** What's wrong with one project's list, given every other project's, in words; null when nothing is. */
@@ -286,10 +306,25 @@ export function reposFrom(projects: readonly ProjectEnvironments[]): Repo[] {
         agentBranch: e.type === 'web' ? 'current' : 'new',
         land: !!f?.land,
         setup: f?.setup ?? '',
+        queueInPlace: e.queue,
+        queueWorktrees: !!f?.queue,
       });
     }
   }
   return out;
+}
+
+/**
+ * Where a project's work queue may start work items: its opted-in environments, in the file's order (a
+ * checkout directly, a factory as a new worktree from its checkout).
+ */
+export function queuePlaces(p: Pick<ProjectEnvironments, 'environments'>): QueuePlace[] {
+  const hard = hardEnvs(p.environments);
+  return p.environments.flatMap((e): QueuePlace[] => {
+    if (!e.queue) return [];
+    if (e.type !== 'worktrees') return [{ repoId: e.id, inPlace: true }];
+    return hard.some((h) => h.id === e.from) ? [{ repoId: e.from, inPlace: false }] : [];
+  });
 }
 
 /**

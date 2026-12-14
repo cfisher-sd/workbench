@@ -152,8 +152,10 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   };
   // A project renamed, moved or dropped changes where its environments are read from; set once they're up.
   let onEnvs: () => void = () => undefined;
-  // The work queue looks again after items or agents change; set once it's up.
+  // The work queues look again after items or agents change; set once they're up.
   let kickQueue: () => void = () => undefined;
+  // A project's queue was switched or its environments changed: pages hear, and it looks again. Set once they're up.
+  let queueChanged: () => void = () => undefined;
   const items = await ItemStore.load(db, opts.projectsDir ?? path.join(opts.dataDir, 'projects'), (list) => {
     hub.publish({ type: 'items', items: list });
     onEnvs();
@@ -344,7 +346,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   settings.useRepos(() => envStore.repos());
   /** The checkouts may have changed (a project's environments.md, or a project renamed or dropped): pages hear. */
   function envsChanged(): void {
-    if (envStore.changed()) hub.publish({ type: 'settings', settings: settings.get() });
+    if (!envStore.changed()) return;
+    hub.publish({ type: 'settings', settings: settings.get() });
+    queueChanged();
   }
   await moveReposIntoProjects();
   onEnvs = envsChanged;
@@ -389,9 +393,10 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
     for (const [projectId, envs] of into) {
       const p = items.get(projectId);
-      const had = envStore.of(projectId).environments;
+      const was = envStore.of(projectId);
+      const had = was.environments;
       const merged = [...had, ...envs.filter((e) => !had.some((h) => h.id === e.id))];
-      envStore.write(p, merged, envStore.of(projectId).notes);
+      envStore.write(p, merged, was.notes, was.queue);
       app.log.info(`Moved ${envs.map((e) => e.id).join(', ')} from Settings into ${p.title}’s environments`);
     }
     await settings.save({ ...settings.get(), agents: { ...settings.get().agents, repos: [] } });
@@ -526,9 +531,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   // Only once the terminals still running are taken back: one whose Claude is open keeps its checkout.
   freeDone(true);
   environments.adopt();
-  // The work queue: ready work items' agents, started as their environments come free (shared/queue.ts).
+  // The work queues, one per project: ready work items' agents, started as the environments they may use come free (shared/queue.ts).
   const queue = new WorkQueue({
-    enabled: () => settings.get().agents.queue,
+    queues: () => envStore.queues(),
     items: () => items.list(),
     sessions: () => agents.list(),
     repos: () => settings.get().agents.repos,
@@ -544,6 +549,10 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     log: (msg, err) => app.log.warn({ err }, msg),
   });
   kickQueue = () => queue.kick();
+  queueChanged = () => {
+    hub.publish({ type: 'queue', queue: queue.get() });
+    queue.kick();
+  };
   app.addHook('onClose', async () => queue.close());
   app.addHook('onClose', async () => agents.shutdown());
   app.addHook('onClose', async () => db.close());
@@ -737,10 +746,11 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.get('/api/items', async () => items.list());
   app.post<{ Body: Record<string, unknown> }>('/api/items', async (req) => items.add((req.body ?? {}) as never));
   app.get<{ Params: { id: string } }>('/api/projects/:id/environments', async (req) => envStore.of(req.params.id));
-  app.put<{ Params: { id: string }; Body: { environments?: unknown } }>('/api/projects/:id/environments', async (req, reply) => {
+  app.put<{ Params: { id: string }; Body: { environments?: unknown; queue?: unknown } }>('/api/projects/:id/environments', async (req, reply) => {
     if (!Array.isArray(req.body?.environments)) return reply.code(400).send({ error: 'Need a list of environments.' });
-    const saved = envStore.save(req.params.id, req.body.environments);
+    const saved = envStore.save(req.params.id, req.body.environments, typeof req.body.queue === 'boolean' ? req.body.queue : undefined);
     hub.publish({ type: 'settings', settings: settings.get() });
+    queueChanged();
     return saved;
   });
 
@@ -997,7 +1007,15 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
   }
   app.get('/api/agents', async () => agents.list());
+  // Each project's work queue: on or off, the environments it uses, failed and recent starts.
   app.get('/api/queue', async () => queue.get());
+  // Switches a project's queue on or off, in its environments.md.
+  app.put<{ Params: { projectId: string }; Body: { on?: unknown } }>('/api/queue/:projectId', async (req, reply) => {
+    if (typeof req.body?.on !== 'boolean') return reply.code(400).send({ error: 'Say whether its queue is on.' });
+    envStore.setQueue(req.params.projectId, req.body.on);
+    queueChanged();
+    return queue.get().projects[req.params.projectId];
+  });
   // Look now (the page's Start queue, or a test), instead of waiting for the next look.
   app.post('/api/queue/run', async () => ({ started: await queue.tick() }));
   // A session for an initiative or task, or on its own. Its prompt is written here,

@@ -22,10 +22,11 @@ export function envsOf(r: Partial<Repo> & Pick<Repo, 'id' | 'path'>): Environmen
       test: r.test ?? '',
       base: r.base ?? 'main',
       prefix: r.branchPrefix ?? '',
+      queue: r.queueInPlace ?? false,
     },
   ];
   if (r.hostsWorktrees !== false) {
-    out.push({ id: `${r.id}-worktrees`, type: 'worktrees', name: `Worktrees of ${r.id}`, from: r.id, folder: r.worktreeRoot ?? '', limit: r.worktreeLimit || 20, sparse: r.sparse ? (r.defaultDirs ?? []) : [], presets: r.presets ?? [], land: r.land ?? false, setup: r.setup ?? '' });
+    out.push({ id: `${r.id}-worktrees`, type: 'worktrees', name: `Worktrees of ${r.id}`, from: r.id, folder: r.worktreeRoot ?? '', limit: r.worktreeLimit || 20, sparse: r.sparse ? (r.defaultDirs ?? []) : [], presets: r.presets ?? [], land: r.land ?? false, setup: r.setup ?? '', queue: r.queueWorktrees ?? false });
   }
   return out;
 }

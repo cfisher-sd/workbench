@@ -28,7 +28,7 @@ export interface DataInfo {
   backups: { name: string; size: number; at: string }[];
 }
 import type { TabId } from '../../shared/types.ts';
-import type { QueueState } from '../../shared/queue.ts';
+import type { ProjectQueueState, QueueState } from '../../shared/queue.ts';
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -137,6 +137,7 @@ export const api = {
     ),
   queue: () => request<QueueState>('GET', '/api/queue'),
   runQueue: () => request<{ started: string[] }>('POST', '/api/queue/run'),
+  setQueue: (projectId: string, on: boolean) => request<ProjectQueueState>('PUT', `/api/queue/${encodeURIComponent(projectId)}`, { on }),
   startTicket: (key: string) => request<{ moved: boolean; ticket: JiraTicket | null }>('POST', '/api/jira/start', { key }),
   jiraTransitions: (key: string) => request<JiraTransition[]>('GET', `/api/jira/transitions?key=${encodeURIComponent(key)}`),
   wrapUpJira: (id: string, b: { key: string; transitionId: string | null; transitionName: string | null; comment: string }) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/jira`, b),
@@ -179,14 +180,14 @@ export const api = {
   pruneRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/prune`, {}),
   fetchRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/fetch`, {}),
   projectEnvironments: (id: string) => request<ProjectEnvironments>('GET', `/api/projects/${encodeURIComponent(id)}/environments`),
-  saveProjectEnvironments: (id: string, environments: Environment[]) => request<ProjectEnvironments>('PUT', `/api/projects/${encodeURIComponent(id)}/environments`, { environments }),
+  saveProjectEnvironments: (id: string, environments: Environment[], queue?: boolean) => request<ProjectEnvironments>('PUT', `/api/projects/${encodeURIComponent(id)}/environments`, { environments, queue }),
   checkRepo: (path: string) => request<{ ok: boolean; message: string }>('POST', '/api/agents/check-repo', { path }),
   restart: () => request<{ ok: true }>('POST', '/api/restart', {}),
 };
 
 /** A window event the page fires when a ticket's clarifications change; its detail is the ticket's key. */
 export const CLARIFICATIONS_EVENT = 'workbench:clarifications';
-/** The work queue's failed starts changed: read them again. */
+/** A project's work queue changed (switched, started something, or failed to): read them again. */
 export const QUEUE_EVENT = 'workbench:queue';
 
 /** Follows /api/events; EventSource reconnects by itself after a restart. */

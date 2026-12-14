@@ -6,12 +6,14 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Repo } from '../../shared/agents.ts';
 import type { Item } from '../../shared/items.ts';
+import type { QueueConfig } from '../../shared/queue.ts';
 import {
   cleanEnvironments,
   ENVIRONMENTS_FILE,
   envProblem,
   hardEnvs,
   parseEnvironmentsFile,
+  queuePlaces,
   reposFrom,
   writeEnvironmentsFile,
   type Environment,
@@ -100,11 +102,27 @@ export class EnvStore {
   of(projectId: string): ProjectEnvironments {
     const p = this.projects().find((x) => x.id === projectId);
     if (!p) throw new EnvStoreError(404, 'No such project.');
-    return this.list().find((x) => x.projectId === projectId) ?? { projectId, projectTitle: p.title, environments: [], notes: '' };
+    return this.list().find((x) => x.projectId === projectId) ?? { projectId, projectTitle: p.title, environments: [], queue: false, notes: '' };
   }
 
-  /** The project's list, replaced: refused if it claims another project's checkout, or drops or moves one an agent has. */
-  save(projectId: string, raw: unknown): ProjectEnvironments {
+  /** Each project's work queue, by project id: on or off, and the environments it may use, in order. */
+  queues(): Record<string, QueueConfig> {
+    return Object.fromEntries(this.list().map((p) => [p.projectId, { on: p.queue, places: queuePlaces(p) }]));
+  }
+
+  /** Switches the project's work queue on or off, in its environments.md. */
+  setQueue(projectId: string, on: boolean): ProjectEnvironments {
+    const current = this.of(projectId);
+    const p = this.projects().find((x) => x.id === projectId)!;
+    if (current.queue !== on) this.write(p, current.environments, current.notes, on);
+    return this.of(projectId);
+  }
+
+  /**
+   * The project's list, replaced (and its queue switched, when `queue` is given): refused if it claims
+   * another project's checkout, or drops or moves one an agent has.
+   */
+  save(projectId: string, raw: unknown, queue?: boolean): ProjectEnvironments {
     const current = this.of(projectId);
     const p = this.projects().find((x) => x.id === projectId)!;
     const next = cleanEnvironments(raw);
@@ -120,15 +138,15 @@ export class EnvStore {
       const agents = this.deps.agentsIn(old.id);
       if (agents.length > 0) throw new EnvStoreError(409, `${old.name} has agents (${agents.slice(0, 3).join(', ')}). Remove them before ${now ? 'moving it' : 'taking it away'}.`);
     }
-    this.write(p, next, current.notes);
+    this.write(p, next, current.notes, queue ?? current.queue);
     return this.of(projectId);
   }
 
   /** Writes a project's file, with its notes kept. */
-  write(p: Item, envs: readonly Environment[], notes: string): void {
+  write(p: Item, envs: readonly Environment[], notes: string, queue = false): void {
     const file = this.file(p);
-    if (envs.length === 0 && !notes && !existsSync(file)) return;
-    writeFileSync(file, writeEnvironmentsFile(envs, notes));
+    if (envs.length === 0 && !notes && !queue && !existsSync(file)) return;
+    writeFileSync(file, writeEnvironmentsFile(envs, notes, queue));
     this.key = '';
   }
 }

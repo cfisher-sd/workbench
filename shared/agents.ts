@@ -66,6 +66,10 @@ export interface Repo {
   land: boolean;
   /** Run in each new worktree before Claude starts, like `npm ci`; empty for nothing. */
   setup: string;
+  /** Its project's work queue may start work items directly in the checkout (`queue: true` on it). */
+  queueInPlace: boolean;
+  /** Its project's work queue may start work items in new worktrees from its factory (`queue: true` on that). */
+  queueWorktrees: boolean;
 }
 
 export type AgentBranch = 'new' | 'current';
@@ -103,12 +107,10 @@ export interface AgentSettings {
   dailyAt: string;
   /** The model Plan my day runs on: an alias like sonnet or opus. */
   planModel: string;
-  /** The work queue: start the agents of work items marked ready as their environments come free (shared/queue.ts). */
-  queue: boolean;
 }
 
 export function defaultAgentSettings(): AgentSettings {
-  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default', daily: true, dailyAt: '08:30', planModel: 'sonnet', queue: false };
+  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default', daily: true, dailyAt: '08:30', planModel: 'sonnet' };
 }
 
 /** The folder a new chat starts in: the setting, else the folder holding the first repo, else null (home). */
@@ -335,6 +337,8 @@ function normalizeRepo(raw: unknown): Repo | null {
     agentBranch: r.agentBranch === 'current' ? 'current' : 'new',
     land: r.land === true,
     setup: str(r.setup, '', 300),
+    queueInPlace: r.queueInPlace === true,
+    queueWorktrees: r.queueWorktrees === true,
   };
 }
 
@@ -356,7 +360,6 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     daily: typeof r.daily === 'boolean' ? r.daily : d.daily,
     dailyAt: typeof r.dailyAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.dailyAt) ? r.dailyAt : d.dailyAt,
     planModel: typeof r.planModel === 'string' && /^[a-z0-9.[\]-]{2,60}$/i.test(r.planModel) ? r.planModel : d.planModel,
-    queue: r.queue === true,
   };
 }
 
@@ -713,7 +716,7 @@ function workRules(c: ChatContext): string[] {
     c.jiraWork
       ? `- This project’s work items are Jira tickets. A new one is a draft until its ticket exists: when I say to, create it with create_ticket (I confirm each), or I press Create ticket on its card.`
       : `- This project tracks its own work: no Jira tickets.`,
-    `- Ready to go means Workbench may start its agent by itself (when its work queue is on). Mark one ready with mark_ready when I ask you to; I confirm each. Don’t mark one ready that I haven’t asked for, and a draft without its ticket can’t be.`,
+    `- Ready to go means Workbench may start its agent by itself (when its project’s work queue is on, in an environment the queue may use). Mark one ready with mark_ready when I ask you to; I confirm each. Don’t mark one ready that I haven’t asked for, and a draft without its ticket can’t be.`,
     `- Work items aren’t tasks.md: those are my reminders; these are briefs for agents.`,
     work.length === 0
       ? `There are no work items in it yet.`

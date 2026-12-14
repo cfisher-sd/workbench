@@ -358,7 +358,7 @@ async function callTool(name: string, args: Record<string, unknown>, session: Se
       }
       if (name === 'mark_ready') {
         const w = await deps.markReady(home.id, id);
-        return text(`Marked “${w.title}” ready to go. If the work queue is on, it starts its agent when an environment is free.`);
+        return text(`Marked “${w.title}” ready to go. If its project’s work queue is on, it starts its agent when an environment the queue may use is free.`);
       }
       if (name === 'update_work_item') {
         const w = await deps.updateWorkItem(home.id, id, { title: str(args.title, 200), brief: typeof args.brief === 'string' ? args.brief.slice(0, 20_000) : undefined });

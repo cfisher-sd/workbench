@@ -1,18 +1,24 @@
-// The work queue's runner: while it's on (Settings → Agents, or the Queue panel on the Agents tab), it
-// starts the agents of work items marked ready as their project's environments come free. Which item
+// The work queues' runner: each project's queue, while it's on (`queue: true` in its environments.md),
+// starts the agents of its work items marked ready as the environments it may use come free. Which item
 // starts where is decided by shared/queue.ts, the same answer the page shows; this only acts on it. It
 // looks again shortly after anything changes (an agent ends, an item is marked ready) and every half
-// minute, since a checkout's uncommitted changes don't announce themselves.
+// minute, since a checkout's uncommitted changes don't announce themselves. Each project's failed starts
+// and recent starts are kept here, in memory.
 
 import type { Repo, Session } from '../../shared/agents.ts';
-import type { Item } from '../../shared/items.ts';
-import { planQueue, type QueueState } from '../../shared/queue.ts';
+import { projectOf, type Item } from '../../shared/items.ts';
+import { planQueue, type ProjectQueueState, type QueueConfig, type QueueStart, type QueueState } from '../../shared/queue.ts';
 
 /** A start that failed isn't tried again for this long, unless the item changes. */
 const RETRY_MS = 10 * 60_000;
+/** How many recent starts each project keeps. */
+const RECENT = 10;
+
+type Failure = ProjectQueueState['errors'][string];
 
 export interface WorkQueueDeps {
-  enabled: () => boolean;
+  /** Each project's queue (on or off, and the places it may use), by project id. */
+  queues: () => Readonly<Record<string, QueueConfig>>;
   items: () => readonly Item[];
   sessions: () => readonly Session[];
   repos: () => readonly Repo[];
@@ -27,7 +33,9 @@ export interface WorkQueueDeps {
 
 export class WorkQueue {
   private readonly deps: WorkQueueDeps;
-  private state: QueueState = { errors: {} };
+  /** By project id, then item id. */
+  private errors = new Map<string, Record<string, Failure>>();
+  private recent = new Map<string, QueueStart[]>();
   private running = false;
   private again = false;
   private kickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -39,13 +47,22 @@ export class WorkQueue {
     this.interval.unref?.();
   }
 
+  /** Every project's queue: its switch and places, failed starts and recent starts. */
   get(): QueueState {
-    return this.state;
+    const projects: QueueState['projects'] = {};
+    for (const [projectId, q] of Object.entries(this.deps.queues())) {
+      projects[projectId] = { projectId, on: q.on, places: q.places, errors: this.errors.get(projectId) ?? {}, recent: this.recent.get(projectId) ?? [] };
+    }
+    return { projects };
+  }
+
+  private anyOn(): boolean {
+    return Object.values(this.deps.queues()).some((q) => q.on);
   }
 
   /** Something changed: look again in a moment (changes come in bursts). */
   kick(delayMs = 2000): void {
-    if (!this.deps.enabled() || this.kickTimer) return;
+    if (!this.anyOn() || this.kickTimer) return;
     this.kickTimer = setTimeout(() => {
       this.kickTimer = null;
       void this.tick();
@@ -58,9 +75,9 @@ export class WorkQueue {
     if (this.kickTimer) clearTimeout(this.kickTimer);
   }
 
-  /** Starts what can start now. Returns the ids of the items it started. */
+  /** Starts what can start now, in every project whose queue is on. Returns the ids of the items it started. */
   async tick(): Promise<string[]> {
-    if (!this.deps.enabled()) return [];
+    if (!this.anyOn()) return [];
     if (this.running) {
       this.again = true;
       return [];
@@ -70,19 +87,27 @@ export class WorkQueue {
     try {
       const now = (this.deps.now ?? Date.now)();
       const changes = await this.deps.changes().catch(() => ({}));
-      const plan = planQueue(this.deps.items(), this.deps.sessions(), this.deps.repos(), changes);
+      const items = this.deps.items();
+      const plan = planQueue(items, this.deps.sessions(), this.deps.repos(), changes, this.deps.queues());
       for (const e of plan) {
-        if (!e.start || !this.deps.enabled()) continue;
+        if (!e.start) continue;
+        const projectId = projectOf(items, e.item)?.id;
+        // Switched off while this one was starting the ones before it.
+        if (!projectId || !this.deps.queues()[projectId]?.on) continue;
         // One that failed lately waits, unless it's been changed since (you fixed what was wrong, say).
-        const failed = this.state.errors[e.item.id];
+        const failed = this.errors.get(projectId)?.[e.item.id];
         if (failed && now - Date.parse(failed.at) < RETRY_MS && failed.at >= e.item.updatedAt) continue;
         try {
           await this.deps.start(e.item, e.start.repoId, e.start.inPlace);
           started.push(e.item.id);
-          if (failed) this.setError(e.item.id, null);
+          this.setError(projectId, e.item.id, null);
+          const at = new Date((this.deps.now ?? Date.now)()).toISOString();
+          this.recent.set(projectId, [{ itemId: e.item.id, title: e.item.title, ...e.start, at }, ...(this.recent.get(projectId) ?? [])].slice(0, RECENT));
+          this.deps.onChange(this.get());
         } catch (err) {
           this.deps.log?.(`The work queue couldn't start “${e.item.title}”`, err);
-          this.setError(e.item.id, { at: new Date(now).toISOString(), message: (err as Error).message });
+          this.setError(projectId, e.item.id, { at: new Date(now).toISOString(), message: (err as Error).message });
+          this.deps.onChange(this.get());
         }
       }
     } finally {
@@ -95,11 +120,10 @@ export class WorkQueue {
     return started;
   }
 
-  private setError(id: string, error: QueueState['errors'][string] | null): void {
-    const errors = { ...this.state.errors };
-    if (error) errors[id] = error;
-    else delete errors[id];
-    this.state = { ...this.state, errors };
-    this.deps.onChange(this.state);
+  private setError(projectId: string, itemId: string, error: Failure | null): void {
+    const errors = { ...(this.errors.get(projectId) ?? {}) };
+    if (error) errors[itemId] = error;
+    else delete errors[itemId];
+    this.errors.set(projectId, errors);
   }
 }

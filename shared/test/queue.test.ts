@@ -43,6 +43,9 @@ describe('work items before their tickets', () => {
   });
 });
 
+/** Project p's queue: on, using these places in order. */
+const on = (...places: [string, boolean][]) => ({ p: { on: true, places: places.map(([repoId, inPlace]) => ({ repoId, inPlace })) } });
+
 describe('the work queue', () => {
   it('takes only open, ready work items with no agent, in your order', () => {
     const items = world([{ stage: 'ready' }, { stage: 'todo' }, { stage: 'ready', status: 'done' }, { stage: 'ready' }]);
@@ -50,39 +53,64 @@ describe('the work queue', () => {
     expect(readyItems(items, [agent({ itemId: 'w1' })]).map((i) => i.id)).toEqual(['w4']);
   });
 
+  it('starts nothing while its project’s queue is off, or with no environment opted in', () => {
+    const items = world([{ stage: 'ready' }]);
+    expect(planQueue(items, [], [repo('app')], { app: 0 }, {})[0]).toMatchObject({ start: null, waiting: 'Its project’s work queue is off.' });
+    expect(planQueue(items, [], [repo('app')], { app: 0 }, { p: { on: false, places: [{ repoId: 'app', inPlace: true }] } })[0]!.waiting).toBe('Its project’s work queue is off.');
+    expect(planQueue(items, [], [repo('app')], { app: 0 }, on())[0]!.waiting).toBe('None of its project’s environments is used by the work queue.');
+  });
+
+  it('uses only the environments that opt in, in their order', () => {
+    const items = world([{ stage: 'ready' }, { stage: 'ready' }]);
+    const repos = [repo('a'), repo('b'), repo('c')];
+    const plan = planQueue(items, [], repos, { a: 0, b: 0, c: 0 }, on(['c', true], ['b', true]));
+    expect(plan.map((e) => e.start?.repoId)).toEqual(['c', 'b']);
+    // A factory isn't used unless it opts in, even with room.
+    const cube = repo('cube', { hostsWorktrees: true, factoryName: 'Cube trees', worktreeLimit: 4 });
+    expect(planQueue(items, [], [cube], { cube: 0 }, on(['cube', true]))[0]!.start).toEqual({ repoId: 'cube', inPlace: true });
+    expect(planQueue(items, [], [cube], { cube: 5 }, on(['cube', false]))[0]!.start).toEqual({ repoId: 'cube', inPlace: false });
+    // Another project's environment isn't this one's, even if named.
+    expect(planQueue(items, [], [repo('app'), repo('x', { projectId: 'other' })], { x: 0 }, on(['x', true]))[0]!.waiting).toBe('None of its project’s environments is used by the work queue.');
+  });
+
   it('starts in a clean, free checkout, one item per checkout', () => {
-    const plan = planQueue(world([{ stage: 'ready' }, { stage: 'ready' }]), [], [repo('app')], { app: 0 });
+    const plan = planQueue(world([{ stage: 'ready' }, { stage: 'ready' }]), [], [repo('app')], { app: 0 }, on(['app', true]));
     expect(plan.map((e) => e.start)).toEqual([{ repoId: 'app', inPlace: true }, null]);
     expect(plan[1]!.waiting).toBe('Another ready item is starting in app.');
   });
 
   it('waits for a checkout with uncommitted changes, or one an agent works in, or one it can’t see yet', () => {
     const items = world([{ stage: 'ready' }]);
-    expect(planQueue(items, [], [repo('app')], { app: 3 })[0]!.waiting).toBe('App has 3 uncommitted changes.');
-    expect(planQueue(items, [agent({ inPlace: true, repoId: 'app', ticket: 'SNAP-9' })], [repo('app')], { app: 0 })[0]!.waiting).toBe('SNAP-9’s agent works in app.');
-    expect(planQueue(items, [agent({ parked: true, terminal: true, repoId: 'app', title: 'Old' })], [repo('app')], { app: 0 })[0]!.waiting).toBe('“Old”’s Claude is still open in app.');
-    expect(planQueue(items, [], [repo('app')], {})[0]!.waiting).toBe('Can’t tell yet whether app has uncommitted changes.');
+    const q = on(['app', true]);
+    expect(planQueue(items, [], [repo('app')], { app: 3 }, q)[0]!.waiting).toBe('App has 3 uncommitted changes.');
+    expect(planQueue(items, [agent({ inPlace: true, repoId: 'app', ticket: 'SNAP-9' })], [repo('app')], { app: 0 }, q)[0]!.waiting).toBe('SNAP-9’s agent works in app.');
+    expect(planQueue(items, [agent({ parked: true, terminal: true, repoId: 'app', title: 'Old' })], [repo('app')], { app: 0 }, q)[0]!.waiting).toBe('“Old”’s Claude is still open in app.');
+    expect(planQueue(items, [], [repo('app')], {}, q)[0]!.waiting).toBe('Can’t tell yet whether app has uncommitted changes.');
     // A failed agent doesn't hold it.
-    expect(planQueue(items, [agent({ inPlace: true, repoId: 'app', status: 'failed' })], [repo('app')], { app: 0 })[0]!.start).toEqual({ repoId: 'app', inPlace: true });
+    expect(planQueue(items, [agent({ inPlace: true, repoId: 'app', status: 'failed' })], [repo('app')], { app: 0 }, q)[0]!.start).toEqual({ repoId: 'app', inPlace: true });
   });
 
-  it('uses a worktree factory up to its limit, then waits rather than taking the checkout', () => {
+  it('uses a worktree factory up to its limit, then the next place that opts in, then waits', () => {
     const cube = repo('cube', { kind: 'unity', agentBranch: 'new', hostsWorktrees: true, factoryName: 'Cube trees', worktreeLimit: 2 });
     const items = world([{ stage: 'ready' }, { stage: 'ready' }, { stage: 'ready' }]);
-    const plan = planQueue(items, [agent({ repoId: 'cube', itemId: 'other' })], [cube], { cube: 0 });
+    const plan = planQueue(items, [agent({ repoId: 'cube', itemId: 'other' })], [cube], { cube: 0 }, on(['cube', false]));
     expect(plan.map((e) => e.start)).toEqual([{ repoId: 'cube', inPlace: false }, null, null]);
     expect(plan[1]!.waiting).toBe('Cube trees is at its limit (2 of 2).');
+    // With the checkout opted in after it, the next one starts there, and the third waits for both.
+    const both = planQueue(items, [agent({ repoId: 'cube', itemId: 'other' })], [cube], { cube: 0 }, on(['cube', false], ['cube', true]));
+    expect(both.map((e) => e.start)).toEqual([{ repoId: 'cube', inPlace: false }, { repoId: 'cube', inPlace: true }, null]);
+    expect(both[2]!.waiting).toBe('Cube trees is at its limit (2 of 2); another ready item is starting in cube.');
   });
 
   it('doesn’t count an agent that worked in the checkout itself and left it as holding a worktree', () => {
     const wb = repo('wb', { hostsWorktrees: true, factoryName: 'WB trees', worktreeLimit: 1 });
     const items = world([{ stage: 'ready' }]);
     const left = agent({ repoId: 'wb', itemId: 'old', worktree: '/code/wb' });
-    expect(planQueue(items, [left], [wb], {})[0]!.start).toEqual({ repoId: 'wb', inPlace: false });
-    expect(planQueue(items, [agent({ repoId: 'wb', itemId: 'old' })], [wb], {})[0]!.waiting).toBe('WB trees is at its limit (1 of 1).');
+    expect(planQueue(items, [left], [wb], {}, on(['wb', false]))[0]!.start).toEqual({ repoId: 'wb', inPlace: false });
+    expect(planQueue(items, [agent({ repoId: 'wb', itemId: 'old' })], [wb], {}, on(['wb', false]))[0]!.waiting).toBe('WB trees is at its limit (1 of 1).');
   });
 
   it('says so when its project has no environments', () => {
-    expect(planQueue(world([{ stage: 'ready' }]), [], [repo('app', { projectId: 'other' })], { app: 0 })[0]!.waiting).toBe('Its project has no environments.');
+    expect(planQueue(world([{ stage: 'ready' }]), [], [repo('app', { projectId: 'other' })], { app: 0 }, on(['app', true]))[0]!.waiting).toBe('Its project has no environments.');
   });
 });

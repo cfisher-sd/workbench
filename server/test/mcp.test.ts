@@ -273,9 +273,15 @@ describe('Workbench connector', () => {
 
     // Off: nothing starts.
     expect((await call('POST', '/api/queue/run')).json().started).toEqual([]);
-    const settings = (await call('GET', '/api/settings')).json();
-    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, queue: true } });
+    expect((await call('GET', '/api/queue')).json().projects[projId]).toMatchObject({ on: false, places: [] });
+    // On, but no environment opted in: still nothing.
+    expect((await call('PUT', `/api/queue/${projId}`, { on: true })).json()).toMatchObject({ on: true, places: [] });
+    expect((await call('POST', '/api/queue/run')).json().started).toEqual([]);
+    // Its worktrees opt in: it starts there.
+    await useRepos(call, [{ id: 'app', name: 'app', path: path.join(dir, 'app'), branchPrefix: 't/', queueWorktrees: true }]);
+    expect((await call('GET', '/api/queue')).json().projects[projId]).toMatchObject({ on: true, places: [{ repoId: 'app', inPlace: false }] });
     expect((await call('POST', '/api/queue/run')).json().started).toEqual([w.id]);
+    expect((await call('GET', '/api/queue')).json().projects[projId].recent).toMatchObject([{ itemId: w.id, repoId: 'app', inPlace: false }]);
     await built.agents.settled();
     const agent = (await call('GET', '/api/agents')).json().find((x: { kind: string; itemId: string }) => x.kind === 'agent' && x.itemId === w.id);
     expect(agent).toMatchObject({ repoId: 'app', inPlace: false, status: 'ready' });
