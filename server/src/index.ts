@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { buildApp } from './app.ts';
@@ -11,6 +12,18 @@ import { afplayPlayer } from './sound.ts';
 const PORT = port();
 const DATA = dataDir();
 await mkdir(DATA, { recursive: true });
+
+// Another Workbench already on this port: stop before reaching the terminal host. The host serves one
+// server at a time, so connecting would take it away from the running one, which then loses its terminals.
+const free = await new Promise<boolean>((resolve) => {
+  const probe = net.createServer();
+  probe.once('error', () => resolve(false));
+  probe.listen({ host: '127.0.0.1', port: PORT }, () => probe.close(() => resolve(true)));
+});
+if (!free) {
+  console.error(`Workbench is already running on port ${PORT}, so this one is stopping. Stop that one first to restart it.`);
+  process.exit(1);
+}
 
 const { app } = await buildApp({
   port: PORT,
