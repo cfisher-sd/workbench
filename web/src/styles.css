@@ -640,6 +640,18 @@ pre.diff { margin: 4px 0 10px; padding: 8px 10px; background: var(--panel); bord
    item's colour and pattern. Shapes are solid fills (no drawn outline, whose slanted edges went ragged);
    gaps and a soft shadow keep them apart. */
 .crumbs { flex: none; margin: 0; }
+.crumb-bar { display: flex; align-items: center; gap: 12px; }
+.crumb-bar > ol { flex: 1; min-width: 0; }
+/* The Work queue button: apart from the crumbs at the bar's right end, a pip while the queue is on. */
+.queue-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; height: 46px; box-sizing: border-box; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35)); transition: background-color 0.1s, color 0.1s, border-color 0.1s;
+}
+.queue-btn:hover { color: var(--brass); border-color: var(--brass-dim); }
+.queue-btn.active { color: var(--brass); border-color: var(--brass); background: color-mix(in srgb, var(--brass) 12%, var(--panel-2)); }
+.queue-pip { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px color-mix(in srgb, var(--green) 70%, transparent); }
+.queue-count { font-size: 12px; background: color-mix(in srgb, var(--brass) 20%, transparent); color: var(--brass); }
 .crumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: nowrap; align-items: center; font-size: 15px; }
 .crumbs li { position: relative; display: flex; flex: 0 1 auto; min-width: 0; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35)); }
 .crumbs li + li { margin-left: -9px; }
@@ -1184,3 +1196,13 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .wt-tile-facts code { font-size: 11.5px; }
 .wt-tile-facts .env-dot { display: inline-block; vertical-align: -1px; margin-right: 2px; }
 .wt-tile-more { align-self: flex-start; }
+
+/* A project's work queue: its panel in the inspector, and its view in place of the inspector. */
+.queue-panel { --accent: var(--green); width: 100%; }
+.queue-state { font-size: 12px; color: var(--muted); }
+.queue-state.on { color: var(--green); font-weight: 600; }
+.queue-inspect .good { color: var(--green); }
+.queue-inspect .env-inspect-head h2 { flex: 1; }
+.queue-switch { cursor: pointer; }
+.queue-places p, .queue-inspect .plain-list p { margin: 2px 0 0; }
+.queue-ready { padding-left: 1.4em; list-style: decimal; }

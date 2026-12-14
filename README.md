@@ -557,9 +557,23 @@ from the top, making threads (`add_item`), renaming them or rewriting their desc
   decision is `shared/queue.ts`; the page and the server use the same one. `GET /api/queue` gives each
   project's queue (on or off, the environments it uses, failed starts, and its recent starts since
   Workbench started); `PUT /api/queue/<projectId>` with `{ "on": true }` switches it, in the file.
-- **The Work queue panel** (top of the Agents tab, while anything is ready or any queue is on) lists the
-  ready work items by project, each project with whether its queue is on, and each item with where it's
-  starting or why it waits.
+- **A project's queue, in its inspector.** Beside the project's environment panels, a **Work queue**
+  panel shows whether it's on, how many work items are ready, how many agents work in the environments
+  it uses, and which those are. Pressing it opens the **queue view** in the inspector pane, in place of
+  the project's own (‹ back, or Escape, returns to it). The view has the queue's on/off switch; each
+  environment it uses, free or what holds it (an agent, linked to its work item; N uncommitted changes;
+  a factory at its limit), each opening that environment; the ready items in your order, each with where
+  it would start or why it waits (the same `planQueue` answer the server acts on); starts that failed,
+  with why; and what it started lately (item, where, when). With no environment opted in, it says how
+  to tick one. It follows the queue as it changes, and items and agents as they do. Its address is
+  `#/projects/<projectId>/queue`.
+- **The Work queue button** sits at the right end of the crumb bar on any page inside a project, apart
+  from the crumbs (not on the Projects list or under No project): "Work queue", with the number ready
+  when any is, and a green pip while the queue is on. It opens the project with its queue view; pressed
+  again, it goes back to the project.
+- **The Work queue card** (top of the Agents tab, while anything is ready or any queue is on) lists the
+  ready work items by project, each project with whether its queue is on and a link to its queue view,
+  and each item with where it's starting or why it waits.
 
 ### Jira
 

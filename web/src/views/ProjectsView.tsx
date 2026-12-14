@@ -7,7 +7,7 @@ import { ItemIcon } from '../components/ItemIcon.tsx';
 import { NewItemDialog } from '../components/ItemDialogs.tsx';
 import { ProjectExplorer } from '../components/ProjectExplorer.tsx';
 import { StageCounts } from '../components/StageCounts.tsx';
-import { go } from '../route.ts';
+import { go, type SubView } from '../route.ts';
 
 
 
@@ -15,9 +15,9 @@ import { go } from '../route.ts';
  * Projects: a panel each (each one a folder in the projects folder), and a dashed + panel that makes a
  * new one. Pressing a panel opens the project: its explorer, inspector and agent.
  */
-export function ProjectsView({ items, sessions, focus, projectsDir, repos }: { items: Item[]; sessions: readonly Session[]; focus?: string; projectsDir: string | null; repos: readonly Repo[] }) {
+export function ProjectsView({ items, sessions, focus, view, projectsDir, repos }: { items: Item[]; sessions: readonly Session[]; focus?: string; view?: SubView; projectsDir: string | null; repos: readonly Repo[] }) {
   const place = projectsPlace(items, focus);
-  if (place.view === 'project') return <ProjectPage key={place.project?.id ?? LOOSE} project={place.project} target={place.target} items={items} sessions={sessions} repos={repos} />;
+  if (place.view === 'project') return <ProjectPage key={place.project?.id ?? LOOSE} project={place.project} target={place.target} queue={view === 'queue' && place.target === null && place.project !== null} items={items} sessions={sessions} repos={repos} />;
   return <ProjectList items={items} projectsDir={projectsDir} />;
 }
 
@@ -66,15 +66,15 @@ function ProjectList({ items, projectsDir }: { items: Item[]; projectsDir: strin
  * One project (or the initiatives outside any): a header in its colour, its breadcrumbs following what
  * you've selected, then the explorer and the inspector side by side.
  */
-function ProjectPage({ project, target, items, sessions, repos }: { project: Item | null; target: string | null; items: Item[]; sessions: readonly Session[]; repos: readonly Repo[] }) {
+function ProjectPage({ project, target, queue, items, sessions, repos }: { project: Item | null; target: string | null; queue: boolean; items: Item[]; sessions: readonly Session[]; repos: readonly Repo[] }) {
   // A task selects the folder item it's under, unless it's a work item (a ticket of a thread), which opens itself.
   let selected = target ? (items.find((i) => i.id === target) ?? null) : null;
   if (selected?.kind === 'task' && !isWorkItem(items, selected)) selected = items.find((i) => i.id === selected!.parentId) ?? null;
   const at = selected ?? project;
   return (
     <section className="page project-page">
-      <Breadcrumbs items={items} at={at} />
-      <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} sessions={sessions} repos={repos} />
+      <Breadcrumbs items={items} at={at} sessions={sessions} queueOpen={queue} />
+      <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} sessions={sessions} repos={repos} queueOpen={queue} />
     </section>
   );
 }

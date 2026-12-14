@@ -15,13 +15,14 @@ import { FileView, Inspector } from './Inspector.tsx';
 import { DeleteDialog, NewItemDialog, RenameDialog } from './ItemDialogs.tsx';
 import { RowMenu, type MenuEntry } from './RowMenu.tsx';
 import { EnvironmentInspector } from './EnvironmentInspector.tsx';
+import { QueueInspector } from './WorkQueue.tsx';
 
 /**
  * A project as two panels: on the left an explorer laid out like its folder (initiatives, their
  * sub-initiatives and threads, each thread's files); on the right an inspector showing whatever you
  * selected. `selected` null is the project itself (or, outside any project, nothing).
  */
-export function ProjectExplorer({ project, selected, items, sessions, repos }: { project: Item | null; selected: Item | null; items: Item[]; sessions: readonly Session[]; repos: readonly Repo[] }) {
+export function ProjectExplorer({ project, selected, items, sessions, repos, queueOpen = false }: { project: Item | null; selected: Item | null; items: Item[]; sessions: readonly Session[]; repos: readonly Repo[]; queueOpen?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   // Initiatives start open and threads folded; this holds the ones you flipped.
   const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
@@ -88,6 +89,10 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
   const lights = useMemo(() => chatLights(items, sessions), [items, sessions]);
   // One of the project's environments, open in the inspector in place of the project's own.
   const [envOpen, setEnvOpen] = useState<{ projectId: string; envId: string } | null>(null);
+  // The project's work queue opens by its route (the crumb bar's Work queue button); it replaces an open environment.
+  useEffect(() => {
+    if (queueOpen) setEnvOpen(null);
+  }, [queueOpen]);
 
   const top = folderChildren(items, project?.id ?? null).filter((i) => project !== null || i.kind === 'initiative');
   // A thread or initiative gets a third panel, its agent: the inspector then has a width of its own.
@@ -164,10 +169,15 @@ export function ProjectExplorer({ project, selected, items, sessions, repos }: {
             ) : (
               shown.kind === 'task' ? (
                 <WorkInspector key={shown.id} item={shown} items={items} thread={items.find((i) => i.id === shown.parentId) ?? null} session={workSession(sessions, shown.id)} repos={repos} onError={setError} />
+              ) : shown.kind === 'project' && queueOpen ? (
+                <QueueInspector project={shown} items={items} sessions={sessions} repos={repos} back={() => showItem(shown.id)} openEnv={(envId) => {
+                  setEnvOpen({ projectId: shown.id, envId });
+                  showItem(shown.id);
+                }} />
               ) : shown.kind === 'project' && envOpen?.projectId === shown.id ? (
                 <EnvironmentInspector key={envOpen.envId} project={shown} envId={envOpen.envId} sessions={sessions} back={() => setEnvOpen(null)} />
               ) : (
-                <Inspector key={shown.id} item={shown} items={items} sessions={sessions} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} openEnv={(envId) => setEnvOpen({ projectId: shown.id, envId })} />
+                <Inspector key={shown.id} item={shown} items={items} sessions={sessions} repos={repos} onError={setError} openFile={(p) => setOpened({ id: shown.id, path: p })} openEnv={(envId) => setEnvOpen({ projectId: shown.id, envId })} />
               )
             )
           ) : (

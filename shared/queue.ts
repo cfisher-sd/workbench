@@ -138,3 +138,51 @@ export interface QueueState {
 export function queueConfigs(state: QueueState): Record<string, QueueConfig> {
   return Object.fromEntries(Object.values(state.projects).map((p) => [p.projectId, { on: p.on, places: p.places }]));
 }
+
+/** How one of the places a project's queue uses stands now: free, or what holds it. */
+export interface QueuePlaceStatus extends QueuePlace {
+  /** The checkout's name, or for worktrees, its factory's. */
+  name: string;
+  /** The agents there now: the one in a checkout, or a factory's worktrees. */
+  agents: Session[];
+  /** A factory's limit (0: none); 0 for a checkout. */
+  limit: number;
+  /** Free for the next ready item. */
+  free: boolean;
+  /** What holds it, when it isn't free. */
+  held: string | null;
+}
+
+/**
+ * Each place a project's queue uses, in order, and whether it's free: by the same rules planQueue
+ * starts work by (a factory under its limit; a checkout with no agent, no Claude left open there and
+ * nothing uncommitted).
+ */
+export function queuePlaceStatuses(
+  config: QueueConfig,
+  repos: readonly Repo[],
+  sessions: readonly Session[],
+  changes: Readonly<Record<string, number | null | undefined>>,
+): QueuePlaceStatus[] {
+  const agents = sessions.filter((s) => s.kind === 'agent' && s.status !== 'failed');
+  return config.places.map((p) => {
+    const r = repos.find((x) => x.id === p.repoId);
+    if (!r) return { ...p, name: p.repoId, agents: [], limit: 0, free: false, held: 'Not one of its environments any more.' };
+    if (!p.inPlace) {
+      const here = agents.filter((s) => holdsWorktree(s, r.id, r.path));
+      const name = r.factoryName || `${r.name}’s worktrees`;
+      if (!r.hostsWorktrees) return { ...p, name, agents: here, limit: r.worktreeLimit, free: false, held: 'It makes no worktrees.' };
+      const full = r.worktreeLimit > 0 && here.length >= r.worktreeLimit;
+      return { ...p, name, agents: here, limit: r.worktreeLimit, free: !full, held: full ? `At its limit (${here.length} of ${r.worktreeLimit}).` : null };
+    }
+    const holder = agents.find((s) => s.inPlace && s.repoId === r.id);
+    const stray = agents.find((s) => s.parked && s.terminal && s.repoId === r.id);
+    const n = changes[r.id];
+    const base = { ...p, name: r.name, agents: holder ? [holder] : [], limit: 0 };
+    if (holder) return { ...base, free: false, held: `${holder.ticket ?? `“${holder.title}”`}’s agent works here.` };
+    if (stray) return { ...base, free: false, held: `${stray.ticket ?? `“${stray.title}”`}’s Claude is still open here.` };
+    if (n === null || n === undefined) return { ...base, free: false, held: 'Can’t tell yet whether it has uncommitted changes.' };
+    if (n > 0) return { ...base, free: false, held: `${n} uncommitted change${n === 1 ? '' : 's'}.` };
+    return { ...base, free: true, held: null };
+  });
+}

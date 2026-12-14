@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { stageOf, STAGE_TITLES, type Item } from '../../../shared/items.ts';
-import type { Session } from '../../../shared/agents.ts';
+import type { Repo, Session } from '../../../shared/agents.ts';
 import { folderChildren } from '../../../shared/projects.ts';
 import { api } from '../api.ts';
 import { showItem } from '../route.ts';
@@ -22,7 +22,7 @@ import { ProjectSetupPanel } from './ProjectSetup.tsx';
  * A thread or initiative: its tasks, then its stages (an initiative's children under its concept). An
  * initiative's importance sits in the row at the top; its history is the tab under the inspector.
  */
-export function Inspector({ item, items, sessions, onError, openFile, openEnv }: { item: Item; items: Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void; openEnv?: (id: string) => void }) {
+export function Inspector({ item, items, sessions, repos = [], onError, openFile, openEnv }: { item: Item; items: Item[]; sessions: readonly Session[]; repos?: readonly Repo[]; onError: (m: string | null) => void; openFile: (path: string) => void; openEnv?: (id: string) => void }) {
   const under = folderChildren(items, item.id);
   return (
     <div className="inspect">
@@ -74,7 +74,7 @@ export function Inspector({ item, items, sessions, onError, openFile, openEnv }:
             </div>
           )}
           <ProjectLinks item={item} onError={onError} />
-          <ProjectSetupPanel item={item} sessions={sessions} onError={onError} openEnv={openEnv ?? (() => undefined)} />
+          <ProjectSetupPanel item={item} items={items} sessions={sessions} repos={repos} onError={onError} openEnv={openEnv ?? (() => undefined)} />
         </>
       ) : (
         <>

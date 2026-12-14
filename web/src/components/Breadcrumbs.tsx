@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
+import type { Session } from '../../../shared/agents.ts';
 import { pathOf, type Item } from '../../../shared/items.ts';
 import { LOOSE } from '../../../shared/projects.ts';
 import { go } from '../route.ts';
 import { RenameDialog } from './ItemDialogs.tsx';
 import { ItemIcon } from './ItemIcon.tsx';
 import { RowMenu } from './RowMenu.tsx';
+import { QueueButton } from './WorkQueue.tsx';
 
 /**
  * Where you are: Projects, then the project (or No project), then each initiative (and thread) down to this one;
  * `at` left out is the list itself. Every crumb but the last opens that level; Escape goes up one.
- * Right-click a project, initiative or thread crumb to rename it.
+ * Right-click a project, initiative or thread crumb to rename it. Inside a project, a Work queue button
+ * sits apart at the right end and opens the project's queue view (`queueOpen`: it's open, so Escape
+ * goes back to the project).
  */
-export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item | null }) {
+export function Breadcrumbs({ items, at, sessions = [], queueOpen = false }: { items: readonly Item[]; at?: Item | null; sessions?: readonly Session[]; queueOpen?: boolean }) {
   const [menu, setMenu] = useState<{ item: Item; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<Item | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -32,7 +36,7 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item |
       : [project ? { key: project.id, label: project.title, focus: project.id, item: project } : { key: LOOSE, label: 'No project', focus: LOOSE }]),
     ...below.map((i) => ({ key: i.id, label: i.kind === 'task' ? ticketKey(i) : i.title, focus: i.id, item: i })),
   ];
-  const up = crumbs[crumbs.length - 2];
+  const up = queueOpen ? crumbs[crumbs.length - 1] : crumbs[crumbs.length - 2];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -67,6 +71,7 @@ export function Breadcrumbs({ items, at }: { items: readonly Item[]; at?: Item |
           );
         })}
       </ol>
+      {project && <QueueButton project={project} items={items} sessions={sessions} open={queueOpen} />}
       {menu && <RowMenu x={menu.x} y={menu.y} label={`${menu.item.title}: actions`} entries={[{ label: 'Rename…', run: () => setRenaming(menu.item) }]} close={closeMenu} />}
       {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
     </nav>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Repo, Session } from '../agents.ts';
 import { isDraft, notReadyWhy, workItemsOf, type Item } from '../items.ts';
-import { planQueue, readyItems } from '../queue.ts';
+import { planQueue, queuePlaceStatuses, readyItems } from '../queue.ts';
 
 function item(id: string, extra: Partial<Item> = {}): Item {
   return {
@@ -112,5 +112,34 @@ describe('the work queue', () => {
 
   it('says so when its project has no environments', () => {
     expect(planQueue(world([{ stage: 'ready' }]), [], [repo('app', { projectId: 'other' })], { app: 0 }, on(['app', true]))[0]!.waiting).toBe('Its project has no environments.');
+  });
+});
+
+describe('where a project’s queue may start, now', () => {
+  const cfg = (...places: [string, boolean][]) => on(...places).p;
+  it('calls a clean checkout with no agent free, and says what holds one that isn’t', () => {
+    const repos = [repo('app'), repo('lib'), repo('web'), repo('ops')];
+    const st = queuePlaceStatuses(cfg(['app', true], ['lib', true], ['web', true], ['ops', true]), repos, [agent({ inPlace: true, repoId: 'lib', ticket: 'W-1' })], { app: 0, lib: 0, web: 3 });
+    expect(st.map((s) => [s.name, s.free, s.held])).toEqual([
+      ['app', true, null],
+      ['lib', false, 'W-1’s agent works here.'],
+      ['web', false, '3 uncommitted changes.'],
+      ['ops', false, 'Can’t tell yet whether it has uncommitted changes.'],
+    ]);
+    expect(st[1]!.agents.map((a) => a.ticket)).toEqual(['W-1']);
+  });
+
+  it('counts a factory’s worktrees against its limit', () => {
+    const repos = [repo('app', { hostsWorktrees: true, factoryName: 'App trees', worktreeLimit: 1 })];
+    expect(queuePlaceStatuses(cfg(['app', false]), repos, [], {})[0]).toMatchObject({ name: 'App trees', free: true, held: null, limit: 1 });
+    expect(queuePlaceStatuses(cfg(['app', false]), repos, [agent({ repoId: 'app' })], {})[0]).toMatchObject({ free: false, held: 'At its limit (1 of 1).' });
+  });
+
+  it('agrees with planQueue on which place a ready item takes', () => {
+    const items = world([{ stage: 'ready' }]);
+    const repos = [repo('app'), repo('lib')];
+    const changes = { app: 2, lib: 0 };
+    const st = queuePlaceStatuses(cfg(['app', true], ['lib', true]), repos, [], changes);
+    expect(st.find((s) => s.free)?.repoId).toBe(planQueue(items, [], repos, changes, on(['app', true], ['lib', true]))[0]!.start?.repoId);
   });
 });
