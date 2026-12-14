@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { openSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -32,8 +34,9 @@ const { app } = await buildApp({
   secrets: new KeychainSecrets(run),
   webDist: webDistDir(),
   launchd: process.env.WORKBENCH_LAUNCHD === '1',
-  // A non-zero exit, so the LaunchAgent (KeepAlive on failure) starts it again.
-  exit: () => process.exit(75),
+  // Under the LaunchAgent, a non-zero exit, so it (KeepAlive on failure) starts it again. Otherwise it
+  // starts its own replacement: it closes (freeing the port), starts a copy of itself on its own, and exits.
+  exit: () => (process.env.WORKBENCH_LAUNCHD === '1' ? process.exit(75) : void respawn()),
   logger: true,
   notify: osascriptNotifier(run),
   play: afplayPlayer(run),
@@ -41,6 +44,15 @@ const { app } = await buildApp({
   // Agents' terminals run in the terminal host, so they keep going while Workbench restarts.
   ptyHost: { socket: path.join(DATA, 'pty.sock'), log: path.join(DATA, 'pty-host.log') },
 });
+
+/** Restarts without the LaunchAgent: the copy outlives this process and whatever started it, logging to server.log. */
+async function respawn(): Promise<void> {
+  await app.close().catch((err: unknown) => console.error('Closing before the restart failed', err));
+  const log = openSync(path.join(DATA, 'server.log'), 'a');
+  const child = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { cwd: process.cwd(), env: process.env, detached: true, stdio: ['ignore', log, log] });
+  child.unref();
+  process.exit(0);
+}
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {

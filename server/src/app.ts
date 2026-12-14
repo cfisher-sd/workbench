@@ -69,7 +69,7 @@ export interface AppOptions {
   webDist: string;
   /** Started by the LaunchAgent, which restarts it when it exits with an error code. */
   launchd: boolean;
-  /** Called by POST /api/restart after the answer is sent. */
+  /** Restarts the server (under the LaunchAgent by exiting; otherwise by starting its replacement): called by POST /api/restart after the answer is sent. */
   exit?: () => void;
   logger?: boolean;
   /** Opens a folder in Finder. Tests pass a fake. */
@@ -1769,9 +1769,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.post('/api/secrets/check', async () => checkSecrets(opts.secrets));
 
   app.post('/api/restart', async (_req, reply) => {
-    if (!opts.launchd) {
-      return reply.code(409).send({ error: 'Restart only works when Workbench runs from its LaunchAgent. Stop and start it by hand.' });
-    }
+    if (!opts.exit) return reply.code(409).send({ error: 'This Workbench can’t restart itself. Stop and start it by hand.' });
     reply.raw.once('finish', () => setTimeout(() => opts.exit?.(), 100));
     return { ok: true };
   });

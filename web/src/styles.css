@@ -83,13 +83,16 @@ button:disabled { cursor: default; opacity: 0.5; }
 .tab-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-foot { display: flex; gap: 6px; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
 /* The server's status, above Settings and Restart; a brass pip when it should be restarted. */
-.server-status { display: flex; align-items: center; gap: 8px; padding: 8px 14px 0; margin-top: auto; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); cursor: default; }
+button.server-status { display: flex; align-items: center; gap: 8px; width: 186px; margin: 10px 12px 0; padding: 6px 8px; background: none; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; color: var(--muted); text-align: left; cursor: pointer; }
+button.server-status:hover:not(:disabled) { background: var(--panel-2); color: inherit; }
+button.server-status:disabled { cursor: default; }
 .server-status + .sidebar-foot { border-top: 0; }
+.server-power { position: relative; margin-left: auto; flex: none; font-size: 14px; line-height: 1; }
 .server-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
 .server-status.is-stale { color: var(--brass); }
 .server-status.is-down .server-dot { background: var(--red); }
 .server-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.server-pip { width: 8px; height: 8px; border-radius: 50%; background: var(--brass); box-shadow: 0 0 6px var(--brass); margin-left: auto; flex: none; }
+.server-pip { position: absolute; top: -3px; right: -5px; width: 7px; height: 7px; border-radius: 50%; background: var(--brass); box-shadow: 0 0 6px var(--brass); }
 /* Closing: ‹ by the logo (or ⌘\) slides the sidebar to nothing; a tab at the window's edge opens it. */
 .sidebar { overflow: hidden; transition: width 0.16s ease; }
 .sidebar > * { width: 210px; box-sizing: border-box; flex-shrink: 0; }
@@ -190,9 +193,9 @@ h2 { margin: 0 0 6px; font-size: 17px; }
   .tab { justify-content: center; padding: 10px 0; position: relative; }
   .tab .light { position: absolute; top: 6px; right: 8px; }
   .sidebar-foot { flex-direction: column; align-items: center; }
-  .server-status { justify-content: center; padding: 8px 0 0; position: relative; }
-  .server-label { display: none; }
-  .server-pip { position: absolute; top: 4px; right: calc(50% - 12px); margin: 0; }
+  button.server-status { width: 40px; margin: 10px auto 0; justify-content: center; padding: 6px 0; }
+  .server-label, .server-dot { display: none; }
+  .server-power { margin: 0; }
   .page { padding: 20px 16px 40px; }
   .lights-table { font-size: 13px; }
   .lights-table th, .lights-table td { padding: 6px 4px; }

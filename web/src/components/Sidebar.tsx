@@ -14,7 +14,6 @@ interface Props {
   tabs: readonly TabId[];
   lights: Lights;
   route: Route;
-  launchd: boolean;
   live: readonly Meeting[];
   now: number;
   warning: BannerState | null;
@@ -25,7 +24,7 @@ interface Props {
   toggle: () => void;
 }
 
-export function Sidebar({ tabs, lights, route, launchd, live, now, warning, hideWarning, items, collapsed, toggle }: Props) {
+export function Sidebar({ tabs, lights, route, live, now, warning, hideWarning, items, collapsed, toggle }: Props) {
   // The project on screen: the one shown, or the one holding the item or initiative shown.
   const focus = route.kind === 'tab' && route.tab === 'projects' && route.focus ? route.focus.replace(/^board:/, '') : null;
   const shownProject = focus ? (focus === 'loose' ? 'loose' : projectFocus(items, focus)) : null;
@@ -85,7 +84,7 @@ export function Sidebar({ tabs, lights, route, launchd, live, now, warning, hide
           );
         })}
       </ul>
-      <ServerStatusLine now={now} />
+      <ServerButton now={now} />
       <div className="sidebar-foot">
         <button
           type="button"
@@ -96,7 +95,6 @@ export function Sidebar({ tabs, lights, route, launchd, live, now, warning, hide
         >
           ⚙
         </button>
-        <RestartButton launchd={launchd} />
       </div>
     </nav>
     </>
@@ -126,10 +124,15 @@ function ProjectLinks({ projects, shown }: { projects: readonly Item[]; shown: s
   );
 }
 
-/** How the server stands, above Settings and Restart: up how long, with a pip when its code changed since it started. */
-function ServerStatusLine({ now }: { now: number }) {
+/**
+ * The server: how it stands, and the button that restarts it. Up how long, with a pip when its code
+ * changed since it started (so it should be restarted); press it to restart, and the page reloads once
+ * the new server answers.
+ */
+function ServerButton({ now }: { now: number }) {
   const [status, setStatus] = useState<ServerStatus | null>(null);
   const [down, setDown] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
     const look = () =>
@@ -146,26 +149,7 @@ function ServerStatusLine({ now }: { now: number }) {
       window.removeEventListener('focus', look);
     };
   }, []);
-  if (!status && !down) return null;
-  const stale = !down && !!status?.stale;
-  const title = down ? 'The server isn’t answering.' : statusTitle(status!, now);
-  return (
-    <div className={`server-status${stale ? ' is-stale' : ''}${down ? ' is-down' : ''}`} title={title} role="status">
-      <span className="server-dot" aria-hidden="true" />
-      <span className="server-label">{down ? 'Server down' : stale ? 'Server: restart' : `Server up ${span(now - Date.parse(status!.startedAt))}`}</span>
-      {stale && <span className="server-pip" aria-hidden="true" />}
-      <span className="visually-hidden">{title}</span>
-    </div>
-  );
-}
-
-function RestartButton({ launchd }: { launchd: boolean }) {
-  const [busy, setBusy] = useState(false);
   const restart = async () => {
-    if (!launchd) {
-      window.alert('Restart only works when Workbench runs from its LaunchAgent (scripts/install-launch-agent.sh). Stop and start it by hand.');
-      return;
-    }
     setBusy(true);
     try {
       const before = (await api.health()).startedAt;
@@ -179,15 +163,30 @@ function RestartButton({ launchd }: { launchd: boolean }) {
           return;
         }
       }
-      window.alert('Workbench didn’t come back within a minute. Check ~/Library/Logs/Workbench.');
+      window.alert('Workbench didn’t come back within a minute. Its log is server.log in its data folder (~/Library/Logs/Workbench under the LaunchAgent).');
     } catch (e) {
       window.alert(e instanceof Error ? e.message : String(e));
     }
     setBusy(false);
   };
+  const stale = !down && !busy && !!status?.stale;
+  const about = down ? 'The server isn’t answering.' : status ? statusTitle(status, now) : 'Workbench’s server.';
+  const label = busy ? 'Restarting…' : down ? 'Server down' : stale ? 'Server: restart' : status ? `Server up ${span(now - Date.parse(status.startedAt))}` : 'Server';
   return (
-    <button type="button" className="icon-btn" title={busy ? 'Restarting…' : 'Restart Workbench'} aria-label="Restart Workbench" disabled={busy} onClick={restart}>
-      {busy ? '…' : '⏻'}
+    <button
+      type="button"
+      className={`server-status${stale ? ' is-stale' : ''}${down ? ' is-down' : ''}`}
+      title={busy ? 'Restarting…' : `${about} Press to restart it.`}
+      aria-label={`${label}. Restart Workbench`}
+      disabled={busy || down}
+      onClick={restart}
+    >
+      <span className="server-dot" aria-hidden="true" />
+      <span className="server-label">{label}</span>
+      <span className="server-power" aria-hidden="true">
+        {busy ? '…' : '⏻'}
+        {stale && <span className="server-pip" />}
+      </span>
     </button>
   );
 }

@@ -63,15 +63,18 @@ Pressing the logo row (the icon, **Workbench** or its **‹**), or **⌘\**, clo
 tab at the window's left edge that opens it again (in a meeting warning's colour, flashing red at the
 last one, while a warning is due). Workbench remembers which.
 
-The power button at the bottom of the sidebar restarts Workbench: the server exits with an error code,
-the LaunchAgent starts it again, and the page reloads. It only works under the LaunchAgent. Restart
-doesn't rebuild the UI yet: run `npm run build` first after web changes.
+The **server button** at the bottom of the sidebar, above Settings, says how the server stands and
+restarts it. It reads **Server up 3h 5m** (point at it for the commit it started on). When the server's
+code (`server/src` or `shared`, not tests) has changed since it started, it reads **Server: restart**
+with a brass pip on its ⏻, and pointing at it says which file changed and when; it's red when the server
+isn't answering. It looks every 15 seconds and when the window comes back into focus
+(`GET /api/server-status`).
 
-Above Settings and the power button, the **server status** says how long the server has been up (point
-at it for the commit it started on). When the server's code (`server/src` or `shared`, not tests) has
-changed since it started, it reads **Server: restart** with a brass pip, and pointing at it says which
-file changed and when; it's red when the server isn't answering. It looks every 15 seconds and when the
-window comes back into focus (`GET /api/server-status`).
+Pressing it restarts the server, and the page reloads once the new one answers. Under the LaunchAgent the
+server exits with an error code and the LaunchAgent starts it again. Run any other way (`npm run serve`),
+it closes, starts a copy of itself on its own (logging to `server.log` in its data folder), and exits,
+so the copy outlives whatever started the first. Agents' terminals keep running either way. Restart
+doesn't rebuild the UI: run `npm run build` first after web changes.
 
 ## Calendar
 

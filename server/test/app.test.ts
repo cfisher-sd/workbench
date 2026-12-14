@@ -13,8 +13,8 @@ let dir: string;
 let built: App;
 let exits = 0;
 
-async function make(launchd = false): Promise<App> {
-  return buildApp({ port: PORT, dataDir: dir, secrets: new MemorySecrets(), webDist: path.join(dir, 'no-dist'), launchd, exit: () => exits++ });
+async function make(launchd = false, canRestart = true): Promise<App> {
+  return buildApp({ port: PORT, dataDir: dir, secrets: new MemorySecrets(), webDist: path.join(dir, 'no-dist'), launchd, exit: canRestart ? () => exits++ : undefined });
 }
 
 beforeEach(async () => {
@@ -125,11 +125,13 @@ describe('secrets and restart', () => {
     expect(r.json()).toEqual({ ok: true });
   });
 
-  it('refuses restart outside the LaunchAgent, and exits under it', async () => {
+  it('restarts, with or without the LaunchAgent, and refuses when it has no way to', async () => {
+    await built.app.close();
+    built = await make(false, false);
     const r = await built.app.inject({ method: 'POST', url: '/api/restart', headers: { host: HOST, origin: ORIGIN }, payload: {} });
     expect(r.statusCode).toBe(409);
     await built.app.close();
-    built = await make(true);
+    built = await make(false);
     const ok = await built.app.inject({ method: 'POST', url: '/api/restart', headers: { host: HOST, origin: ORIGIN }, payload: {} });
     expect(ok.statusCode).toBe(200);
     await new Promise((res) => setTimeout(res, 200));

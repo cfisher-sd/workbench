@@ -163,7 +163,7 @@ export function App() {
   return (
     <JiraTickets.Provider value={jira?.tickets ?? {}}>
     <div className="app">
-      <Sidebar tabs={tabs} lights={lights} route={route} launchd={health?.launchd ?? false} live={live} now={now} warning={banner} hideWarning={hide} items={items} collapsed={collapsed} toggle={toggleSidebar} />
+      <Sidebar tabs={tabs} lights={lights} route={route} live={live} now={now} warning={banner} hideWarning={hide} items={items} collapsed={collapsed} toggle={toggleSidebar} />
       <TodayTags.Provider value={plan.tags ?? []}>
       <main className="main">
         {route.kind === 'tab' && route.tab === 'calendar' && calendar && <CalendarView calendar={calendar} />}

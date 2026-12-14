@@ -208,7 +208,7 @@ function GeneralSettings({ health }: { health: Health | null }) {
         <dt>Started</dt>
         <dd>{new Date(health.startedAt).toLocaleString()}</dd>
         <dt>Runs from</dt>
-        <dd>{health.launchd ? 'Its LaunchAgent: it starts at login, and Restart works.' : 'A terminal (npm start). Restart needs the LaunchAgent.'}</dd>
+        <dd>{health.launchd ? 'Its LaunchAgent: it starts at login, and Restart works.' : 'A terminal (npm start). Restart starts a copy of it on its own, logging to server.log in its data folder.'}</dd>
       </dl>
     </div>
   );
