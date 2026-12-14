@@ -19,7 +19,7 @@ import { AgentsView } from './views/AgentsView.tsx';
 import { AssistantView } from './views/AssistantView.tsx';
 import { JiraTickets } from './jiraContext.ts';
 import { TAB_LABELS, visibleTabs } from '../../shared/tabs.ts';
-import { api, CLARIFICATIONS_EVENT, subscribe } from './api.ts';
+import { api, CLARIFICATIONS_EVENT, QUEUE_EVENT, subscribe } from './api.ts';
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { go, useRoute } from './route.ts';
@@ -91,6 +91,7 @@ export function App() {
       if (e.type === 'alerts') setAlerts(e.alerts);
       // Passed on to whichever inspector shows that ticket.
       if (e.type === 'clarifications') window.dispatchEvent(new CustomEvent(CLARIFICATIONS_EVENT, { detail: e.ticket }));
+      if (e.type === 'queue') window.dispatchEvent(new CustomEvent(QUEUE_EVENT));
       if (e.type === 'meetingWarning') {
         const m = e.warning.meeting;
         setPushed((p) => [...p.filter((x) => occurrenceKey(x) !== occurrenceKey(m) && Date.parse(x.end) > Date.now()), m]);

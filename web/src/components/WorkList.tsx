@@ -2,7 +2,7 @@ import { TicketType } from './TicketType.tsx';
 import { useContext, useState, type DragEvent } from 'react';
 import { chatLight, type ChatLight } from '../../../shared/chatLights.ts';
 import { workSession, type Session } from '../../../shared/agents.ts';
-import { workItemsOf, type Item } from '../../../shared/items.ts';
+import { isDraft, workItemsOf, type Item } from '../../../shared/items.ts';
 import { WORK_BUCKETS, workBucket, workMoveDelta, type WorkBucket } from '../../../shared/work.ts';
 import { api } from '../api.ts';
 import { JiraTickets } from '../jiraContext.ts';
@@ -60,6 +60,7 @@ export function WorkList({ item, items, sessions, onError }: { item: Item; items
                   <WorkCard
                     key={w.id}
                     w={w}
+                    items={items}
                     session={workSession(sessions, w.id)}
                     remove={() => setRemoving(w)}
                     dragging={dragging?.id === w.id}
@@ -102,7 +103,7 @@ function hasTicket(w: Item): boolean {
   return w.links.some((l) => l.type === 'jira');
 }
 
-const OWN_STAGE = { todo: 'To do', doing: 'In progress', blocked: 'Blocked' } as const;
+const OWN_STAGE = { todo: 'To do', ready: 'Ready to go', doing: 'In progress', blocked: 'Blocked' } as const;
 
 /** A work item's ticket key. */
 export function keyOf(w: Item): string {
@@ -112,6 +113,7 @@ export function keyOf(w: Item): string {
 
 function WorkCard({
   w,
+  items,
   session,
   remove,
   dragging,
@@ -122,6 +124,7 @@ function WorkCard({
   onDrop,
 }: {
   w: Item;
+  items: readonly Item[];
   session: Session | null;
   remove: () => void;
   dragging: boolean;
@@ -136,10 +139,16 @@ function WorkCard({
   const known = ticket && !ticket.missing ? ticket : null;
   const light = session ? chatLight(session) : null;
   const own = !hasTicket(w);
-  const where = own ? [w.status === 'open' ? OWN_STAGE[w.stage] : 'Done', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ') : [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
+  const draft = own && isDraft(items, w);
+  const ready = w.status === 'open' && w.stage === 'ready' && !session;
+  const where = draft
+    ? ['Draft: no ticket yet', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ')
+    : own
+      ? [w.status === 'open' ? OWN_STAGE[w.stage] : 'Done', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ')
+      : [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', ready ? 'ready to go' : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
   return (
     <li
-      className={`work-card${w.status !== 'open' ? ' is-done' : ''}${dragging ? ' dragging' : ''}${line ? ` drop-${line}` : ''}`}
+      className={`work-card${w.status !== 'open' ? ' is-done' : ''}${draft ? ' is-draft' : ''}${ready ? ' is-ready' : ''}${dragging ? ' dragging' : ''}${line ? ` drop-${line}` : ''}`}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move';

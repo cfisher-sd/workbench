@@ -278,7 +278,7 @@ files, so it doesn't move a thread along.
     ticket**); any ticket linked to a thread or initiative, by you, a chat or Jira's auto-sort, becomes one.
     Each is a tracked task under it holding the ticket, named after the ticket's summary; there's no
     folder for it (its agent works in a worktree of your repo, not the projects folder), and no work
-    item without a ticket (a to-do without one belongs in Tasks). Work shows them as cards in
+    item without a ticket, except a draft waiting for its own (see Writing the work, below; a to-do without one belongs in Tasks). Work shows them as cards in
     buckets by the ticket's status in Jira: **To do**, **In progress**, **Ready for QA** (an in-progress
     status naming QA or testing, such as Ready for QA, In QA or Testing), **Done**. Jira decides the bucket
     (moving a card between buckets would change the ticket, so that's done in Jira); drag a card up or
@@ -478,6 +478,40 @@ open PR**: the agent commits (and pushes) as the repo's own instructions say.
 
 A work item's **Start agent** shows a card to work directly in each of the project's checkouts, and
 one for a new worktree from each worktree factory, saying how many of its limit are in use.
+
+### Writing the work, and the work queue
+
+Explain what you want in a thread's (or initiative's) chat, let it explore and write up what you
+decide (notes, plans, artifacts), then have it write the **work items** that carry it out:
+
+- **The chat writes them** with the connector's `add_work_item`: a title and a **brief**, markdown its
+  agent starts from (the goal, what was decided and why, the approach, which of the thread's files and
+  artifacts to read, what's out of scope, and how to know it's done). `update_work_item` revises one as
+  the conversation goes on. Both run without asking, and only on that thread's own work items. Its rules
+  (a **Work items** section in its system prompt) say when and how, and list the ones it has. Writing the
+  first opens the thread's Work stage. The brief is the work item's **Brief for its agent** in the
+  inspector, where you can edit it too.
+- **In a Jira project they start as drafts:** a work item with no ticket yet (a dashed card, "Draft: no
+  ticket yet"). Its inspector has **Create ticket** (the usual dialog, summary and description from its
+  title and brief), or the chat creates it with `create_ticket` when you tell it to; Claude Code asks
+  you every time. Either way the ticket is linked and the card becomes an ordinary ticket card. You can
+  draft one yourself too: **Draft a work item** under Work. A thread doesn't close from Jira while a
+  draft is still open. In a project with `tickets: none` there are no drafts: the work item is its own.
+- **You mark it ready to go** when its brief (and, in a Jira project, its ticket) is right: **Ready to
+  go** among an own work item's stages, or the **Ready to go** tick under a ticket. The chat can't do it.
+  A draft can't be ready. A ready card has a brass edge, and a ticket card says "ready to go". Starting
+  its agent, however it starts, moves it to In progress.
+- **The work queue** (top of the Agents tab, while anything is ready or it's on) lists the ready work
+  items with no agent yet, in your order, each with where it would start or why it waits. **Start them by
+  itself** (also in Settings → Agents; off by default, since it spends money unattended) lets Workbench
+  start them: it looks shortly after anything changes and every half minute. Where one starts: a new
+  worktree from one of its project's worktree factories, while the factory is under its limit; a project
+  with a factory waits for room there rather than taking a checkout you may have open. A project with no
+  factory starts it directly in one of its checkouts, but only while no agent works there and nothing is
+  left uncommitted there (the queue never stashes or works on top of your changes). A start does what
+  Start agent does, moving a To Do ticket to In Progress. One that fails says why on the queue and isn't
+  tried again for ten minutes, or until the work item changes. The decision is `shared/queue.ts`; the
+  page and the server use the same one.
 
 ### Jira
 
@@ -705,8 +739,11 @@ draft swap work and start an agent on the first part":
 - `add_item` makes a folder item inside a project, initiative or thread (a thread holding one becomes
   an initiative), with a description, as a folder in the projects folder. It runs without asking: it only makes a
   folder, and Delete takes it away again.
+- `add_work_item`, `update_work_item` and `create_ticket` (a thread's or initiative's own chat only)
+  write its work items and create a draft's Jira ticket (see Writing the work, above). The first two run
+  without asking; `create_ticket` always asks.
 
-It can't edit, close or delete anything. A tool that asks always asks: Claude Code's "don't ask again"
+It can't close or delete anything, or edit anything but its own thread's work items. A tool that asks always asks: Claude Code's "don't ask again"
 can't outrank it. Claude runs `server/src/mcpShim.ts` (from the session's
 `mcp.json`), which passes each message to `POST /api/mcp/<session>` with the session's token.
 Sessions started before this existed get it the next time you Resume them.

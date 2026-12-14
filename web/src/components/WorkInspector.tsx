@@ -6,7 +6,8 @@ import { api, CLARIFICATIONS_EVENT } from '../api.ts';
 import { reportTo } from '../useAction.ts';
 import type { Clarification } from '../../../shared/ticketNotes.ts';
 import { ConfirmDialog } from './ItemDialogs.tsx';
-import type { Item } from '../../../shared/items.ts';
+import { isDraft, type Item } from '../../../shared/items.ts';
+import { CreateTicket } from './CreateTicket.tsx';
 import { useTicket } from '../jiraContext.ts';
 import { showItem } from '../route.ts';
 import { DescriptionField } from './ItemDetail.tsx';
@@ -20,16 +21,23 @@ import { EnvCard, hasBranch, useEnvironments } from '../views/EnvironmentsView.t
  */
 /** A work item of a project that tracks its own: its title, and where it stands, as you set it. */
 function OwnWork({ item, thread, onError }: { item: Item; thread: Item | null; onError: (m: string | null) => void }) {
-  const at = item.status !== 'open' ? 'done' : item.stage === 'doing' || item.stage === 'blocked' ? 'doing' : 'todo';
-  const set = (to: 'todo' | 'doing' | 'done') => void reportTo(onError)(api.updateItem(item.id, to === 'done' ? { status: 'done' } : { status: 'open', stage: to }));
+  const at = item.status !== 'open' ? 'done' : item.stage === 'doing' || item.stage === 'blocked' ? 'doing' : item.stage === 'ready' ? 'ready' : 'todo';
+  const set = (to: 'todo' | 'ready' | 'doing' | 'done') => void reportTo(onError)(api.updateItem(item.id, to === 'done' ? { status: 'done' } : { status: 'open', stage: to }));
   return (
     <section className="inspect-section work-ticket">
       <h3>Work item</h3>
       <p className="work-summary">{item.title}</p>
       <div className="own-stage" role="group" aria-label="Where it stands">
-        {(['todo', 'doing', 'done'] as const).map((s) => (
-          <button key={s} type="button" className={`btn small${at === s ? ' primary' : ''}`} aria-pressed={at === s} onClick={() => set(s)}>
-            {s === 'todo' ? 'To do' : s === 'doing' ? 'In progress' : 'Done'}
+        {(['todo', 'ready', 'doing', 'done'] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={`btn small${at === s ? ' primary' : ''}`}
+            aria-pressed={at === s}
+            title={s === 'ready' ? 'Its brief is set: the work queue may start its agent' : undefined}
+            onClick={() => set(s)}
+          >
+            {s === 'todo' ? 'To do' : s === 'ready' ? 'Ready to go' : s === 'doing' ? 'In progress' : 'Done'}
           </button>
         ))}
       </div>
@@ -46,7 +54,51 @@ function OwnWork({ item, thread, onError }: { item: Item; thread: Item | null; o
   );
 }
 
-export function WorkInspector({ item, thread, session, repos, onError }: { item: Item; thread: Item | null; session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void }) {
+/** A work item drafted before its Jira ticket (by its thread's chat, say): its brief, and Create ticket. */
+function DraftWork({ item, thread }: { item: Item; thread: Item | null }) {
+  const [creating, setCreating] = useState(false);
+  return (
+    <section className="inspect-section work-ticket">
+      <h3>Draft work item</h3>
+      <p className="work-summary">{item.title}</p>
+      <p className="muted small">
+        No Jira ticket yet: its project’s work items are tickets. Create it when the brief below is right; it can be marked ready to go once it has one.
+        {thread && (
+          <>
+            {' '}One of the work items of{' '}
+            <button type="button" className="link-btn inline" onClick={() => showItem(thread.id)}>
+              {thread.title}
+            </button>
+            .
+          </>
+        )}
+      </p>
+      {item.status === 'open' &&
+        (creating ? (
+          <CreateTicket item={item} onCancel={() => setCreating(false)} onDone={() => setCreating(false)} />
+        ) : (
+          <button type="button" className="btn small primary" title="Make its Jira ticket from its title and brief, and link it" onClick={() => setCreating(true)}>
+            Create ticket
+          </button>
+        ))}
+    </section>
+  );
+}
+
+/** Ready to go, for a work item with a Jira ticket: Jira says where it stands, you say whether it's set up. */
+function ReadyToggle({ item, started, onError }: { item: Item; started: boolean; onError: (m: string | null) => void }) {
+  if (item.status !== 'open' || started) return null;
+  const ready = item.stage === 'ready';
+  return (
+    <p className="small ready-toggle">
+      <label title="Its ticket and brief are set: the work queue may start its agent">
+        <input type="checkbox" checked={ready} onChange={() => void reportTo(onError)(api.updateItem(item.id, { stage: ready ? 'todo' : 'ready' }))} /> Ready to go
+      </label>
+    </p>
+  );
+}
+
+export function WorkInspector({ item, items, thread, session, repos, onError }: { item: Item; items: readonly Item[]; thread: Item | null; session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void }) {
   const key = keyOf(item);
   const ticket = useTicket(key);
   const link = item.links.find((l) => l.type === 'jira');
@@ -54,7 +106,9 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
   const stage = ticket && !ticket.missing ? ticketStage(ticket) : null;
   return (
     <div className="inspect work-inspect">
-      {!link ? (
+      {!link && isDraft(items, item) ? (
+        <DraftWork item={item} thread={thread} />
+      ) : !link ? (
         <OwnWork item={item} thread={thread} onError={onError} />
       ) : (
       <section className="inspect-section work-ticket">
@@ -87,6 +141,7 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
             ; the agent starts from what the {thread.kind} knows.
           </p>
         )}
+        <ReadyToggle item={item} started={session !== null} onError={onError} />
       </section>
       )}
 
@@ -95,8 +150,8 @@ export function WorkInspector({ item, thread, session, repos, onError }: { item:
       {link && <Clarifications ticketKey={key} />}
 
       <section className="inspect-section">
-        <h3>Note for agent</h3>
-        <DescriptionField key={item.id} item={item} onError={onError} rows={3} bare placeholder={link ? 'Anything the agent should know beyond the ticket and the thread' : 'Anything the agent should know beyond its title and the thread'} />
+        <h3>{item.workItem ? 'Brief for its agent' : 'Note for agent'}</h3>
+        <DescriptionField key={item.id} item={item} onError={onError} rows={item.workItem ? 8 : 3} bare placeholder={link ? 'Anything the agent should know beyond the ticket and the thread' : 'What its agent is to do, and how you’ll know it’s done'} />
       </section>
 
       {session && (

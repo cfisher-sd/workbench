@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
+  notReadyWhy,
   cleanDay,
   cleanNotes,
   cleanTitle,
@@ -61,6 +62,7 @@ interface ItemRow {
   importance: number | null;
   pinned_first: number;
   stage: string;
+  work_item: number;
   created_at: string;
   updated_at: string;
   done_at: string | null;
@@ -146,6 +148,7 @@ export class ItemStore {
       importance: r.importance,
       pinnedFirst: r.pinned_first === 1,
       stage: r.stage,
+      workItem: r.work_item === 1,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
       doneAt: r.done_at,
@@ -227,6 +230,7 @@ export class ItemStore {
       reached: null,
       setup: kind === 'project' ? defaultSetup() : null,
       stage: 'todo',
+      workItem: kind === 'task' && draft.workItem === true,
       path: null,
       files: [],
       fileInfo: {},
@@ -267,10 +271,14 @@ export class ItemStore {
     if (next.kind === 'project' && patch.importance !== undefined && patch.importance !== null) throw new ItemError(400, 'A project has no importance: its initiatives do.');
     if (patch.stage !== undefined && patch.stage !== item.stage) {
       const stage = cleanStage(patch.stage);
-      if (!stage) throw new ItemError(400, 'Stage is todo, doing or blocked.');
+      if (!stage) throw new ItemError(400, 'Stage is todo, ready, doing or blocked.');
       if (next.kind !== 'task') throw new ItemError(400, 'Only a task has a stage.');
+      if (stage === 'ready') {
+        const why = notReadyWhy(this.items, { ...next, status: patch.status ?? next.status });
+        if (why) throw new ItemError(400, why);
+      }
       next.stage = stage;
-      log.push(`Moved to ${stage === 'todo' ? 'To do' : stage === 'doing' ? 'In progress' : 'Blocked'}`);
+      log.push(stage === 'ready' ? 'Marked ready to go' : `Moved to ${stage === 'todo' ? 'To do' : stage === 'doing' ? 'In progress' : 'Blocked'}`);
     }
     if (patch.pinnedFirst !== undefined) {
       if (patch.pinnedFirst && !isFileKind(next.kind)) throw new ItemError(400, 'Only a project, initiative or thread can be pinned.');
@@ -552,8 +560,8 @@ export class ItemStore {
   private writeDb(items: Item[]): void {
     const db = this.db;
     const tasks = (list: readonly Item[]) => list.filter((i) => i.kind === 'task');
-    const values = (i: Item): [string, string, string, string, string | null, string | null, string | null, number | null, number, string, string, string, string | null, string | null, string | null, string | null, string] => [
-      i.kind, i.title, i.notes, i.status, i.parentId, i.due, i.closedBy, i.importance, i.pinnedFirst ? 1 : 0, i.stage, i.createdAt, i.updatedAt, i.doneAt, i.titleSource, i.flag?.at ?? null, i.flag?.text ?? null, JSON.stringify(i.history),
+    const values = (i: Item): [string, string, string, string, string | null, string | null, string | null, number | null, number, string, number, string, string, string | null, string | null, string | null, string | null, string] => [
+      i.kind, i.title, i.notes, i.status, i.parentId, i.due, i.closedBy, i.importance, i.pinnedFirst ? 1 : 0, i.stage, i.workItem ? 1 : 0, i.createdAt, i.updatedAt, i.doneAt, i.titleSource, i.flag?.at ?? null, i.flag?.text ?? null, JSON.stringify(i.history),
     ];
     const writeLinks = (item: Item) => {
       db.run('DELETE FROM item_links WHERE item_id = ?', item.id);
@@ -573,15 +581,15 @@ export class ItemStore {
       syncRows(tasks(this.items), tasks(items), {
         insert: (item, pos) => {
           db.run(
-            `INSERT INTO items (id, position, kind, title, notes, status, parent_id, due, closed_by, importance, pinned_first, stage, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO items (id, position, kind, title, notes, status, parent_id, due, closed_by, importance, pinned_first, stage, work_item, created_at, updated_at, done_at, title_source, flag_at, flag_text, history)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             item.id, pos, ...values(item),
           );
           writeLinks(item);
         },
         update: (item, prev, pos) => {
           db.run(
-            `UPDATE items SET position = ?, kind = ?, title = ?, notes = ?, status = ?, parent_id = ?, due = ?, closed_by = ?, importance = ?, pinned_first = ?, stage = ?, created_at = ?, updated_at = ?,
+            `UPDATE items SET position = ?, kind = ?, title = ?, notes = ?, status = ?, parent_id = ?, due = ?, closed_by = ?, importance = ?, pinned_first = ?, stage = ?, work_item = ?, created_at = ?, updated_at = ?,
              done_at = ?, title_source = ?, flag_at = ?, flag_text = ?, history = ? WHERE id = ?`,
             pos, ...values(item), item.id,
           );

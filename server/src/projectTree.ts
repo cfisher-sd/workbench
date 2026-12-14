@@ -132,6 +132,7 @@ export class ProjectTree {
       reached: kind === 'project' ? null : f.reached,
       setup: kind === 'project' ? f.setup : null,
       stage: 'todo',
+      workItem: false,
       path: rel,
       files: files.list,
       fileInfo: files.info,

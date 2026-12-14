@@ -3,9 +3,12 @@
 // start an agent session. Claude runs `mcpShim.ts`, which passes every JSON-RPC message to
 // POST /api/mcp/:sessionId with the session's token; this file answers them.
 //
-// What it can't do: change or delete an item. Adding a thread or initiative (add_item) runs without
-// asking: it only makes a folder, which Delete takes away again. Starting an agent asks you in the chat
-// first (the session's settings list it under "ask", which outranks any "don't ask again" you give).
+// What it can't do: delete an item, or change one it didn't make. Adding a thread or initiative
+// (add_item) runs without asking: it only makes a folder, which Delete takes away again. A thread's or
+// initiative's chat also writes its work items (add_work_item, update_work_item: only its own, and never
+// marking one ready, which is yours to say), also without asking. Starting an agent and creating a Jira
+// ticket ask you in the chat first (the session's settings list them under "ask", which outranks any
+// "don't ask again" you give).
 
 import type { Session } from '../../shared/agents.ts';
 import { findItems, type Proposal } from '../../shared/proposals.ts';
@@ -13,9 +16,9 @@ import { cleanClarification } from '../../shared/ticketNotes.ts';
 
 export const SERVER_NAME = 'workbench';
 /** Run without asking. */
-export const READ_TOOLS = ['find_items', 'propose_tasks', 'add_item', 'record_clarification'] as const;
+export const READ_TOOLS = ['find_items', 'propose_tasks', 'add_item', 'record_clarification', 'add_work_item', 'update_work_item'] as const;
 /** Always asked about, every time. */
-export const ASK_TOOLS = ['start_agent'] as const;
+export const ASK_TOOLS = ['start_agent', 'create_ticket'] as const;
 export const toolId = (name: string) => `mcp__${SERVER_NAME}__${name}`;
 
 export interface McpDeps {
@@ -28,6 +31,20 @@ export interface McpDeps {
   recordClarification: (session: Session, q: { question: string; answer: string }) => void;
   /** Whether the session is a chat about a project, initiative or thread, run in its folder. */
   inFolder: (session: Session) => boolean;
+  /** The thread or initiative a chat in its folder is about, whose work items it writes; else null. */
+  workHome?: (session: Session) => { id: string; title: string } | null;
+  addWorkItem?: (input: { parentId: string; title: string; brief: string }) => Promise<WorkItemInfo>;
+  updateWorkItem?: (homeId: string, id: string, patch: { title?: string; brief?: string }) => Promise<WorkItemInfo>;
+  createTicket?: (homeId: string, id: string, input: { project?: string; issueType?: string; parent?: string }) => Promise<{ key: string; url: string }>;
+}
+
+export interface WorkItemInfo {
+  id: string;
+  title: string;
+  /** Its Jira ticket, or null: a draft, until Create ticket (in a project whose work items are tickets). */
+  ticket: string | null;
+  /** Its project's work items are Jira tickets. */
+  jira: boolean;
 }
 
 const INSTRUCTIONS = `Workbench is the user's local work console. These tools see their projects, initiatives, threads and tracked tasks (projects hold initiatives; initiatives hold sub-initiatives, threads and tasks; threads hold tasks).
@@ -35,6 +52,7 @@ const INSTRUCTIONS = `Workbench is the user's local work console. These tools se
 - propose_tasks doesn't add anything: the user reviews the list on the Assistant tab and adds what they want. Propose in one batch, not one call per task. It's for tracked tasks (dates, Jira, links); simple to-dos for a project, initiative or thread go in the tasks.md in its folder instead, one \`- [ ] text\` line each.
 - add_item makes a new thread (one line of work to explore) or sub-initiative (a bigger area holding threads) under an initiative, as a folder in the projects folder. Tell the user what you made.
 - start_agent starts a Claude Code session in its own git worktree; the user confirms it first.
+- add_work_item / update_work_item (a thread's or initiative's chat): write the work items that carry it out, each a brief an agent can start from. In a Jira project each starts as a draft until it has a ticket (create_ticket, which the user confirms). The user marks them ready to go; you don't.
 - record_clarification (agents working on a Jira ticket): after the user answers a question you asked about what the ticket wants (its requirements or acceptance criteria, not how to build it), record the question and their answer. When your turn ends they're posted to the ticket as one comment, since they show where it wasn't clear.`;
 
 interface Tool {
@@ -48,7 +66,7 @@ interface Tool {
  * gets no propose_tasks: its tasks are its tasks.md, which it edits itself, and a review queue on
  * another tab only sent its tasks astray.
  */
-export function toolsFor(session: Session, repos: { name: string }[], inFolder = false): Tool[] {
+export function toolsFor(session: Session, repos: { name: string }[], inFolder = false, workHome = false): Tool[] {
   const tools: Tool[] = [
     {
       name: 'find_items',
@@ -123,6 +141,7 @@ export function toolsFor(session: Session, repos: { name: string }[], inFolder =
     });
   }
   if (inFolder) tools.splice(tools.findIndex((t) => t.name === 'propose_tasks'), 1);
+  if (workHome) tools.push(...WORK_TOOLS);
   if (session.kind === 'chat' && repos.length > 0) {
     tools.push({
       name: 'start_agent',
@@ -141,6 +160,54 @@ export function toolsFor(session: Session, repos: { name: string }[], inFolder =
   }
   return tools;
 }
+
+/** What a thread's or initiative's own chat gets for writing its work items. */
+const WORK_TOOLS: Tool[] = [
+  {
+    name: 'add_work_item',
+    description:
+      'Add a work item to this thread or initiative: one piece of the work, sized for one agent session, with a brief its agent starts from. In a project whose work items are Jira tickets it starts as a draft until its ticket is created. Runs without asking; the user marks it ready to go.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'short, starts with a verb; it becomes the ticket summary' },
+        brief: {
+          type: 'string',
+          description: 'markdown an agent with no other context can start from: the goal, what we decided and why, the approach, which files and artifacts in this folder to read, and how to know it’s done (acceptance)',
+        },
+      },
+      required: ['title', 'brief'],
+    },
+  },
+  {
+    name: 'update_work_item',
+    description: 'Change the title or brief of one of this thread’s or initiative’s work items (the brief is replaced whole). Runs without asking.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'the work item’s id' },
+        title: { type: 'string' },
+        brief: { type: 'string', description: 'the whole new brief' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'create_ticket',
+    description:
+      'Create the Jira ticket for a draft work item of this thread or initiative, from its title and brief, and link it. The user confirms first. Project, type and epic default to what the work item’s place suggests; give them only if the user said.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'the draft work item’s id' },
+        project: { type: 'string', description: 'Jira project key, like SNAP' },
+        issueType: { type: 'string', description: 'like Task, Story or Bug' },
+        parent: { type: 'string', description: 'epic key, like SNAP-12' },
+      },
+      required: ['id'],
+    },
+  },
+];
 
 type Rpc = { jsonrpc?: unknown; id?: string | number | null; method?: unknown; params?: unknown };
 type Reply = { jsonrpc: '2.0'; id: string | number | null; result?: unknown; error?: { code: number; message: string } };
@@ -166,7 +233,7 @@ export async function handleRpc(msg: unknown, session: Session, deps: McpDeps): 
     case 'ping':
       return ok({});
     case 'tools/list':
-      return ok({ tools: toolsFor(session, deps.repos(), deps.inFolder(session)) });
+      return ok({ tools: toolsFor(session, deps.repos(), deps.inFolder(session), !!deps.workHome?.(session)) });
     case 'tools/call': {
       const name = params.name;
       const args = (params.arguments && typeof params.arguments === 'object' ? params.arguments : {}) as Record<string, unknown>;
@@ -219,6 +286,29 @@ async function callTool(name: string, args: Record<string, unknown>, session: Se
         fromSessionId: session.id,
       });
       return text(`Started “${s.title}” on branch ${s.branch} in ${repo.name}. It’s on the Workbench Agents tab; its worktree is being made and Claude starts on its own.`);
+    }
+    case 'add_work_item':
+    case 'update_work_item':
+    case 'create_ticket': {
+      const home = deps.workHome?.(session);
+      if (!home || !deps.addWorkItem || !deps.updateWorkItem || !deps.createTicket) throw new Error('Only a thread’s or initiative’s own chat writes work items.');
+      const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
+      if (name === 'add_work_item') {
+        const title = str(args.title, 200);
+        const brief = str(args.brief, 20_000) ?? '';
+        if (!title) throw new Error('Give it a title.');
+        if (!brief) throw new Error('Give it a brief: what its agent is to do, and how you’ll both know it’s done.');
+        const w = await deps.addWorkItem({ parentId: home.id, title, brief });
+        return text(`Made work item “${w.title}” (id ${w.id}) on “${home.title}”${w.jira ? ': a draft until it has a Jira ticket (create_ticket, which the user confirms, or Create ticket on its card)' : ''}. The user marks it ready to go when they're happy with it.`);
+      }
+      const id = str(args.id, 100);
+      if (!id) throw new Error('Say which work item with id (from add_work_item).');
+      if (name === 'update_work_item') {
+        const w = await deps.updateWorkItem(home.id, id, { title: str(args.title, 200), brief: typeof args.brief === 'string' ? args.brief.slice(0, 20_000) : undefined });
+        return text(`Updated “${w.title}”.`);
+      }
+      const t = await deps.createTicket(home.id, id, { project: str(args.project, 20), issueType: str(args.issueType, 60), parent: str(args.parent, 30) });
+      return text(`Created ${t.key} (${t.url}) from the work item and linked it.`);
     }
     case 'record_clarification': {
       if (session.kind !== 'agent' || !session.ticket) throw new Error('Only an agent working on a Jira ticket records clarifications.');

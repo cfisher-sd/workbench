@@ -6,6 +6,7 @@ import { api } from '../api.ts';
 import { go } from '../route.ts';
 import { ago } from '../time.ts';
 import { ChangesPanel, PrChip } from '../components/ChangesPanel.tsx';
+import { WorkQueuePanel } from '../components/WorkQueue.tsx';
 // xterm.js is big: loaded only when a session's page opens.
 const TerminalPane = lazy(() => import('../components/TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
 
@@ -64,6 +65,7 @@ export function AgentsView({ sessions, settings, items, focus }: Props) {
         </div>
       )}
       {starting && repos.length > 0 && <NewSession key={starting} focus={starting} repos={repos} items={items} />}
+      {!starting && <WorkQueuePanel items={items} sessions={sessions} settings={settings} />}
       <div className="subtabs" role="tablist">
         {(['sessions', 'worktrees'] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={`subtab${view === v ? ' current' : ''}`} onClick={() => setView(v)}>

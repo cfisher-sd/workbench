@@ -27,6 +27,7 @@ export interface DataInfo {
   backups: { name: string; size: number; at: string }[];
 }
 import type { TabId } from '../../shared/types.ts';
+import type { QueueState } from '../../shared/queue.ts';
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -132,6 +133,8 @@ export const api = {
       `/api/agents/sessions/${encodeURIComponent(id)}/move-in`,
       { repoId },
     ),
+  queue: () => request<QueueState>('GET', '/api/queue'),
+  runQueue: () => request<{ started: string[] }>('POST', '/api/queue/run'),
   startTicket: (key: string) => request<{ moved: boolean; ticket: JiraTicket | null }>('POST', '/api/jira/start', { key }),
   jiraTransitions: (key: string) => request<JiraTransition[]>('GET', `/api/jira/transitions?key=${encodeURIComponent(key)}`),
   wrapUpJira: (id: string, b: { key: string; transitionId: string | null; transitionName: string | null; comment: string }) => request<WrapUp>('POST', `/api/wrapups/${encodeURIComponent(id)}/jira`, b),
@@ -181,6 +184,8 @@ export const api = {
 
 /** A window event the page fires when a ticket's clarifications change; its detail is the ticket's key. */
 export const CLARIFICATIONS_EVENT = 'workbench:clarifications';
+/** The work queue's failed starts changed: read them again. */
+export const QUEUE_EVENT = 'workbench:queue';
 
 /** Follows /api/events; EventSource reconnects by itself after a restart. */
 export function subscribe(onEvent: (e: LiveEvent) => void): () => void {

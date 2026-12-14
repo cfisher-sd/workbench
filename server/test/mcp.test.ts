@@ -66,7 +66,10 @@ describe('Workbench connector', () => {
     expect(server.env.WORKBENCH_PORT).toBe(String(PORT));
     expect(readFileSync(path.join(sessionDir, 'open.sh'), 'utf8')).toContain(`--mcp-config '${path.join(sessionDir, 'mcp.json')}'`);
     const perms = JSON.parse(readFileSync(path.join(sessionDir, 'claude-settings.json'), 'utf8')).permissions;
-    expect(perms).toEqual({ allow: ['mcp__workbench__find_items', 'mcp__workbench__propose_tasks', 'mcp__workbench__add_item', 'mcp__workbench__record_clarification'], ask: ['mcp__workbench__start_agent'] });
+    expect(perms).toEqual({
+      allow: ['mcp__workbench__find_items', 'mcp__workbench__propose_tasks', 'mcp__workbench__add_item', 'mcp__workbench__record_clarification', 'mcp__workbench__add_work_item', 'mcp__workbench__update_work_item'],
+      ask: ['mcp__workbench__start_agent', 'mcp__workbench__create_ticket'],
+    });
   });
 
   it('speaks MCP, only with the session’s token', async () => {
@@ -170,6 +173,81 @@ describe('Workbench connector', () => {
     const r = (await rpc('tools/call', { name: 'propose_tasks', arguments: { summary: 'x', tasks: [{ title: 'y' }] } })).json().result;
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toContain('tasks.md');
+    await call('POST', `/api/agents/sessions/${s.id}/close`);
+  });
+
+  /** A thread's own chat (in its folder), with a way to call its connector's tools. */
+  async function threadChat(threadId: string) {
+    const s = (await call('POST', `/api/items/${threadId}/chat`)).json();
+    const sessionDir = path.join(dir, 'data', 'sessions', s.id);
+    const token = JSON.parse(readFileSync(path.join(sessionDir, 'mcp.json'), 'utf8')).mcpServers.workbench.env.WORKBENCH_TOKEN as string;
+    const rpc = (method: string, params?: object) => built.app.inject({ method: 'POST', url: `/api/mcp/${s.id}`, headers: { ...headers, 'x-workbench-token': token }, payload: { jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) } });
+    const tool = async (name: string, args: object) => {
+      const r = (await rpc('tools/call', { name, arguments: args })).json().result;
+      return { text: r.content[0].text as string, isError: r.isError === true };
+    };
+    return { s, sessionDir, rpc, tool };
+  }
+
+  it('lets a thread’s chat write its work items, as drafts in a Jira project, and only its own', async () => {
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'Snap' })).json();
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Draft swap', parentId: proj.id })).json();
+    const other = (await call('POST', '/api/items', { kind: 'thread', title: 'Other', parentId: proj.id })).json();
+    const { s, sessionDir, rpc, tool } = await threadChat(thread.id);
+    expect(readFileSync(path.join(sessionDir, 'system.txt'), 'utf8')).toContain('## Work items');
+    const names = (await rpc('tools/list')).json().result.tools.map((t: { name: string }) => t.name);
+    expect(names).toEqual(expect.arrayContaining(['add_work_item', 'update_work_item', 'create_ticket']));
+    // A plain chat doesn't get them.
+    const plain = (await (await chat()).rpc('tools/list')).json().result.tools.map((t: { name: string }) => t.name);
+    expect(plain).not.toContain('add_work_item');
+
+    expect((await tool('add_work_item', { title: 'Swap rules' })).isError).toBe(true);
+    const r = await tool('add_work_item', { title: 'Build the swap rules', brief: '## Goal\nCards swap.' });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('a draft until it has a Jira ticket');
+    let items = (await call('GET', '/api/items')).json();
+    const w = items.find((i: { title: string }) => i.title === 'Build the swap rules');
+    expect(w).toMatchObject({ kind: 'task', parentId: thread.id, notes: '## Goal\nCards swap.', workItem: true, stage: 'todo' });
+    expect(items.find((i: { id: string }) => i.id === thread.id).reached).toBe('execution');
+
+    expect((await tool('update_work_item', { id: w.id, brief: 'Better brief' })).text).toContain('Updated');
+    items = (await call('GET', '/api/items')).json();
+    expect(items.find((i: { id: string }) => i.id === w.id).notes).toBe('Better brief');
+    // Someone else's work item, or a task that isn't one, is refused.
+    const theirs = (await call('POST', '/api/items', { kind: 'task', title: 'Theirs', parentId: other.id, workItem: true })).json();
+    expect((await tool('update_work_item', { id: theirs.id, title: 'Mine now' })).isError).toBe(true);
+
+    // A draft can't be ready, and its ticket needs Jira.
+    expect((await call('PUT', `/api/items/${w.id}`, { stage: 'ready' })).json().error).toBe('Create its Jira ticket first.');
+    const t = await tool('create_ticket', { id: w.id, project: 'SNAP' });
+    expect(t.isError).toBe(true);
+    expect(t.text).toMatch(/Jira/);
+    await call('POST', `/api/agents/sessions/${s.id}/close`);
+  });
+
+  it('marks a project’s own work item ready, and the queue starts it once it’s on', async () => {
+    const projId = (await call('GET', '/api/items')).json().find((i: { kind: string; title: string }) => i.kind === 'project' && i.title === 'Code').id;
+    await call('PUT', `/api/items/${projId}`, { setup: { tickets: 'none' } });
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Login', parentId: projId })).json();
+    const { s, tool } = await threadChat(thread.id);
+    const made = await tool('add_work_item', { title: 'Fix the login bug', brief: 'Find it and fix it.' });
+    expect(made.text).not.toContain('draft');
+    expect((await tool('create_ticket', { id: made.text.match(/id ([\w-]+)/)![1] })).text).toContain('needs no ticket');
+    const w = (await call('GET', '/api/items')).json().find((i: { title: string }) => i.title === 'Fix the login bug');
+    expect((await call('PUT', `/api/items/${w.id}`, { stage: 'ready' })).json().stage).toBe('ready');
+
+    // Off: nothing starts.
+    expect((await call('POST', '/api/queue/run')).json().started).toEqual([]);
+    const settings = (await call('GET', '/api/settings')).json();
+    await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, queue: true } });
+    expect((await call('POST', '/api/queue/run')).json().started).toEqual([w.id]);
+    await built.agents.settled();
+    const agent = (await call('GET', '/api/agents')).json().find((x: { kind: string; itemId: string }) => x.kind === 'agent' && x.itemId === w.id);
+    expect(agent).toMatchObject({ repoId: 'app', inPlace: false, status: 'ready' });
+    expect(agent.prompt).toContain('Find it and fix it.');
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === w.id).stage).toBe('doing');
+    // Started once: it's off the queue.
+    expect((await call('POST', '/api/queue/run')).json().started).toEqual([]);
     await call('POST', `/api/agents/sessions/${s.id}/close`);
   });
 

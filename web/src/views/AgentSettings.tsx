@@ -86,6 +86,10 @@ function ChatSettings({ settings, save }: { settings: Settings; save: Save }) {
           </label>
           <input type="time" aria-label="Time" value={a.dailyAt} disabled={!a.daily} onChange={(e) => e.target.value && void save({ ...settings, agents: { ...a, dailyAt: e.target.value } })} />
         </div>
+        <label htmlFor="ag-queue">Work queue</label>
+        <label className="check">
+          <input id="ag-queue" type="checkbox" checked={a.queue} onChange={(e) => void save({ ...settings, agents: { ...a, queue: e.target.checked } })} /> Start work items marked ready by themselves, as their environments come free
+        </label>
         <label htmlFor="ag-chat-mode">Permission mode</label>
         <select id="ag-chat-mode" value={a.chatPermissionMode} onChange={(e) => void save({ ...settings, agents: { ...a, chatPermissionMode: e.target.value as PermissionMode } })}>
           {MODES.map((m) => (

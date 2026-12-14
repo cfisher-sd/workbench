@@ -6,7 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Health } from '../../shared/api.ts';
 import { cleanSite, PROJECT_KEY, reviewTransition, startTransition, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
 import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
-import { localDay, pathOf, projectOf, workItemsOf, type Item } from '../../shared/items.ts';
+import { isDraft, isWorkItem, lifecycleOf, localDay, ownTickets, pathOf, projectOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, inPlaceRules, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
@@ -16,6 +16,7 @@ import { EnvStore, EnvStoreError } from './projectEnvs.ts';
 import { environmentsFromRepo, type Environment } from '../../shared/projectEnvs.ts';
 import { handleRpc } from './mcp.ts';
 import { TicketNotes } from './ticketNotes.ts';
+import { WorkQueue } from './workQueue.ts';
 import { ticketStage } from '../../shared/work.ts';
 import type { Lingering } from '../../shared/lingering.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
@@ -146,9 +147,12 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   };
   // A project renamed, moved or dropped changes where its environments are read from; set once they're up.
   let onEnvs: () => void = () => undefined;
+  // The work queue looks again after items or agents change; set once it's up.
+  let kickQueue: () => void = () => undefined;
   const items = await ItemStore.load(db, opts.projectsDir ?? path.join(opts.dataDir, 'projects'), (list) => {
     hub.publish({ type: 'items', items: list });
     onEnvs();
+    kickQueue();
     jira?.itemsChanged();
     updateTasksLight();
   });
@@ -320,6 +324,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       prsToTickets(sessions);
       freeDoneCheckouts();
       noticeClaims(sessions);
+      kickQueue();
     },
     // A turn's clarifications go to its ticket as one comment.
     turnEnded: (s) => void ticketNotes.post(s.id),
@@ -510,6 +515,25 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   // Only once the terminals still running are taken back: one whose Claude is open keeps its checkout.
   freeDone(true);
   environments.adopt();
+  // The work queue: ready work items' agents, started as their environments come free (shared/queue.ts).
+  const queue = new WorkQueue({
+    enabled: () => settings.get().agents.queue,
+    items: () => items.list(),
+    sessions: () => agents.list(),
+    repos: () => settings.get().agents.repos,
+    changes: async () => Object.fromEntries((await environments.list()).map((e) => [e.id, e.changes])),
+    start: async (item, repoId, inPlace) => {
+      const repo = agents.repo(repoId);
+      await startAgentSession({ repoId, itemId: item.id, inPlace: inPlace ? repoId : undefined, dirs: !inPlace && repo.sparse ? repo.defaultDirs : undefined });
+      // As a start from the page does: a To Do ticket moves to In Progress (failing that changes nothing else).
+      const key = item.links.flatMap((l) => (l.type === 'jira' ? [l.key] : []))[0];
+      if (key) await startTicket(key).catch((err: unknown) => app.log.warn({ err }, `The queue started ${key}, but it didn't move to In Progress`));
+    },
+    onChange: (state) => hub.publish({ type: 'queue', queue: state }),
+    log: (msg, err) => app.log.warn({ err }, msg),
+  });
+  kickQueue = () => queue.kick();
+  app.addHook('onClose', async () => queue.close());
   app.addHook('onClose', async () => agents.shutdown());
   app.addHook('onClose', async () => db.close());
 
@@ -935,6 +959,9 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
   }
   app.get('/api/agents', async () => agents.list());
+  app.get('/api/queue', async () => queue.get());
+  // Look now (the page's Start queue, or a test), instead of waiting for the next look.
+  app.post('/api/queue/run', async () => ({ started: await queue.tick() }));
   // A session for an initiative or task, or on its own. Its prompt is written here,
   // from the item's notes and linked tickets.
   type SessionBody = { inPlace?: unknown; repoId?: unknown; title?: unknown; ticket?: unknown; branch?: unknown; dirs?: unknown; itemId?: unknown; notes?: unknown };
@@ -979,6 +1006,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       prompt: (s) => sessionPrompt({ title: s.title, notes, tickets, details, links, repo: s.inPlace ? agents.repo(s.repoId) : repo, branch: s.branch, worktree: s.worktree, dirs: s.dirs, inPlace: s.inPlace }),
     });
     if (item) await items.addLink(item.id, { type: 'session', sessionId: session.id });
+    // A ready work item has started: it's in progress, and off the queue.
+    if (item && item.stage === 'ready') await items.update(item.id, { stage: 'doing' });
     return session;
   }
   app.post<{ Body: SessionBody }>('/api/agents/sessions', async (req) => startAgentSession(req.body ?? {}));
@@ -1145,11 +1174,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.post<{ Body: { key?: unknown } }>('/api/jira/start', async (req, reply) => {
     const key = typeof req.body?.key === 'string' ? req.body.key : '';
     if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return reply.code(400).send({ error: 'That isn’t a Jira key.' });
-    const known = jiraSvc.get().tickets[key];
-    if (known && known.category !== 'new') return { moved: false, ticket: known };
-    const t = startTransition(await jiraSvc.transitions(key));
-    if (!t) return reply.code(409).send({ error: `Jira has no move to In Progress for ${key} from where it is.` });
-    return { moved: true, ticket: await jiraSvc.transition(key, t.id) };
+    const r = await startTicket(key);
+    return r ?? reply.code(409).send({ error: `Jira has no move to In Progress for ${key} from where it is.` });
   });
   // A ticket's pull requests: searched for in each checkout's GitHub repo (by key in the title or branch),
   // plus its agent's, kept a couple of minutes so opening tickets doesn't keep asking GitHub.
@@ -1331,6 +1357,30 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       addItem: (i) => items.add({ kind: 'thread', title: i.title, parentId: i.parentId, notes: i.notes }),
       recordClarification: (s, q) => void ticketNotes.record(s.id, s.ticket!, q),
       inFolder: (s) => chatInFolder(s) !== null,
+      workHome: (s) => {
+        const at = chatInFolder(s);
+        return at && (at.kind === 'thread' || at.kind === 'initiative') && at.status === 'open' ? { id: at.id, title: at.title } : null;
+      },
+      addWorkItem: async ({ parentId, title, brief }) => {
+        const w = await items.add({ kind: 'task', title, parentId, notes: brief, workItem: true });
+        // Its Work stage opens with its first work item.
+        const home = items.get(parentId);
+        if (lifecycleOf(home) === 'exploration') await items.update(home.id, { reached: 'execution' }).catch(() => undefined);
+        return workInfo(w);
+      },
+      updateWorkItem: async (homeId, id, patch) => workInfo(await items.update(ownWork(homeId, id).id, { title: patch.title || undefined, notes: patch.brief })),
+      createTicket: async (homeId, id, input) => {
+        const w = ownWork(homeId, id);
+        if (!isDraft(items.list(), w)) throw new Error(w.links.some((l) => l.type === 'jira') ? 'It already has its ticket.' : 'Its project tracks its own work: it needs no ticket.');
+        const d = ticketDefaults([...pathOf(items.list(), w.id), w], jiraSvc.get().tickets);
+        const project = (input.project ?? d.project ?? '').toUpperCase();
+        if (!PROJECT_KEY.test(project)) throw new Error('Which Jira project? Ask the user and pass project, like SNAP.');
+        const parent = input.parent ? input.parent.toUpperCase() : d.parent;
+        if (parent && !TICKET_KEY.test(parent)) throw new Error('The parent must be a ticket key like SNAP-12.');
+        const ticket = await jiraSvc.create({ project, issueType: input.issueType || d.issueType, summary: w.title.slice(0, 255), description: w.notes, parent, assignToMe: true });
+        await items.addLink(w.id, { type: 'jira', key: ticket.key, url: ticket.url });
+        return { key: ticket.key, url: ticket.url };
+      },
     });
     return answer ? answer : reply.code(204).send();
   });
@@ -1442,6 +1492,21 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const at = chatItem(s);
     return at && (at.home === s.worktree || s.dirs.includes(at.home)) ? at.item : null;
   }
+  /** Moves a To Do ticket to In Progress as work starts; null if Jira has no such move from where it is. */
+  async function startTicket(key: string): Promise<{ moved: boolean; ticket: unknown } | null> {
+    const known = jiraSvc.get().tickets[key];
+    if (known && known.category !== 'new') return { moved: false, ticket: known };
+    const t = startTransition(await jiraSvc.transitions(key));
+    if (!t) return null;
+    return { moved: true, ticket: await jiraSvc.transition(key, t.id) };
+  }
+  /** A work item of the thread or initiative a chat writes them for; anything else is refused. */
+  function ownWork(homeId: string, id: string): Item {
+    const w = items.list().find((i) => i.id === id);
+    if (!w || w.parentId !== homeId || !isWorkItem(items.list(), w)) throw new Error('That isn’t one of this chat’s work items. Its id comes from add_work_item.');
+    return w;
+  }
+  const workInfo = (w: Item) => ({ id: w.id, title: w.title, ticket: w.links.flatMap((l) => (l.type === 'jira' ? [l.key] : []))[0] ?? null, jira: !ownTickets(items.list(), w) });
   /** Where an item's code is: its project's first checkout, if it's there. */
   function codeHome(item: Item): Repo | null {
     const p = projectOf(items.list(), item);
@@ -1469,6 +1534,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       links: [...item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])), ...item.artifacts.flatMap((a) => (a.url ? [{ label: a.title, url: a.url }] : []))],
       home: item.path ? items.tree.abs(item.path) : null,
       tasks: item.taskList.map((t) => ({ done: t.done, text: t.text })),
+      work: workItemsOf(all, item.id).map((w) => ({ id: w.id, title: w.title, ticket: w.links.flatMap((l) => (l.type === 'jira' ? [l.key] : []))[0] ?? null, stage: w.stage, status: w.status })),
+      jiraWork: !ownTickets(all, item),
     };
   };
   const startChat = async (b: { title?: unknown; question?: unknown; folder?: unknown; itemId?: unknown }) => {

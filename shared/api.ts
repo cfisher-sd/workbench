@@ -26,6 +26,8 @@ export interface Health {
 }
 
 /** Messages on the /api/events stream. */
+import type { QueueState } from './queue.ts';
+
 export type LiveEvent =
   | { type: 'lights'; lights: Lights }
   | { type: 'settings'; settings: Settings }
@@ -42,5 +44,7 @@ export type LiveEvent =
   | { type: 'alerts'; alerts: AlertState }
   /** A ticket's clarifications changed (one recorded, or posted to Jira): read them again. */
   | { type: 'clarifications'; ticket: string }
+  /** The work queue's failed starts changed. */
+  | { type: 'queue'; queue: QueueState }
   /** A warning just fired (or a test): pages show its banner even if their clock disagrees. */
   | { type: 'meetingWarning'; warning: MeetingWarning };

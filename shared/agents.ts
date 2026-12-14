@@ -99,10 +99,12 @@ export interface AgentSettings {
   dailyAt: string;
   /** The model Plan my day runs on: an alias like sonnet or opus. */
   planModel: string;
+  /** The work queue: start the agents of work items marked ready as their environments come free (shared/queue.ts). */
+  queue: boolean;
 }
 
 export function defaultAgentSettings(): AgentSettings {
-  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default', daily: true, dailyAt: '08:30', planModel: 'sonnet' };
+  return { repos: [], permissionMode: 'default', chatFolder: '', chatPermissionMode: 'default', daily: true, dailyAt: '08:30', planModel: 'sonnet', queue: false };
 }
 
 /** The folder a new chat starts in: the setting, else the folder holding the first repo, else null (home). */
@@ -348,6 +350,7 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     daily: typeof r.daily === 'boolean' ? r.daily : d.daily,
     dailyAt: typeof r.dailyAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.dailyAt) ? r.dailyAt : d.dailyAt,
     planModel: typeof r.planModel === 'string' && /^[a-z0-9.[\]-]{2,60}$/i.test(r.planModel) ? r.planModel : d.planModel,
+    queue: r.queue === true,
   };
 }
 
@@ -509,6 +512,10 @@ export interface ChatContext {
   home?: string | null;
   /** Its simple tasks (its folder's tasks.md) as they stand. */
   tasks?: { done: boolean; text: string }[];
+  /** A thread's or initiative's work items as they stand, for writing them (add_work_item). */
+  work?: { id: string; title: string; ticket: string | null; stage: string; status: string }[];
+  /** Its project's work items are Jira tickets (else its own). */
+  jiraWork?: boolean;
 }
 
 /** The folder under ~/.claude/projects where Claude Code keeps the conversations it had in `folder`. */
@@ -642,9 +649,35 @@ export function chatRules(c: ChatContext, folder: string, code?: { name: string;
       );
     }
   }
+  if (c.kind === 'thread' || c.kind === 'initiative') out.push('', ...workRules(c));
   if (c.kind !== 'task') out.push('', ...artifactRules(c));
   if (c.kind !== 'task') out.push('', ...taskRules(c, folder));
   return out.join('\n');
+}
+
+/**
+ * How a thread's or initiative's chat turns what we worked out into work items: briefs an agent starts
+ * from, which the user marks ready to go (and the work queue may then start).
+ */
+function workRules(c: ChatContext): string[] {
+  const work = c.work ?? [];
+  const label = (w: NonNullable<ChatContext['work']>[number]) =>
+    w.status !== 'open' ? 'done' : w.stage === 'ready' ? 'ready to go' : w.stage === 'doing' ? 'in progress' : c.jiraWork && !w.ticket ? 'draft, no ticket yet' : 'to do';
+  return [
+    `## Work items`,
+    `This ${c.kind}’s work items are the pieces of work that carry it out, each done by its own agent (a Claude Code session in the code, not this chat). Once we’ve worked something out and I want it built, write them with the workbench connector: add_work_item, one per piece an agent can finish in one session and I can review on its own.`,
+    `- Each has a short title (it becomes the ${c.jiraWork ? 'Jira ticket’s summary' : 'item’s name'}) and a brief: markdown its agent starts from with nothing else but this folder. Give the goal, what we decided and why, the approach, which files and artifacts here to read, what’s out of scope, and how to know it’s done (acceptance). Its agent also gets this ${c.kind}’s description and folder, so point at them rather than copying them.`,
+    `- Write the longer material (a plan, a design) as files here first and point the briefs at them.`,
+    `- Revise a brief with update_work_item as we change our minds; don’t make a second item for the same piece.`,
+    c.jiraWork
+      ? `- This project’s work items are Jira tickets. A new one is a draft until its ticket exists: when I say to, create it with create_ticket (I confirm each), or I press Create ticket on its card.`
+      : `- This project tracks its own work: no Jira tickets.`,
+    `- I mark a work item ready to go once I’m happy with it, and then Workbench may start its agent by itself. That’s mine to say: tell me when you think one is ready, but don’t say it is.`,
+    `- Work items aren’t tasks.md: those are my reminders; these are briefs for agents.`,
+    work.length === 0
+      ? `It has no work items yet.`
+      : `Its work items when this chat started:\n${work.map((w) => `- ${w.title} (id ${w.id}${w.ticket ? `, ${w.ticket}` : ''}): ${label(w)}`).join('\n')}`,
+  ];
 }
 
 /** How a chat records what it makes outside its folder (a published artifact, a doc), so it shows on the item. */

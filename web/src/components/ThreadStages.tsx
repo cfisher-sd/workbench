@@ -39,7 +39,8 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
   const addWork = () => {
     const title = workTitle.trim();
     if (!title) return;
-    void act(api.addItem({ kind: 'task', title, parentId: item.id }).then(() => setWorkTitle('')));
+    // In a Jira project it's a draft, a work item before its ticket.
+    void act(api.addItem({ kind: 'task', title, parentId: item.id, workItem: true }).then(() => setWorkTitle('')));
   };
   // The Concept header's +: name a new section.
   const [addingSection, setAddingSection] = useState(false);
@@ -113,7 +114,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
         <Stage stage="execution" current={stage} count={work.length} action={<HeaderAdd label={own ? 'Add a work item' : 'Add a Jira ticket'} onClick={() => (own ? setAddingWork(true) : setAddingLink('jira'))} />}>
           <WorkList item={item} items={items} sessions={sessions} onError={onError} />
           {work.length === 0 && <p className="muted small">{own ? 'The work items that carry it out, each with its own agent: + on this header adds one.' : 'The Jira tickets that carry it out, each with its own agent: + on this header adds one.'}</p>}
-          {own && (addingWork || work.length === 0) && open && (
+          {(own ? addingWork || work.length === 0 : addingWork) && open && (
             <form
               className="work-add"
               onSubmit={(e) => {
@@ -121,16 +122,23 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
                 addWork();
               }}
             >
-              <input autoFocus={addingWork} value={workTitle} placeholder="A work item: what to do" aria-label="New work item" onChange={(e) => setWorkTitle(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setAddingWork(false)} />
+              <input autoFocus={addingWork} value={workTitle} placeholder={own ? 'A work item: what to do' : 'A draft work item: what to do (its ticket comes later)'} aria-label="New work item" onChange={(e) => setWorkTitle(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setAddingWork(false)} />
               <button type="submit" className="btn small" disabled={!workTitle.trim()}>
                 Add
               </button>
             </form>
           )}
           {!own && open && !creating && (
-            <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
-              Create ticket
-            </button>
+            <div className="row-actions">
+              <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
+                Create ticket
+              </button>
+              {!addingWork && (
+                <button type="button" className="btn small" title="Write a work item now and create its ticket later (its chat can draft them too)" onClick={() => setAddingWork(true)}>
+                  Draft a work item
+                </button>
+              )}
+            </div>
           )}
           {creating && <CreateTicket item={item} onCancel={() => setCreating(false)} onDone={() => setCreating(false)} />}
         </Stage>

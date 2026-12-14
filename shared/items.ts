@@ -89,7 +89,23 @@ export function ownTickets(items: readonly Item[], item: Item | undefined): bool
  */
 export function workItemsOf(items: readonly Item[], id: string): Item[] {
   const own = ownTickets(items, items.find((i) => i.id === id));
-  return items.filter((i) => i.parentId === id && i.kind === 'task' && (own || i.links.some((l) => l.type === 'jira')));
+  return items.filter((i) => i.parentId === id && i.kind === 'task' && (own || i.workItem || i.links.some((l) => l.type === 'jira')));
+}
+
+/**
+ * A work item drafted without its Jira ticket yet, in a project whose work items are tickets: written (by
+ * a chat, say), waiting for Create ticket. It can't be ready until it has one.
+ */
+export function isDraft(items: readonly Item[], item: Item): boolean {
+  return item.kind === 'task' && !item.links.some((l) => l.type === 'jira') && !ownTickets(items, item);
+}
+
+/** Why a work item can't be marked ready, or null if it can. */
+export function notReadyWhy(items: readonly Item[], item: Item): string | null {
+  if (!isWorkItem(items, item)) return 'Only a work item can be ready.';
+  if (item.status !== 'open') return 'Reopen it first.';
+  if (isDraft(items, item)) return 'Create its Jira ticket first.';
+  return null;
 }
 
 /** A work item: a task with a Jira ticket (or any task, where the project tracks its own) under a thread or initiative. */
@@ -97,7 +113,7 @@ export function isWorkItem(items: readonly Item[], item: Item): boolean {
   if (item.kind !== 'task') return false;
   const parent = items.find((i) => i.id === item.parentId);
   if (parent?.kind !== 'thread' && parent?.kind !== 'initiative') return false;
-  return item.links.some((l) => l.type === 'jira') || ownTickets(items, parent);
+  return item.workItem || item.links.some((l) => l.type === 'jira') || ownTickets(items, parent);
 }
 
 /** What a thread or initiative shows as its stage: an initiative with no work of its own yet is a parent. */
@@ -113,9 +129,12 @@ export function stageOf(item: Pick<Item, 'kind' | 'links' | 'files'> & { reached
   return item.kind === 'initiative' && own === 'concept' ? 'parent' : own;
 }
 export type ItemStatus = 'open' | 'done' | 'dropped';
-/** Where an open task stands on its initiative's board. Done is its status, not a stage. */
-export type TaskStage = 'todo' | 'doing' | 'blocked';
-export const TASK_STAGES: readonly TaskStage[] = ['todo', 'doing', 'blocked'];
+/**
+ * Where an open task stands. Done is its status, not a stage. `ready` is a work item you've said is set
+ * up and ready to go: the work queue may start its agent (see shared/queue.ts).
+ */
+export type TaskStage = 'todo' | 'ready' | 'doing' | 'blocked';
+export const TASK_STAGES: readonly TaskStage[] = ['todo', 'ready', 'doing', 'blocked'];
 
 export type ItemLink =
   | { id: string; type: 'jira'; key: string; url: string | null }
@@ -158,6 +177,11 @@ export interface Item {
   reached: Reached | null;
   /** An open task's stage; kept while it's done, so reopening puts it back. */
   stage: TaskStage;
+  /**
+   * A tracked task made as a work item (by a chat's add_work_item, or drafted on Work), so it's one even
+   * before it has a Jira ticket; false for anything else.
+   */
+  workItem: boolean;
   /** A project's, initiative's or thread's folder, relative to the projects folder; null for a task. */
   path: string | null;
   /** The other files in a thread's folder, relative to it: notes, plans, whatever exploring produced. */
@@ -218,6 +242,8 @@ export interface ItemDraft {
   parentId?: string | null;
   due?: string | null;
   links?: LinkDraft[];
+  /** A tracked task made as a work item, ticket or not. */
+  workItem?: boolean;
 }
 
 export type ItemPatch = Partial<Pick<Item, 'kind' | 'title' | 'notes' | 'status' | 'parentId' | 'due' | 'importance' | 'pinnedFirst' | 'reached' | 'stage' | 'setup'>>;
@@ -325,6 +351,7 @@ export function normalizeItem(raw: unknown): Item | null {
     reached: r.kind !== 'task' && r.kind !== 'project' ? cleanReached(r.reached) : null,
     setup: r.kind === 'project' ? cleanSetup(r.setup) : null,
     stage: cleanStage(r.stage) ?? 'todo',
+    workItem: r.kind === 'task' && r.workItem === true,
     path: r.kind !== 'task' && typeof r.path === 'string' ? r.path : null,
     files: r.kind === 'thread' && Array.isArray(r.files) ? r.files.filter((f): f is string => typeof f === 'string') : [],
     fileInfo: r.kind === 'thread' && r.fileInfo && typeof r.fileInfo === 'object' ? (r.fileInfo as Record<string, FileInfo>) : {},
@@ -420,11 +447,11 @@ export function progress(items: readonly Item[], id: string): { done: number; to
 }
 
 export function cleanStage(v: unknown): TaskStage | null {
-  return v === 'todo' || v === 'doing' || v === 'blocked' ? v : null;
+  return v === 'todo' || v === 'ready' || v === 'doing' || v === 'blocked' ? v : null;
 }
 
 /** An initiative board's columns, in order. */
-export type BoardColumn = TaskStage | 'done';
+export type BoardColumn = Exclude<TaskStage, 'ready'> | 'done';
 export const BOARD_COLUMNS: readonly { column: BoardColumn; title: string }[] = [
   { column: 'todo', title: 'To do' },
   { column: 'doing', title: 'In progress' },
@@ -435,7 +462,7 @@ export const BOARD_COLUMNS: readonly { column: BoardColumn; title: string }[] = 
 /** The column a task sits in; null for a dropped one, which the board leaves out. */
 export function boardColumn(t: Item): BoardColumn | null {
   if (t.status === 'dropped') return null;
-  return t.status === 'done' ? 'done' : t.stage;
+  return t.status === 'done' ? 'done' : t.stage === 'ready' ? 'todo' : t.stage;
 }
 
 /** The change that moves a task into a column: Done marks it done, any other reopens it at that stage. */

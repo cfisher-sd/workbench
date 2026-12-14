@@ -202,6 +202,8 @@ const MIGRATIONS: string[] = [
   DROP TABLE work_items;
   ALTER TABLE sessions DROP COLUMN work_item_id;
   `,
+  // 16: a tracked task made as a work item, so it's one before it has a Jira ticket (a draft).
+  `ALTER TABLE items ADD COLUMN work_item INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

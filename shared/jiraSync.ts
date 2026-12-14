@@ -50,7 +50,9 @@ export function syncItems(items: readonly Item[], tickets: Readonly<Record<strin
       const open = known.filter((t) => t.category !== 'done');
       const cameBack = open.filter((t) => previous[t.key]?.category === 'done');
 
-      if (item.status === 'open' && allDone) {
+      // A draft work item still waiting for its ticket is work not done yet.
+      const drafting = (item.kind === 'thread' || item.kind === 'initiative') && workItemsOf(items, item.id).some((w) => w.status === 'open' && !jiraKeys(w).length);
+      if (item.status === 'open' && allDone && !drafting) {
         const text = keys.length === 1 ? `Closed by Jira: ${keys[0]} is done` : `Closed by Jira: all ${keys.length} tickets are done`;
         edit({ status: 'done', closedBy: 'jira', doneAt: at });
         log.push(text);

@@ -906,6 +906,20 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .bucket-doing .work-card { box-shadow: inset 3px 0 0 var(--execution); }
 .bucket-doing .work-card:hover { box-shadow: inset 3px 0 0 var(--execution), 0 6px 18px rgb(0 0 0 / 25%); }
 .work-card.dragging { opacity: 0.4; }
+/* A draft (no ticket yet) is dashed; one ready to go carries a brass edge. */
+.work-card.is-draft { border-style: dashed; }
+.work-card.is-ready { box-shadow: inset 3px 0 0 var(--brass); }
+.work-card.is-ready:hover { box-shadow: inset 3px 0 0 var(--brass), 0 6px 18px rgb(0 0 0 / 25%); }
+.ready-toggle { margin: 6px 0 0; }
+.ready-toggle label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+/* The work queue, at the top of the Agents tab. */
+.work-queue { margin-bottom: 16px; }
+.work-queue-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.work-queue-head h2 { margin: 0; font-size: 1.05em; }
+.work-queue-head label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.work-queue-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.work-queue-list p { margin: 2px 0 0; }
+.work-queue .good { color: var(--green); }
 .work-card.drop-before::before, .work-card.drop-after::after { content: ''; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 2px; background: var(--brass); }
 .work-card.drop-before::before { top: -6px; }
 .work-card.drop-after::after { bottom: -6px; }
