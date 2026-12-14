@@ -517,6 +517,14 @@ export function prRequest(s: Pick<Session, 'branch' | 'ticket'>, base: string): 
   ].join(' ');
 }
 
+/**
+ * Whether an agent holds one of a checkout's worktrees (and so counts toward its factory's limit): not
+ * one working in the checkout, parked, or failed, nor one that worked in the checkout itself and left it.
+ */
+export function holdsWorktree(s: Pick<Session, 'kind' | 'repoId' | 'inPlace' | 'parked' | 'status' | 'worktree'>, repoId: string, checkout?: string): boolean {
+  return s.kind === 'agent' && s.repoId === repoId && !s.inPlace && !s.parked && s.status !== 'failed' && (!checkout || s.worktree.replace(/\/+$/, '') !== checkout.replace(/\/+$/, ''));
+}
+
 /** Done with it: its pull request is merged, or nothing on the branch is missing from the base. */
 export function isMerged(s: Pick<Session, 'pr'>, changes: Pick<BranchChanges, 'ahead' | 'uncommitted'> | null): boolean {
   if (s.pr?.state === 'MERGED') return true;

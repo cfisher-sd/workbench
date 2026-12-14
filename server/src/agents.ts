@@ -7,7 +7,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { branchName, claudeProjectDir, cleanDirs, isValidBranch, normalizePr, prRequest, worktreePath, type Activity, type AgentSettings, type BranchChanges, type PullRequest, type Repo, type Session, type WorktreeInfo } from '../../shared/agents.ts';
+import { branchName, claudeProjectDir, cleanDirs, holdsWorktree, isValidBranch, normalizePr, prRequest, worktreePath, type Activity, type AgentSettings, type BranchChanges, type PullRequest, type Repo, type Session, type WorktreeInfo } from '../../shared/agents.ts';
 import type { Db } from './db.ts';
 import { cleanEnv } from './exec.ts';
 import { GitError, realPath, type Git } from './git.ts';
@@ -485,7 +485,8 @@ export class AgentService {
 
   /** The agents with a worktree of the checkout now. */
   worktreesOf(repoId: string): Session[] {
-    return this.sessions.filter((s) => s.kind === 'agent' && s.repoId === repoId && !s.inPlace && !s.parked && s.status !== 'failed');
+    const checkout = this.deps.settings().repos.find((r) => r.id === repoId)?.path;
+    return this.sessions.filter((s) => holdsWorktree(s, repoId, checkout));
   }
 
   /** Refuses when the checkout's factory has made as many worktrees as it may. */

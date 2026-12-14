@@ -8,7 +8,7 @@
 // changes, which the queue never does unattended). A project with a factory waits for room in it rather
 // than switching a checkout you may have open.
 
-import { workSession, type Repo, type Session } from './agents.ts';
+import { holdsWorktree, workSession, type Repo, type Session } from './agents.ts';
 import { isWorkItem, projectOf, type Item } from './items.ts';
 
 export interface QueueEntry {
@@ -49,7 +49,7 @@ export function planQueue(
     const why: string[] = [];
     let start: QueueEntry['start'] = null;
     for (const r of mine.filter((x) => x.hostsWorktrees)) {
-      const used = agents.filter((s) => s.repoId === r.id && !s.inPlace && !s.parked).length + (extraTrees.get(r.id) ?? 0);
+      const used = agents.filter((s) => holdsWorktree(s, r.id, r.path)).length + (extraTrees.get(r.id) ?? 0);
       if (r.worktreeLimit > 0 && used >= r.worktreeLimit) {
         why.push(`${r.factoryName || `${r.name}’s worktrees`} is at its limit (${used} of ${r.worktreeLimit})`);
         continue;

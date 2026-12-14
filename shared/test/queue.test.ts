@@ -13,7 +13,7 @@ function item(id: string, extra: Partial<Item> = {}): Item {
 
 const repo = (id: string, extra: Partial<Repo> = {}): Repo =>
   ({ id, name: id, path: `/code/${id}`, projectId: 'p', kind: 'web', hostsWorktrees: false, factoryName: '', worktreeLimit: 0, agentBranch: 'current', ...extra }) as Repo;
-const agent = (extra: Partial<Session>): Session => ({ id: 's', kind: 'agent', status: 'ready', inPlace: false, parked: false, terminal: false, ticket: null, title: 'T', itemId: null, createdAt: '', ...extra }) as Session;
+const agent = (extra: Partial<Session>): Session => ({ id: 's', kind: 'agent', status: 'ready', inPlace: false, parked: false, terminal: false, ticket: null, title: 'T', itemId: null, createdAt: '', worktree: '/trees/t', ...extra }) as Session;
 
 /** A project tracking its own work (tickets: none), a thread in it, and these work items under the thread. */
 function world(work: Partial<Item>[], tickets: 'none' | 'jira' = 'none'): Item[] {
@@ -72,6 +72,14 @@ describe('the work queue', () => {
     const plan = planQueue(items, [agent({ repoId: 'cube', itemId: 'other' })], [cube], { cube: 0 });
     expect(plan.map((e) => e.start)).toEqual([{ repoId: 'cube', inPlace: false }, null, null]);
     expect(plan[1]!.waiting).toBe('Cube trees is at its limit (2 of 2).');
+  });
+
+  it('doesn’t count an agent that worked in the checkout itself and left it as holding a worktree', () => {
+    const wb = repo('wb', { hostsWorktrees: true, factoryName: 'WB trees', worktreeLimit: 1 });
+    const items = world([{ stage: 'ready' }]);
+    const left = agent({ repoId: 'wb', itemId: 'old', worktree: '/code/wb' });
+    expect(planQueue(items, [left], [wb], {})[0]!.start).toEqual({ repoId: 'wb', inPlace: false });
+    expect(planQueue(items, [agent({ repoId: 'wb', itemId: 'old' })], [wb], {})[0]!.waiting).toBe('WB trees is at its limit (1 of 1).');
   });
 
   it('says so when its project has no environments', () => {
