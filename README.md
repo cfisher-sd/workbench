@@ -67,6 +67,12 @@ The power button at the bottom of the sidebar restarts Workbench: the server exi
 the LaunchAgent starts it again, and the page reloads. It only works under the LaunchAgent. Restart
 doesn't rebuild the UI yet: run `npm run build` first after web changes.
 
+Above Settings and the power button, the **server status** says how long the server has been up (point
+at it for the commit it started on). When the server's code (`server/src` or `shared`, not tests) has
+changed since it started, it reads **Server: restart** with a brass pip, and pointing at it says which
+file changed and when; it's red when the server isn't answering. It looks every 15 seconds and when the
+window comes back into focus (`GET /api/server-status`).
+
 ## Calendar
 
 Today and the next 7 days from your primary Google Calendar, read through the Calendar API every 3

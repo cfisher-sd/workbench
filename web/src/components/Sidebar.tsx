@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { span, statusTitle, type ServerStatus } from '../../../shared/serverStatus.ts';
 import { lightLevel, type Lights } from '../../../shared/lights.ts';
 import type { BannerState, Meeting } from '../../../shared/meetings.ts';
 import { TAB_LABELS } from '../../../shared/tabs.ts';
@@ -84,6 +85,7 @@ export function Sidebar({ tabs, lights, route, launchd, live, now, warning, hide
           );
         })}
       </ul>
+      <ServerStatusLine now={now} />
       <div className="sidebar-foot">
         <button
           type="button"
@@ -121,6 +123,39 @@ function ProjectLinks({ projects, shown }: { projects: readonly Item[]; shown: s
         </li>
       ))}
     </ul>
+  );
+}
+
+/** How the server stands, above Settings and Restart: up how long, with a pip when its code changed since it started. */
+function ServerStatusLine({ now }: { now: number }) {
+  const [status, setStatus] = useState<ServerStatus | null>(null);
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const look = () =>
+      api.serverStatus().then(
+        (s) => live && (setStatus(s), setDown(false)),
+        () => live && setDown(true),
+      );
+    void look();
+    const t = window.setInterval(look, 15_000);
+    window.addEventListener('focus', look);
+    return () => {
+      live = false;
+      window.clearInterval(t);
+      window.removeEventListener('focus', look);
+    };
+  }, []);
+  if (!status && !down) return null;
+  const stale = !down && !!status?.stale;
+  const title = down ? 'The server isn’t answering.' : statusTitle(status!, now);
+  return (
+    <div className={`server-status${stale ? ' is-stale' : ''}${down ? ' is-down' : ''}`} title={title} role="status">
+      <span className="server-dot" aria-hidden="true" />
+      <span className="server-label">{down ? 'Server down' : stale ? 'Server: restart' : `Server up ${span(now - Date.parse(status!.startedAt))}`}</span>
+      {stale && <span className="server-pip" aria-hidden="true" />}
+      <span className="visually-hidden">{title}</span>
+    </div>
   );
 }
 

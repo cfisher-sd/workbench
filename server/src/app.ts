@@ -1,9 +1,12 @@
 import { existsSync, statSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import type { Health } from '../../shared/api.ts';
+import { staleSince, type ServerStatus } from '../../shared/serverStatus.ts';
+import { appDir } from './paths.ts';
 import { cleanSite, PROJECT_KEY, reviewTransition, startTransition, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
 import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
 import { isDraft, isWorkItem, lifecycleOf, localDay, ownTickets, pathOf, projectOf, workItemsOf, type Item } from '../../shared/items.ts';
@@ -474,6 +477,12 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     items.close();
   });
   const startedAt = new Date().toISOString();
+  // The commit the server started on, for its status.
+  const headCommit = async () => {
+    const r = await run('git', ['rev-parse', '--short', 'HEAD'], { cwd: appDir(), timeoutMs: 5000 });
+    return r.code === 0 ? r.stdout.trim() || null : null;
+  };
+  const startCommit = headCommit();
   let testCount = 0;
 
   app.addHook('onClose', async () => hub.closeAll());
@@ -546,6 +555,25 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     launchd: opts.launchd,
     startedAt,
   }));
+
+  // The sidebar's server status: up since when, on which commit, and whether its code changed since.
+  app.get('/api/server-status', async (): Promise<ServerStatus> => {
+    const root = appDir();
+    const files: { path: string; mtimeMs: number }[] = [];
+    for (const dir of ['server/src', 'shared']) {
+      const entries = await readdir(path.join(root, dir), { recursive: true }).catch(() => [] as string[]);
+      for (const e of entries) {
+        const rel = `${dir}/${e}`;
+        if (!rel.endsWith('.ts')) continue;
+        try {
+          files.push({ path: rel, mtimeMs: statSync(path.join(root, rel)).mtimeMs });
+        } catch {
+          // Gone since the listing.
+        }
+      }
+    }
+    return { startedAt, commit: await startCommit, commitNow: await headCommit(), stale: staleSince(files, Date.parse(startedAt)) };
+  });
 
   app.get('/api/settings', async () => settings.get());
 

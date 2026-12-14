@@ -1,3 +1,4 @@
+import type { ServerStatus } from '../../shared/serverStatus.ts';
 import type { Environment, ProjectEnvironments } from '../../shared/projectEnvs.ts';
 import type { DiscardedPatch, Lingering } from '../../shared/lingering.ts';
 import type { Health, LiveEvent } from '../../shared/api.ts';
@@ -44,6 +45,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
 export const api = {
   health: () => request<Health>('GET', '/api/health'),
+  serverStatus: () => request<ServerStatus>('GET', '/api/server-status'),
   settings: () => request<Settings>('GET', '/api/settings'),
   saveSettings: (s: Settings) => request<Settings>('PUT', '/api/settings', s),
   lights: () => request<Lights>('GET', '/api/lights'),

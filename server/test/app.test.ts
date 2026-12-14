@@ -35,6 +35,15 @@ describe('security guards', () => {
     expect(r.json()).toMatchObject({ ok: true, port: PORT, launchd: false });
   });
 
+  it('says how the server stands: when it started, on which commit, and whether its code changed since', async () => {
+    const r = await built.app.inject({ method: 'GET', url: '/api/server-status', headers: { host: HOST } });
+    expect(r.statusCode).toBe(200);
+    const st = r.json();
+    expect(Date.parse(st.startedAt)).not.toBeNaN();
+    expect(st).toHaveProperty('commit');
+    expect(st).toHaveProperty('stale');
+  });
+
   it('refuses another host (DNS rebinding)', async () => {
     const r = await built.app.inject({ method: 'GET', url: '/api/health', headers: { host: `evil.test:${PORT}` } });
     expect(r.statusCode).toBe(421);
