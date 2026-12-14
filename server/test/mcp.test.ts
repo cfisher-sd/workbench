@@ -67,8 +67,8 @@ describe('Workbench connector', () => {
     expect(readFileSync(path.join(sessionDir, 'open.sh'), 'utf8')).toContain(`--mcp-config '${path.join(sessionDir, 'mcp.json')}'`);
     const perms = JSON.parse(readFileSync(path.join(sessionDir, 'claude-settings.json'), 'utf8')).permissions;
     expect(perms).toEqual({
-      allow: ['mcp__workbench__find_items', 'mcp__workbench__propose_tasks', 'mcp__workbench__add_item', 'mcp__workbench__record_clarification', 'mcp__workbench__add_work_item', 'mcp__workbench__update_work_item'],
-      ask: ['mcp__workbench__start_agent', 'mcp__workbench__create_ticket'],
+      allow: ['mcp__workbench__find_items', 'mcp__workbench__propose_tasks', 'mcp__workbench__add_item', 'mcp__workbench__record_clarification', 'mcp__workbench__add_work_item', 'mcp__workbench__update_work_item', 'mcp__workbench__update_item'],
+      ask: ['mcp__workbench__start_agent', 'mcp__workbench__create_ticket', 'mcp__workbench__mark_ready'],
     });
   });
 
@@ -222,6 +222,41 @@ describe('Workbench connector', () => {
     const t = await tool('create_ticket', { id: w.id, project: 'SNAP' });
     expect(t.isError).toBe(true);
     expect(t.text).toMatch(/Jira/);
+    await call('POST', `/api/agents/sessions/${s.id}/close`);
+  });
+
+  it('lets a project’s chat write the work of the threads inside it, and mark it ready', async () => {
+    const projId = (await call('GET', '/api/items')).json().find((i: { kind: string; title: string }) => i.kind === 'project' && i.title === 'Code').id;
+    await call('PUT', `/api/items/${projId}`, { setup: { tickets: 'none' } });
+    const parent = (await call('POST', '/api/items', { kind: 'thread', title: 'Queue test', parentId: projId })).json();
+    const leaf = (await call('POST', '/api/items', { kind: 'thread', title: 'Leaf', parentId: parent.id })).json();
+    const elsewhere = (await call('POST', '/api/items', { kind: 'project', title: 'Elsewhere' })).json();
+    const outside = (await call('POST', '/api/items', { kind: 'thread', title: 'Outside', parentId: elsewhere.id })).json();
+    const theirs = (await call('POST', '/api/items', { kind: 'task', title: 'Theirs', parentId: outside.id, workItem: true })).json();
+    const { s, sessionDir, rpc, tool } = await threadChat(projId);
+    expect(readFileSync(path.join(sessionDir, 'system.txt'), 'utf8')).toContain('From this project’s chat you write the work');
+    const names = (await rpc('tools/list')).json().result.tools.map((t: { name: string }) => t.name);
+    expect(names).toEqual(expect.arrayContaining(['add_work_item', 'update_work_item', 'update_item', 'mark_ready']));
+
+    // A project holds no work items itself: it needs a parentId, inside it.
+    expect((await tool('add_work_item', { title: 'Nowhere', brief: 'x' })).isError).toBe(true);
+    expect((await tool('add_work_item', { parentId: outside.id, title: 'Not mine', brief: 'x' })).isError).toBe(true);
+    const made = await tool('add_work_item', { parentId: leaf.id, title: 'Tidy the README', brief: 'One sentence.' });
+    expect(made.text).toContain('on “Leaf”');
+    const id = made.text.match(/id ([\w-]+)/)![1];
+    expect((await tool('update_work_item', { id, brief: 'Two sentences.' })).text).toContain('Updated');
+    expect((await tool('update_work_item', { id: theirs.id, title: 'Mine now' })).isError).toBe(true);
+
+    expect((await tool('update_item', { id: parent.id, title: 'Queue trial', description: 'Trying the queue.' })).text).toContain('Queue trial');
+    expect((await tool('update_item', { id: outside.id, title: 'Mine now' })).isError).toBe(true);
+    expect((await tool('update_item', { id, title: 'Not a thread' })).isError).toBe(true);
+
+    expect((await tool('mark_ready', { id })).text).toContain('ready to go');
+    expect((await tool('mark_ready', { id: theirs.id })).isError).toBe(true);
+    const items = (await call('GET', '/api/items')).json();
+    expect(items.find((i: { id: string }) => i.id === id)).toMatchObject({ parentId: leaf.id, notes: 'Two sentences.', stage: 'ready' });
+    expect(items.find((i: { id: string }) => i.id === parent.id)).toMatchObject({ title: 'Queue trial', notes: 'Trying the queue.' });
+    expect(items.find((i: { id: string }) => i.id === outside.id).title).toBe('Outside');
     await call('POST', `/api/agents/sessions/${s.id}/close`);
   });
 

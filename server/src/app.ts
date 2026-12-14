@@ -1359,14 +1359,16 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       inFolder: (s) => chatInFolder(s) !== null,
       workHome: (s) => {
         const at = chatInFolder(s);
-        return at && (at.kind === 'thread' || at.kind === 'initiative') && at.status === 'open' ? { id: at.id, title: at.title } : null;
+        return at && (at.kind === 'thread' || at.kind === 'initiative' || at.kind === 'project') && at.status === 'open' ? { id: at.id, title: at.title, kind: at.kind } : null;
       },
-      addWorkItem: async ({ parentId, title, brief }) => {
-        const w = await items.add({ kind: 'task', title, parentId, notes: brief, workItem: true });
+      addWorkItem: async (homeId, { parentId, title, brief }) => {
+        const on = inScope(homeId, parentId ?? homeId);
+        if (on.kind !== 'thread' && on.kind !== 'initiative') throw new Error('A work item goes on a thread or initiative: give its parentId (from find_items or add_item).');
+        if (on.status !== 'open') throw new Error(`“${on.title}” is closed.`);
+        const w = await items.add({ kind: 'task', title, parentId: on.id, notes: brief, workItem: true });
         // Its Work stage opens with its first work item.
-        const home = items.get(parentId);
-        if (lifecycleOf(home) === 'exploration') await items.update(home.id, { reached: 'execution' }).catch(() => undefined);
-        return workInfo(w);
+        if (lifecycleOf(on) === 'exploration') await items.update(on.id, { reached: 'execution' }).catch(() => undefined);
+        return { ...workInfo(w), on: on.title };
       },
       updateWorkItem: async (homeId, id, patch) => workInfo(await items.update(ownWork(homeId, id).id, { title: patch.title || undefined, notes: patch.brief })),
       createTicket: async (homeId, id, input) => {
@@ -1381,6 +1383,13 @@ export async function buildApp(opts: AppOptions): Promise<App> {
         await items.addLink(w.id, { type: 'jira', key: ticket.key, url: ticket.url });
         return { key: ticket.key, url: ticket.url };
       },
+      updateItem: async (homeId, id, patch) => {
+        const it = inScope(homeId, id);
+        if (it.kind !== 'thread' && it.kind !== 'initiative') throw new Error('update_item changes a thread or initiative; a work item changes with update_work_item.');
+        const u = await items.update(it.id, { title: patch.title || undefined, notes: patch.description });
+        return { id: u.id, title: u.title };
+      },
+      markReady: async (homeId, id) => workInfo(await items.update(ownWork(homeId, id).id, { stage: 'ready' })),
     });
     return answer ? answer : reply.code(204).send();
   });
@@ -1500,10 +1509,18 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (!t) return null;
     return { moved: true, ticket: await jiraSvc.transition(key, t.id) };
   }
-  /** A work item of the thread or initiative a chat writes them for; anything else is refused. */
+  /** The item, if it's the chat's home or inside it; anything else is refused. */
+  function inScope(homeId: string, id: string): Item {
+    const all = items.list();
+    const it = all.find((i) => i.id === id);
+    if (!it || (it.id !== homeId && !pathOf(all, it.id).some((p) => p.id === homeId))) throw new Error('That isn’t in this chat’s scope: its own item or one inside it.');
+    return it;
+  }
+  /** A work item in the scope of the project, initiative or thread a chat writes them for; anything else is refused. */
   function ownWork(homeId: string, id: string): Item {
-    const w = items.list().find((i) => i.id === id);
-    if (!w || w.parentId !== homeId || !isWorkItem(items.list(), w)) throw new Error('That isn’t one of this chat’s work items. Its id comes from add_work_item.');
+    const all = items.list();
+    const w = all.find((i) => i.id === id);
+    if (!w || !isWorkItem(all, w) || !pathOf(all, w.id).some((p) => p.id === homeId)) throw new Error('That isn’t one of the work items in this chat’s scope. Its id comes from add_work_item.');
     return w;
   }
   const workInfo = (w: Item) => ({ id: w.id, title: w.title, ticket: w.links.flatMap((l) => (l.type === 'jira' ? [l.key] : []))[0] ?? null, jira: !ownTickets(items.list(), w) });
@@ -1534,7 +1551,10 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       links: [...item.links.flatMap((l) => (l.type === 'url' ? [{ label: l.label, url: l.url }] : [])), ...item.artifacts.flatMap((a) => (a.url ? [{ label: a.title, url: a.url }] : []))],
       home: item.path ? items.tree.abs(item.path) : null,
       tasks: item.taskList.map((t) => ({ done: t.done, text: t.text })),
-      work: workItemsOf(all, item.id).map((w) => ({ id: w.id, title: w.title, ticket: w.links.flatMap((l) => (l.type === 'jira' ? [l.key] : []))[0] ?? null, stage: w.stage, status: w.status })),
+      // The work items in its scope: its own, and those of the threads and initiatives inside it.
+      work: all
+        .filter((w) => w.kind === 'task' && isWorkItem(all, w) && pathOf(all, w.id).some((p) => p.id === item.id))
+        .map((w) => ({ id: w.id, title: w.title, ticket: w.links.flatMap((l) => (l.type === 'jira' ? [l.key] : []))[0] ?? null, stage: w.stage, status: w.status, on: w.parentId === item.id ? null : (all.find((p) => p.id === w.parentId)?.title ?? null) })),
       jiraWork: !ownTickets(all, item),
     };
   };

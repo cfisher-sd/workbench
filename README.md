@@ -482,14 +482,18 @@ one for a new worktree from each worktree factory, saying how many of its limit 
 ### Writing the work, and the work queue
 
 Explain what you want in a thread's (or initiative's) chat, let it explore and write up what you
-decide (notes, plans, artifacts), then have it write the **work items** that carry it out:
+decide (notes, plans, artifacts), then have it write the **work items** that carry it out. A chat
+writes the work in its own item and everything inside it: a project's chat can shape the whole project
+from the top, making threads (`add_item`), renaming them or rewriting their descriptions
+(`update_item`), and writing and readying their work items (`add_work_item` with the thread's
+`parentId`, then `mark_ready`). An initiative's chat can do the same for the threads inside it.
 
 - **The chat writes them** with the connector's `add_work_item`: a title and a **brief**, markdown its
   agent starts from (the goal, what was decided and why, the approach, which of the thread's files and
   artifacts to read, what's out of scope, and how to know it's done). `update_work_item` revises one as
-  the conversation goes on. Both run without asking, and only on that thread's own work items. Its rules
-  (a **Work items** section in its system prompt) say when and how, and list the ones it has. Writing the
-  first opens the thread's Work stage. The brief is the work item's **Brief for its agent** in the
+  the conversation goes on. Both run without asking, and only on work items in the chat's scope. Its rules
+  (a **Work items** section in its system prompt) say when and how, and list the ones in its scope. Writing the
+  first opens that thread's Work stage. The brief is the work item's **Brief for its agent** in the
   inspector, where you can edit it too.
 - **In a Jira project they start as drafts:** a work item with no ticket yet (a dashed card, "Draft: no
   ticket yet"). Its inspector has **Create ticket** (the usual dialog, summary and description from its
@@ -497,9 +501,10 @@ decide (notes, plans, artifacts), then have it write the **work items** that car
   you every time. Either way the ticket is linked and the card becomes an ordinary ticket card. You can
   draft one yourself too: **Draft a work item** under Work. A thread doesn't close from Jira while a
   draft is still open. In a project with `tickets: none` there are no drafts: the work item is its own.
-- **You mark it ready to go** when its brief (and, in a Jira project, its ticket) is right: **Ready to
-  go** among an own work item's stages, or the **Ready to go** tick under a ticket. The chat can't do it.
-  A draft can't be ready. A ready card has a brass edge, and a ticket card says "ready to go". Starting
+- **It's marked ready to go** when its brief (and, in a Jira project, its ticket) is right: by you,
+  with **Ready to go** among an own work item's stages or the **Ready to go** tick under a ticket, or by
+  the chat with `mark_ready` when you ask it to, which Claude Code asks you to confirm every time (ready
+  is what lets the queue start an agent unattended). A draft can't be ready. A ready card has a brass edge, and a ticket card says "ready to go". Starting
   its agent, however it starts, moves it to In progress.
 - **The work queue** (top of the Agents tab, while anything is ready or it's on) lists the ready work
   items with no agent yet, in your order, each with where it would start or why it waits. **Start them by
@@ -739,11 +744,13 @@ draft swap work and start an agent on the first part":
 - `add_item` makes a folder item inside a project, initiative or thread (a thread holding one becomes
   an initiative), with a description, as a folder in the projects folder. It runs without asking: it only makes a
   folder, and Delete takes it away again.
-- `add_work_item`, `update_work_item` and `create_ticket` (a thread's or initiative's own chat only)
-  write its work items and create a draft's Jira ticket (see Writing the work, above). The first two run
-  without asking; `create_ticket` always asks.
+- `add_work_item`, `update_work_item`, `update_item`, `create_ticket` and `mark_ready` (a project's,
+  initiative's or thread's own chat only, on its own item and what's inside it) write work items, rename
+  or redescribe threads and initiatives, create a draft's Jira ticket and mark a work item ready to go
+  (see Writing the work, above). The first three run without asking; `create_ticket` and `mark_ready`
+  always ask.
 
-It can't close or delete anything, or edit anything but its own thread's work items. A tool that asks always asks: Claude Code's "don't ask again"
+It can't close, move or delete anything, or edit anything outside its chat's item and what's inside it. A tool that asks always asks: Claude Code's "don't ask again"
 can't outrank it. Claude runs `server/src/mcpShim.ts` (from the session's
 `mcp.json`), which passes each message to `POST /api/mcp/<session>` with the session's token.
 Sessions started before this existed get it the next time you Resume them.

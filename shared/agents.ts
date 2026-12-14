@@ -512,8 +512,8 @@ export interface ChatContext {
   home?: string | null;
   /** Its simple tasks (its folder's tasks.md) as they stand. */
   tasks?: { done: boolean; text: string }[];
-  /** A thread's or initiative's work items as they stand, for writing them (add_work_item). */
-  work?: { id: string; title: string; ticket: string | null; stage: string; status: string }[];
+  /** The work items in its scope as they stand (its own, and those of what's inside it; `on` names the thread or initiative another is on), for writing them (add_work_item). */
+  work?: { id: string; title: string; ticket: string | null; stage: string; status: string; on?: string | null }[];
   /** Its project's work items are Jira tickets (else its own). */
   jiraWork?: boolean;
 }
@@ -649,15 +649,16 @@ export function chatRules(c: ChatContext, folder: string, code?: { name: string;
       );
     }
   }
-  if (c.kind === 'thread' || c.kind === 'initiative') out.push('', ...workRules(c));
+  if (c.kind === 'thread' || c.kind === 'initiative' || c.kind === 'project') out.push('', ...workRules(c));
   if (c.kind !== 'task') out.push('', ...artifactRules(c));
   if (c.kind !== 'task') out.push('', ...taskRules(c, folder));
   return out.join('\n');
 }
 
 /**
- * How a thread's or initiative's chat turns what we worked out into work items: briefs an agent starts
- * from, which the user marks ready to go (and the work queue may then start).
+ * How a project's, initiative's or thread's chat turns what we worked out into work items: briefs an
+ * agent starts from, marked ready to go (by the chat, with the user's yes, or by the user), after which
+ * the work queue may start them. A chat writes the work in its own item and in everything inside it.
  */
 function workRules(c: ChatContext): string[] {
   const work = c.work ?? [];
@@ -665,18 +666,21 @@ function workRules(c: ChatContext): string[] {
     w.status !== 'open' ? 'done' : w.stage === 'ready' ? 'ready to go' : w.stage === 'doing' ? 'in progress' : c.jiraWork && !w.ticket ? 'draft, no ticket yet' : 'to do';
   return [
     `## Work items`,
-    `This ${c.kind}’s work items are the pieces of work that carry it out, each done by its own agent (a Claude Code session in the code, not this chat). Once we’ve worked something out and I want it built, write them with the workbench connector: add_work_item, one per piece an agent can finish in one session and I can review on its own.`,
+    `Work items are the pieces of work that carry out a thread or initiative, each done by its own agent (a Claude Code session in the code, not this chat). Once we’ve worked something out and I want it built, write them with the workbench connector: add_work_item, one per piece an agent can finish in one session and I can review on its own.`,
+    c.kind === 'project'
+      ? `- From this project’s chat you write the work of any thread or initiative in it: give add_work_item its parentId (make the thread first with add_item if it’s new). update_item renames a thread or initiative or rewrites its description.`
+      : `- They go on this ${c.kind} by default. You can also write them for a thread or initiative inside it (add_work_item’s parentId), and rename or redescribe those with update_item.`,
     `- Each has a short title (it becomes the ${c.jiraWork ? 'Jira ticket’s summary' : 'item’s name'}) and a brief: markdown its agent starts from with nothing else but this folder. Give the goal, what we decided and why, the approach, which files and artifacts here to read, what’s out of scope, and how to know it’s done (acceptance). Its agent also gets this ${c.kind}’s description and folder, so point at them rather than copying them.`,
     `- Write the longer material (a plan, a design) as files here first and point the briefs at them.`,
     `- Revise a brief with update_work_item as we change our minds; don’t make a second item for the same piece.`,
     c.jiraWork
       ? `- This project’s work items are Jira tickets. A new one is a draft until its ticket exists: when I say to, create it with create_ticket (I confirm each), or I press Create ticket on its card.`
       : `- This project tracks its own work: no Jira tickets.`,
-    `- I mark a work item ready to go once I’m happy with it, and then Workbench may start its agent by itself. That’s mine to say: tell me when you think one is ready, but don’t say it is.`,
+    `- Ready to go means Workbench may start its agent by itself (when its work queue is on). Mark one ready with mark_ready when I ask you to; I confirm each. Don’t mark one ready that I haven’t asked for, and a draft without its ticket can’t be.`,
     `- Work items aren’t tasks.md: those are my reminders; these are briefs for agents.`,
     work.length === 0
-      ? `It has no work items yet.`
-      : `Its work items when this chat started:\n${work.map((w) => `- ${w.title} (id ${w.id}${w.ticket ? `, ${w.ticket}` : ''}): ${label(w)}`).join('\n')}`,
+      ? `There are no work items in it yet.`
+      : `Its work items when this chat started:\n${work.map((w) => `- ${w.title} (id ${w.id}${w.ticket ? `, ${w.ticket}` : ''}${w.on ? `, on “${w.on}”` : ''}): ${label(w)}`).join('\n')}`,
   ];
 }
 
