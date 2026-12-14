@@ -47,16 +47,27 @@ const { app } = await buildApp({
 
 /** Restarts without the LaunchAgent: the copy outlives this process and whatever started it, logging to server.log. */
 async function respawn(): Promise<void> {
-  await app.close().catch((err: unknown) => console.error('Closing before the restart failed', err));
+  await shut();
   const log = openSync(path.join(DATA, 'server.log'), 'a');
   const child = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { cwd: process.cwd(), env: process.env, detached: true, stdio: ['ignore', log, log] });
   child.unref();
   process.exit(0);
 }
 
+/**
+ * Closes the server, waiting at most a second and a half: the page's event stream and terminals never end
+ * by themselves, and a server still waiting on them answers nothing yet keeps the page attached to it.
+ * The port is free as soon as closing starts.
+ */
+async function shut(): Promise<void> {
+  const closed = app.close().catch((err: unknown) => console.error('Closing failed', err));
+  await Promise.race([closed, new Promise((r) => setTimeout(r, 1500))]);
+  app.server.closeAllConnections();
+}
+
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {
-    void app.close().then(() => process.exit(0));
+    void shut().then(() => process.exit(0));
   });
 }
 
