@@ -84,8 +84,8 @@ export function Sidebar({ tabs, lights, route, live, now, warning, hideWarning, 
           );
         })}
       </ul>
-      <ServerButton now={now} />
       <div className="sidebar-foot">
+        <ServerButton now={now} />
         <button
           type="button"
           className={`icon-btn${route.kind === 'settings' ? ' current' : ''}`}
