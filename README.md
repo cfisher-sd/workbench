@@ -488,7 +488,8 @@ Notes, if you like.
   on origin's base, runs the checkout's `test` command, pushes to the base (`git push origin HEAD:main`),
   and calls `finish_work`. That checks nothing on its branch is missing from origin's base and nothing
   is left uncommitted (else it says what and changes nothing), marks the work item done, fast-forwards
-  the checkout when it's on the base and git can do it without touching anyone's edits, then closes the
+  the checkout when it's on the base and git can do it without touching anyone's edits (rebuilding the
+  page when that's Workbench's own checkout and the page's code changed, so a reload shows it), then closes the
   session and removes the worktree and branch. If the tests won't pass it doesn't push; it stops and says
   why, and the work item stays in progress. Your chats in the checkout never hold it up, and several
   work items run side by side, up to the limit. Without `land`, a work item's agent still starts

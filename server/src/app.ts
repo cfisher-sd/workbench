@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,6 +73,10 @@ export interface AppOptions {
   exit?: () => void;
   /** Whether the server code on disk loads, null if so (else why not): checked before a restart, and when it's stale. */
   checkCode?: () => Promise<string | null>;
+  /** Workbench's own checkout (default: where it runs from), whose page is rebuilt when landed work changes it. */
+  selfDir?: string;
+  /** Rebuilds the page Workbench serves (default: npm run build in its checkout). Tests pass a fake. */
+  buildWeb?: () => Promise<void>;
   logger?: boolean;
   /** Opens a folder in Finder. Tests pass a fake. */
   openFolder?: (dir: string) => Promise<void>;
@@ -1401,6 +1405,19 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     return proposals.apply(req.params.id, picks);
   });
   app.post<{ Params: { id: string } }>('/api/proposals/:id/dismiss', async (req) => proposals.dismiss(req.params.id));
+  const buildWeb =
+    opts.buildWeb ??
+    (async () => {
+      const r = await run('npm', ['run', 'build'], { cwd: appDir(), timeoutMs: 5 * 60_000 });
+      if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split('\n').slice(-3).join(' '));
+    });
+  const realpathOr = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
   /** A work item's agent in a worktree whose factory lands its own work: its repo and item, else null. */
   const landsItself = (s: Session): { repo: Repo; item: Item } | null => {
     if (s.kind !== 'agent' || s.inPlace || s.parked || s.status !== 'ready' || !s.itemId) return null;
@@ -1429,8 +1446,17 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     let caughtUp = '';
     const on = (await git.git(repo.path, ['branch', '--show-current']).catch(() => '')).trim();
     if (on === repo.base) {
+      const before = (await git.git(repo.path, ['rev-parse', 'HEAD']).catch(() => '')).trim();
       const r = await git.git(repo.path, ['merge', '--ff-only', '--quiet', `origin/${repo.base}`]).then(() => true, () => false);
       caughtUp = r ? ` My ${repo.name} checkout is caught up with it.` : ` My ${repo.name} checkout couldn’t fast-forward to it (it has commits or edits in the way), so it’ll catch up when I pull.`;
+      // Workbench's own checkout: the page it serves is built, so landed page code needs a build to show.
+      if (r && before && realpathOr(repo.path) === realpathOr(opts.selfDir ?? appDir())) {
+        const changed = (await git.git(repo.path, ['diff', '--name-only', before, 'HEAD', '--', 'web', 'shared']).catch(() => '')).trim();
+        if (changed) {
+          caughtUp += ' Its page is being rebuilt; reload to see it.';
+          void buildWeb().catch((err: unknown) => app.log.warn({ err }, 'Couldn’t rebuild the page after landed work'));
+        }
+      }
     }
     setTimeout(() => {
       agents.finish(s.id).catch((err: unknown) => app.log.warn({ err }, `Couldn’t close “${s.title}” after it finished`));

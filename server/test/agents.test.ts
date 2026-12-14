@@ -19,6 +19,7 @@ let host: string;
 let built: App;
 let fakeClaude: string;
 let fakeGh: string;
+let builds = 0;
 const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => built.app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
 
@@ -68,7 +69,9 @@ beforeEach(async () => {
     ].join('\n'),
     { mode: 0o755 },
   );
-  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: fakeGh, claudeProjects: path.join(dir, 'claude-projects') });
+  builds = 0;
+  // The test checkout stands in for Workbench's own, whose page landed work rebuilds.
+  built = await buildApp({ port: PORT, dataDir: path.join(dir, 'data'), secrets: new MemorySecrets(), webDist: path.join(dir, 'none'), launchd: false, claudeBin: fakeClaude, ghBin: fakeGh, claudeProjects: path.join(dir, 'claude-projects'), selfDir: host, buildWeb: async () => void builds++ });
   const settings = (await call('GET', '/api/settings')).json();
   await call('PUT', '/api/settings', { ...settings, agents: { ...settings.agents, permissionMode: 'auto' } });
   await useRepos(call, [repo()]);
@@ -401,7 +404,10 @@ describe('sessions', () => {
 
     // Not landed: a commit only on its branch.
     writeFileSync(path.join(s.worktree, 'Backend', 'a.cs'), 'footer\n');
-    git(s.worktree, 'commit', '-qam', 'footers');
+    mkdirSync(path.join(s.worktree, 'web'));
+    writeFileSync(path.join(s.worktree, 'web', 'page.ts'), 'footer\n');
+    git(s.worktree, 'add', '-A');
+    git(s.worktree, 'commit', '-qm', 'footers');
     const early = await finish();
     expect(early.isError).toBe(true);
     expect(early.content[0]!.text).toMatch(/Not landed yet: 1 commit is on your branch but not on origin\/main/);
@@ -414,6 +420,9 @@ describe('sessions', () => {
     expect(done.isError).toBeFalsy();
     expect(done.content[0]!.text).toContain('is marked done');
     expect(done.content[0]!.text).toContain('caught up');
+    // It changed the page's code in Workbench's own checkout, so the page is rebuilt.
+    expect(done.content[0]!.text).toContain('Its page is being rebuilt');
+    expect(builds).toBe(1);
     expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === work.id).status).toBe('done');
     expect(readFileSync(path.join(host, 'Backend', 'a.cs'), 'utf8')).toBe('footer\n');
     await until(() => !built.agents.list().some((x) => x.id === s.id), 8000);
