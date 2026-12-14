@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Session } from '../../../shared/agents.ts';
+import { holdsWorktree, type Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
 import { factories, hardEnvs, type Environment, type Factory, type HardEnv } from '../../../shared/projectEnvs.ts';
 import { api } from '../api.ts';
@@ -155,8 +155,8 @@ function HoldersNow({ e, sessions }: { e: HardEnv; sessions: readonly Session[] 
 
 /** The worktrees a factory has made, a tile each: its agent, branch, PR, and its server and tests (its card, opened in place). */
 function FactoryNow({ f, list, sessions }: { f: Factory; list: Environment[]; sessions: readonly Session[] }) {
-  void list;
-  const made = sessions.filter((s) => s.kind === 'agent' && s.repoId === f.from && !s.inPlace && !s.parked && s.status !== 'failed');
+  const from = hardEnvs(list).find((h) => h.id === f.from);
+  const made = sessions.filter((s) => holdsWorktree(s, f.from, from?.path));
   const { envs, act } = useEnvironments();
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -249,8 +249,8 @@ export function EnvironmentPanels({ project, envs, sessions, onOpen, onEdit }: {
             const info = live?.find((x) => x.id === e.id) ?? null;
             const lines: ReactNode[] = [];
             if (e.type === 'worktrees') {
-              const made = sessions.filter((s) => s.kind === 'agent' && s.repoId === e.from && !s.inPlace && !s.parked && s.status !== 'failed');
               const from = hardEnvs(envs).find((h) => h.id === e.from);
+              const made = sessions.filter((s) => holdsWorktree(s, e.from, from?.path));
               if (!e.name.includes(from?.name ?? e.from)) lines.push(`Of ${from?.name ?? e.from}`);
               lines.push(
                 <>

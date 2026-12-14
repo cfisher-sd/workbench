@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { ConfirmDialog, Dialog } from './ItemDialogs.tsx';
 import { LingeringPanel } from './Lingering.tsx';
 import { sparseSummary } from '../../../shared/environments.ts';
-import type { Repo, Session } from '../../../shared/agents.ts';
+import { holdsWorktree, type Repo, type Session } from '../../../shared/agents.ts';
 import type { Item } from '../../../shared/items.ts';
 import { api } from '../api.ts';
 import { useAction } from '../useAction.ts';
@@ -195,7 +195,7 @@ function StartChoices({ item, repos, project, sessions, busy, error, last, start
   const [editing, setEditing] = useState(false);
   const direct = project ? repos.filter((r) => r.projectId === project.id) : [];
   const trees = direct.filter((r) => r.hostsWorktrees);
-  const inWorktrees = (r: Repo) => sessions.filter((x) => x.kind === 'agent' && x.repoId === r.id && !x.inPlace && !x.parked && x.status !== 'failed').length;
+  const inWorktrees = (r: Repo) => sessions.filter((x) => holdsWorktree(x, r.id, r.path)).length;
   // An agent already working in a checkout has it: one at a time.
   const holder = (r: Repo) => sessions.find((x) => x.kind === 'agent' && x.inPlace && x.repoId === r.id && x.status !== 'failed') ?? null;
   // A checkout taken by another ticket's agent: asked now whether that one's done (its PR from GitHub,

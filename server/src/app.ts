@@ -12,7 +12,7 @@ import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSor
 import { isDraft, isWorkItem, lifecycleOf, localDay, ownTickets, pathOf, projectOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
-import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, inPlaceRules, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
+import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, holdsWorktree, inPlaceRules, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
 import { jiraKeyOf, publishedArtifact } from '../../shared/artifacts.ts';
 import { AgentError, AgentService, agentsSignal } from './agents.ts';
 import { EnvStore, EnvStoreError } from './projectEnvs.ts';
@@ -497,7 +497,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     terms,
     repos: () => settings.get().agents.repos,
     // Each agent's worktree, while it has one: an environment of its own, to run its server or tests in.
-    worktrees: () => agents.list().flatMap((s) => (s.kind === 'agent' && !s.inPlace && !s.parked && s.status === 'ready' && s.worktree ? [{ id: s.id, name: s.ticket ?? s.title, path: s.worktree, repoId: s.repoId }] : [])),
+    worktrees: () => agents.list().flatMap((s) => (s.status === 'ready' && s.worktree && holdsWorktree(s, s.repoId, settings.get().agents.repos.find((r) => r.id === s.repoId)?.path) ? [{ id: s.id, name: s.ticket ?? s.title, path: s.worktree, repoId: s.repoId }] : [])),
     settleMs: opts.settleMs,
   });
   // A restart for changes waits while the agent working in that checkout is mid-turn.

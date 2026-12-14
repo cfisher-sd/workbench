@@ -374,6 +374,8 @@ describe('sessions', () => {
     expect(built.agents.get(s.id).inPlace).toBe(true);
     await closeClaude(s.id);
     expect(built.agents.get(s.id)).toMatchObject({ inPlace: false, parked: false, activityNote: 'Left cube2: its work item is done.' });
+    // It worked in the checkout itself, so leaving it holds no worktree: no environment of its own.
+    expect((await call('GET', '/api/environments')).json().map((e: { id: string }) => e.id)).not.toContain(`wt-${s.id}`);
   });
 
   it('runs a work item unattended in a worktree that lands its own work, and finishes it: done, closed, worktree gone', async () => {
