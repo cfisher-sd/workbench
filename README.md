@@ -301,7 +301,8 @@ files, so it doesn't move a thread along.
     Each is a tracked task under it holding the ticket, named after the ticket's summary; there's no
     folder for it (its agent works in a worktree of your repo, not the projects folder), and no work
     item without a ticket, except a draft waiting for its own (see Writing the work, below; a to-do without one belongs in Tasks). Work shows them as cards in
-    buckets by the ticket's status in Jira: **To do**, **In progress**, **Ready for QA** (an in-progress
+    buckets by the ticket's status in Jira: **To do**, **Ready to go** (still To do in Jira, but marked
+    ready to go: see Writing the work, below), **In progress**, **Ready for QA** (an in-progress
     status naming QA or testing, such as Ready for QA, In QA or Testing), **Done**. Jira decides the bucket
     (moving a card between buckets would change the ticket, so that's done in Jira); drag a card up or
     down within its bucket to put them in your order (a line shows where). Each card shows the summary,
@@ -545,7 +546,7 @@ from the top, making threads (`add_item`), renaming them or rewriting their desc
 - **It's marked ready to go** when its brief (and, in a Jira project, its ticket) is right: by you,
   with **Ready to go** among an own work item's stages or the **Ready to go** tick under a ticket, or by
   the chat with `mark_ready` when you ask it to, which Claude Code asks you to confirm every time (ready
-  is what lets the queue start an agent unattended). A draft can't be ready. A ready card has a brass edge, and a ticket card says "ready to go". Starting
+  is what lets the queue start an agent unattended). A draft can't be ready. A ready card sits in Work's **Ready to go** bucket (brass), between To do and In progress, with a brass edge. Starting
   its agent, however it starts, moves it to In progress.
 - **Each project has its own work queue.** It's on with `queue: true` at the top of the project's
   `environments.md` (or **Work queue on** in its environments dialog; off by default, since it spends

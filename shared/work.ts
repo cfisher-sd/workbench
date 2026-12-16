@@ -1,12 +1,15 @@
-// A thread's work items in buckets by their Jira status: To do, In progress, Ready for QA, Done. Jira
-// decides the bucket; you decide the order within one (kept as the tasks' order among their siblings).
+// A thread's work items in buckets by their Jira status: To do, Ready to go, In progress, Ready for QA,
+// Done. Jira decides the bucket, except that a To do one you've marked ready to go (its brief is set, so
+// the work queue may start it) sits in Ready to go; you decide the order within one (kept as the tasks'
+// order among their siblings).
 
 import type { JiraTicket } from './jira.ts';
 import type { Item } from './items.ts';
 
-export type WorkBucket = 'todo' | 'doing' | 'qa' | 'done';
+export type WorkBucket = 'todo' | 'ready' | 'doing' | 'qa' | 'done';
 export const WORK_BUCKETS: readonly { bucket: WorkBucket; title: string }[] = [
   { bucket: 'todo', title: 'To do' },
+  { bucket: 'ready', title: 'Ready to go' },
   { bucket: 'doing', title: 'In progress' },
   { bucket: 'qa', title: 'Ready for QA' },
   { bucket: 'done', title: 'Done' },
@@ -24,15 +27,19 @@ export function ticketStage(t: Pick<JiraTicket, 'status' | 'category'>): 'review
   return null;
 }
 
-/** Where a work item goes: by its ticket's status, else (Jira not heard from) by its own status. */
+/**
+ * Where a work item goes: by its ticket's status, else (Jira not heard from) by its own status. One not
+ * yet started (its ticket To do, or its own stage) that's marked ready to go goes in Ready to go.
+ */
 export function workBucket(item: Pick<Item, 'status'> & Partial<Pick<Item, 'stage'>>, ticket: Pick<JiraTicket, 'status' | 'category' | 'missing'> | undefined): WorkBucket {
   if (ticket && !ticket.missing) {
     if (ticket.category === 'done') return 'done';
-    if (ticket.category === 'new') return 'todo';
+    if (ticket.category === 'new') return item.status === 'open' && item.stage === 'ready' ? 'ready' : 'todo';
     return ticketStage(ticket) === 'qa' ? 'qa' : 'doing';
   }
   // Its own (no ticket): where you put it.
   if (item.status !== 'open') return 'done';
+  if (item.stage === 'ready') return 'ready';
   return item.stage === 'doing' || item.stage === 'blocked' ? 'doing' : 'todo';
 }
 

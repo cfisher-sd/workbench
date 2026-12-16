@@ -9,6 +9,16 @@ describe('work buckets', () => {
     expect(workBucket({ status: 'open', stage: 'todo' }, undefined)).toBe('todo');
     expect(workBucket({ status: 'open', stage: 'doing' }, undefined)).toBe('doing');
     expect(workBucket({ status: 'done', stage: 'doing' }, undefined)).toBe('done');
+    expect(workBucket({ status: 'open', stage: 'ready' }, undefined)).toBe('ready');
+    expect(workBucket({ status: 'done', stage: 'ready' }, undefined)).toBe('done');
+  });
+  it('puts a ticket still to do that’s marked ready to go in Ready to go', () => {
+    const todo = { status: 'To Do', category: 'new', missing: false } as const;
+    expect(workBucket({ status: 'open', stage: 'ready' }, todo)).toBe('ready');
+    expect(workBucket({ status: 'open', stage: 'todo' }, todo)).toBe('todo');
+    // Jira's ahead of the tick: started, it's in progress.
+    expect(workBucket({ status: 'open', stage: 'ready' }, { status: 'In Progress', category: 'indeterminate', missing: false })).toBe('doing');
+    expect(workBucket({ status: 'open', stage: 'ready' }, { status: 'Done', category: 'done', missing: false })).toBe('done');
   });
   it('buckets by the ticket’s status, else its own', () => {
     expect(workBucket({ status: 'open' }, { status: 'To Do', category: 'new', missing: false })).toBe('todo');

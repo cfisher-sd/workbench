@@ -938,6 +938,7 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-card.dragging { opacity: 0.4; }
 /* A draft (no ticket yet) is dashed; one ready to go carries a brass edge. */
 .work-card.is-draft { border-style: dashed; }
+.bucket-ready .work-bucket-head { color: var(--brass); }
 .work-card.is-ready { box-shadow: inset 3px 0 0 var(--brass); }
 .work-card.is-ready:hover { box-shadow: inset 3px 0 0 var(--brass), 0 6px 18px rgb(0 0 0 / 25%); }
 .ready-toggle { margin: 6px 0 0; }

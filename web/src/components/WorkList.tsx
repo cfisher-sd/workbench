@@ -20,7 +20,8 @@ const AGENT_LABEL: Record<ChatLight, string> = {
 
 /**
  * A thread's or initiative's Work: its work items as cards, one per Jira ticket, in buckets by the
- * ticket's status (To do, In progress, Done). Jira decides the bucket; drag a card within its bucket to
+ * ticket's status (To do, Ready to go, In progress, Ready for QA, Done). Jira decides the bucket, except that one
+ * still To do that's marked ready to go sits in Ready to go; drag a card within its bucket to
  * put them in your order. Each card shows the ticket's summary, then its type (a Bug's in red), key, status and assignee (and its
  * PR), with a dot for what its agent is doing; pressing one opens it, with its own agent. × takes it off
  * (the ticket stays in Jira).
@@ -145,7 +146,7 @@ function WorkCard({
     ? ['Draft: no ticket yet', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ')
     : own
       ? [w.status === 'open' ? OWN_STAGE[w.stage] : 'Done', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ')
-      : [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', ready ? 'ready to go' : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
+      : [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
   return (
     <li
       className={`work-card${w.status !== 'open' ? ' is-done' : ''}${draft ? ' is-draft' : ''}${ready ? ' is-ready' : ''}${dragging ? ' dragging' : ''}${line ? ` drop-${line}` : ''}`}
