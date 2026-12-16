@@ -961,6 +961,10 @@ textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: 
 .work-card:hover .work-title { color: var(--execution); }
 .work-card.is-done .work-title, .bucket-done .work-title { color: var(--muted); text-decoration: line-through; }
 .work-card .chat-dot { flex: none; margin: 0; }
+.work-go { flex: none; padding: 3px 12px; border: 1px solid var(--brass-dim); border-radius: 999px; background: none; color: var(--brass); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.12s, color 0.12s, border-color 0.12s; }
+.work-go:hover { border-color: var(--brass); background: rgb(217 164 65 / 15%); }
+.work-go.is-on { border-color: var(--brass); background: var(--brass); color: var(--panel-2); }
+.work-go.is-on:hover { background: var(--brass-dim); border-color: var(--brass-dim); color: var(--text); }
 .work-card:hover .work-remove, .work-remove:focus-visible { opacity: 1; }
 .work-slot { cursor: default; }
 .work-slot:hover { color: inherit; background: none; }

@@ -308,7 +308,8 @@ files, so it doesn't move a thread along.
     down within its bucket to put them in your order (a line shows where). Each card shows the summary,
     then its type as an icon (a **Bug** is a red bug; its name on hover; as in the inspector and the Jira inbox), key · status ·
     assignee (and its PR), with a dot for what its agent is doing, and lifts when you
-    point at it; × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
+    point at it; **Go** on a To do card marks it ready to go without opening it (a Ready to go card's
+    **Ready** takes it back); × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
     breadcrumbs end in its key; Escape goes back to the thread): its ticket, a note for the agent, and the
     agent's branch and PR. While the ticket is in review (a status naming review or PR, such as Ready For
     Review or In PR) or in QA, a panel under the ticket links its pull requests: found on GitHub with `gh`
@@ -544,7 +545,8 @@ from the top, making threads (`add_item`), renaming them or rewriting their desc
   draft one yourself too: **Draft a work item** under Work. A thread doesn't close from Jira while a
   draft is still open. In a project with `tickets: none` there are no drafts: the work item is its own.
 - **It's marked ready to go** when its brief (and, in a Jira project, its ticket) is right: by you,
-  with **Ready to go** among an own work item's stages or the **Ready to go** tick under a ticket, or by
+  with **Go** on its card in Work (no need to open it; a ready card's **Ready** takes it back to To do),
+  **Ready to go** among an own work item's stages or the **Ready to go** tick under a ticket, or by
   the chat with `mark_ready` when you ask it to, which Claude Code asks you to confirm every time (ready
   is what lets the queue start an agent unattended). A draft can't be ready. A ready card sits in Work's **Ready to go** bucket (brass), between To do and In progress, with a brass edge. Starting
   its agent, however it starts, moves it to In progress.
