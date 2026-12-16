@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
-import type { Session } from '../../../shared/agents.ts';
+import type { Repo, Session } from '../../../shared/agents.ts';
 import { pathOf, type Item } from '../../../shared/items.ts';
 import { LOOSE } from '../../../shared/projects.ts';
 import { go } from '../route.ts';
@@ -15,7 +15,7 @@ import { QueueButton } from './WorkQueue.tsx';
  * sits apart at the right end and opens the project's queue view (`queueOpen`: it's open, so Escape
  * goes back to the project).
  */
-export function Breadcrumbs({ items, at, sessions = [], queueOpen = false }: { items: readonly Item[]; at?: Item | null; sessions?: readonly Session[]; queueOpen?: boolean }) {
+export function Breadcrumbs({ items, at, sessions = [], repos = [], queueOpen = false }: { items: readonly Item[]; at?: Item | null; sessions?: readonly Session[]; repos?: readonly Repo[]; queueOpen?: boolean }) {
   const [menu, setMenu] = useState<{ item: Item; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<Item | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -71,7 +71,7 @@ export function Breadcrumbs({ items, at, sessions = [], queueOpen = false }: { i
           );
         })}
       </ol>
-      {project && <QueueButton project={project} items={items} sessions={sessions} open={queueOpen} />}
+      {project && <QueueButton project={project} items={items} sessions={sessions} repos={repos} open={queueOpen} />}
       {menu && <RowMenu x={menu.x} y={menu.y} label={`${menu.item.title}: actions`} entries={[{ label: 'Rename…', run: () => setRenaming(menu.item) }]} close={closeMenu} />}
       {renaming && <RenameDialog item={renaming} close={() => setRenaming(null)} />}
     </nav>

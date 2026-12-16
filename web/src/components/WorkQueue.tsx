@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Repo, Session } from '../../../shared/agents.ts';
 import { projectOf, type Item } from '../../../shared/items.ts';
 import { factories, type Environment } from '../../../shared/projectEnvs.ts';
-import { planQueue, queueConfigs, queuePlaceStatuses, readyItems, type ProjectQueueState, type QueueEntry, type QueueState } from '../../../shared/queue.ts';
+import { planQueue, queueConfigs, queuePlaceStatuses, queueStranded, readyItems, type ProjectQueueState, type QueueEntry, type QueueState } from '../../../shared/queue.ts';
 import type { Settings } from '../../../shared/settings.ts';
 import { api, QUEUE_EVENT } from '../api.ts';
 import { showItem, showQueue } from '../route.ts';
@@ -31,6 +31,14 @@ function queueOf(state: QueueState, projectId: string): ProjectQueueState {
 function readyIn(items: readonly Item[], sessions: readonly Session[], projectId: string): Item[] {
   return readyItems(items, sessions).filter((i) => projectOf(items, i)?.id === projectId);
 }
+
+/** The red pip a queue that's on but has no environment it can use shows wherever it shows. */
+function StrandedPip() {
+  return <span className="queue-pip bad" aria-hidden="true" />;
+}
+
+const STRANDED = 'On, but it has nothing to start work in';
+const TICK_ONE = 'Tick “Used by the work queue” on a checkout or worktree factory in the project’s environments (Edit, beside Environments in its inspector).';
 
 const label = (i: Item) => (keyOf(i) !== i.title ? `${keyOf(i)} · ${i.title}` : i.title);
 
@@ -63,6 +71,7 @@ export function WorkQueuePanel({ items, sessions, settings }: { items: readonly 
       {[...groups].map(([projectId, entries]) => {
         const project = items.find((i) => i.id === projectId);
         const q = state.projects[projectId];
+        const stranded = !!q && queueStranded(q, repos, projectId);
         return (
           <div key={projectId || 'none'} className="work-queue-project">
             <h3>
@@ -73,8 +82,14 @@ export function WorkQueuePanel({ items, sessions, settings }: { items: readonly 
               ) : (
                 'No project'
               )}{' '}
-              <span className={`small ${q?.on ? 'good' : 'muted'}`}>{q?.on ? 'Queue on' : 'Queue off'}</span>
+              {stranded && <StrandedPip />}
+              <span className={`small ${stranded ? 'error' : q?.on ? 'good' : 'muted'}`}>{q?.on ? 'Queue on' : 'Queue off'}</span>
             </h3>
+            {stranded && (
+              <p className="small error">
+                {STRANDED}: every ready item waits. {TICK_ONE}
+              </p>
+            )}
             {entries.length === 0 ? (
               <p className="muted small">Nothing ready. Mark a work item ready to go (in its inspector) once its brief is set, and it waits here for an environment.</p>
             ) : (
@@ -120,19 +135,27 @@ export function ProjectQueuePanel({ project, items, sessions, repos }: { project
   const places = queuePlaceStatuses(q, repos, sessions, {});
   const running = new Set(places.flatMap((p) => p.agents.map((a) => a.id))).size;
   const failed = Object.keys(q.errors).length;
+  const stranded = queueStranded(q, repos, project.id);
   return (
     <section className="inspect-section">
       <button type="button" className="env-panel queue-panel" onClick={() => showQueue(project.id)} title={`Open ${project.title}’s work queue`}>
         <span className="env-panel-head">
           <strong>Work queue</strong>
-          <span className={`queue-state${q.on ? ' on' : ''}`}>{q.on ? 'On' : 'Off'}</span>
+          <span className={`queue-state${q.on ? ' on' : ''}${stranded ? ' bad' : ''}`}>
+            {stranded && <StrandedPip />}
+            {q.on ? 'On' : 'Off'}
+          </span>
         </span>
         <span className="env-panel-body">
           <span className="env-panel-line">
             <strong>{ready}</strong> ready · <strong>{running}</strong> running
             {failed > 0 && <span className="error"> · {failed} failed to start</span>}
           </span>
-          <span className="env-panel-line muted">{places.length > 0 ? `Uses ${places.map((p) => p.name).join(', ')}` : 'No environment opted in'}</span>
+          {stranded ? (
+            <span className="env-panel-line error">No environment to use: nothing can start. Tick “Used by the work queue” on one.</span>
+          ) : (
+            <span className="env-panel-line muted">{places.length > 0 ? `Uses ${places.map((p) => p.name).join(', ')}` : 'No environment opted in'}</span>
+          )}
         </span>
       </button>
     </section>
@@ -161,6 +184,7 @@ export function QueueInspector({ project, items, sessions, repos, back, openEnv 
   const places = queuePlaceStatuses(q, repos, sessions, changes);
   const plan = planQueue(items, sessions, repos, changes, queueConfigs(state)).filter((e) => projectOf(items, e.item)?.id === project.id);
   const failed = Object.entries(q.errors);
+  const stranded = queueStranded(q, repos, project.id);
   const now = Date.now();
   const itemTitle = (id: string, fallback: string) => {
     const i = items.find((x) => x.id === id);
@@ -196,11 +220,14 @@ export function QueueInspector({ project, items, sessions, repos, back, openEnv 
         <div className="env-inspect-head">
           <h2>Work queue</h2>
           <label className="check queue-switch" title="Start this project’s work items marked ready by themselves, in the environments it uses, as they come free">
-            <input type="checkbox" checked={q.on} disabled={busy} onChange={() => void flip()} /> {q.on ? 'On' : 'Off'}
+            <input type="checkbox" checked={q.on} disabled={busy} onChange={() => void flip()} /> {stranded && <StrandedPip />}
+            {q.on ? 'On' : 'Off'}
           </label>
         </div>
-        <p className="muted small">
-          {q.on ? 'It starts each work item you mark ready, in your order, in the first environment below that’s free.' : 'Off: nothing starts by itself. Switch it on to start work items marked ready as the environments below come free.'}
+        <p className={stranded ? 'error small' : 'muted small'}>
+          {stranded
+            ? `${STRANDED}: none of the environments it uses can take work, so every ready item waits. ${TICK_ONE}`
+            : q.on ? 'It starts each work item you mark ready, in your order, in the first environment below that’s free.' : 'Off: nothing starts by itself. Switch it on to start work items marked ready as the environments below come free.'}
         </p>
         {error && <p className="error small">{error}</p>}
       </section>
@@ -324,16 +351,18 @@ export function QueueInspector({ project, items, sessions, repos, back, openEnv 
 
 /**
  * The Work queue button at the right end of a project's crumb bar: its ready count when anything is
- * ready, a pip while its queue is on. It opens the project's queue view (or, there, goes back).
+ * ready, a green pip while its queue is on (a big red one while it's on with no environment it can use). It opens the project's queue view (or, there, goes back).
  */
-export function QueueButton({ project, items, sessions, open }: { project: Item; items: readonly Item[]; sessions: readonly Session[]; open: boolean }) {
+export function QueueButton({ project, items, sessions, repos, open }: { project: Item; items: readonly Item[]; sessions: readonly Session[]; repos: readonly Repo[]; open: boolean }) {
   const { state } = useQueueState();
-  const on = queueOf(state, project.id).on;
+  const q = queueOf(state, project.id);
+  const on = q.on;
+  const stranded = queueStranded(q, repos, project.id);
   const ready = readyIn(items, sessions, project.id).length;
-  const title = `${project.title}’s work queue: ${on ? 'on' : 'off'}, ${ready} ready`;
+  const title = `${project.title}’s work queue: ${stranded ? 'on, but it has no environment to start work in' : on ? 'on' : 'off'}, ${ready} ready`;
   return (
     <button type="button" className={`queue-btn${open ? ' active' : ''}`} aria-pressed={open} title={title} aria-label={title} onClick={() => (open ? showItem(project.id) : showQueue(project.id))}>
-      {on && <span className="queue-pip" aria-hidden="true" />}
+      {stranded ? <StrandedPip /> : on && <span className="queue-pip" aria-hidden="true" />}
       Work queue
       {ready > 0 && <span className="badge queue-count">{ready}</span>}
     </button>

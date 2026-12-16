@@ -557,7 +557,12 @@ from the top, making threads (`add_item`), renaming them or rewriting their desc
   left it is still open there, and nothing is left uncommitted there (the queue never stashes or works
   on top of your changes), so a checkout your chats edit is better left out, and a factory that lands
   its work opted in instead. An item whose project's queue is off, or that has no environment opted in,
-  says so where it waits. A start does what Start agent does, moving a To Do ticket to In Progress. One
+  says so where it waits. Switching a queue on doesn't pick an environment for it, and Workbench
+  doesn't tick one for you: a queue that's on with no environment it can use (one of the project's own,
+  and a checkout used in place or a factory that makes worktrees; `usablePlaces` in `shared/queue.ts`)
+  can never start anything, so it shows a big red pip wherever the queue shows (the Work queue button,
+  the inspector's Work queue panel, the queue view and the Agents tab's card) with a line saying it has
+  nothing to start work in and to tick **Used by the work queue** on an environment. Off, it shows none. A start does what Start agent does, moving a To Do ticket to In Progress. One
   that fails says why and isn't tried again for ten minutes, or until the work item changes. The
   decision is `shared/queue.ts`; the page and the server use the same one. `GET /api/queue` gives each
   project's queue (on or off, the environments it uses, failed starts, and its recent starts since
@@ -574,7 +579,8 @@ from the top, making threads (`add_item`), renaming them or rewriting their desc
   `#/projects/<projectId>/queue`.
 - **The Work queue button** sits at the right end of the crumb bar on any page inside a project, apart
   from the crumbs (not on the Projects list or under No project): "Work queue", with the number ready
-  when any is, and a green pip while the queue is on. It opens the project with its queue view; pressed
+  when any is, and a green pip while the queue is on (a big red one while it's on with no environment
+  it can use). It opens the project with its queue view; pressed
   again, it goes back to the project.
 - **The Work queue card** (top of the Agents tab, while anything is ready or any queue is on) lists the
   ready work items by project, each project with whether its queue is on and a link to its queue view,

@@ -66,10 +66,7 @@ export function planQueue(
       wait('Its project’s work queue is off.');
       continue;
     }
-    const places = queue.places.flatMap((p) => {
-      const repo = repos.find((r) => r.id === p.repoId && r.projectId === project.id);
-      return repo && (p.inPlace || repo.hostsWorktrees) ? [{ ...p, repo }] : [];
-    });
+    const places = usablePlaces(queue, repos, project.id);
     if (places.length === 0) {
       wait('None of its project’s environments is used by the work queue.');
       continue;
@@ -105,6 +102,23 @@ export function planQueue(
     out.push({ item, start, waiting: start ? null : `${capitalize(why.join('; '))}.` });
   }
   return out;
+}
+
+/**
+ * The places a project's queue can really start work in, in order, each with its environment: one of
+ * the project's own, and either a checkout used in place or one that hosts worktrees. A place ticked
+ * but gone, or a factory that makes no worktrees, doesn't count.
+ */
+export function usablePlaces(config: QueueConfig, repos: readonly Repo[], projectId: string): (QueuePlace & { repo: Repo })[] {
+  return config.places.flatMap((p) => {
+    const repo = repos.find((r) => r.id === p.repoId && r.projectId === projectId);
+    return repo && (p.inPlace || repo.hostsWorktrees) ? [{ ...p, repo }] : [];
+  });
+}
+
+/** A queue that's on but can never start anything: none of the places it uses is usable. */
+export function queueStranded(config: QueueConfig, repos: readonly Repo[], projectId: string): boolean {
+  return config.on && usablePlaces(config, repos, projectId).length === 0;
 }
 
 function capitalize(s: string): string {

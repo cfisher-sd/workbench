@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Repo, Session } from '../agents.ts';
 import { isDraft, notReadyWhy, workItemsOf, type Item } from '../items.ts';
-import { planQueue, queuePlaceStatuses, readyItems } from '../queue.ts';
+import { planQueue, queuePlaceStatuses, queueStranded, readyItems, usablePlaces } from '../queue.ts';
 
 function item(id: string, extra: Partial<Item> = {}): Item {
   return {
@@ -141,5 +141,22 @@ describe('where a project’s queue may start, now', () => {
     const changes = { app: 2, lib: 0 };
     const st = queuePlaceStatuses(cfg(['app', true], ['lib', true]), repos, [], changes);
     expect(st.find((s) => s.free)?.repoId).toBe(planQueue(items, [], repos, changes, on(['app', true], ['lib', true]))[0]!.start?.repoId);
+  });
+});
+
+describe('a queue with nothing to start work in', () => {
+  const cfg = (on: boolean, ...places: [string, boolean][]) => ({ on, places: places.map(([repoId, inPlace]) => ({ repoId, inPlace })) });
+  const repos = [repo('app'), repo('trees', { hostsWorktrees: true }), repo('x', { projectId: 'other' })];
+
+  it('counts only the project’s own checkouts used in place and factories that make worktrees', () => {
+    const places = usablePlaces(cfg(true, ['app', false], ['gone', true], ['x', true], ['trees', false], ['app', true]), repos, 'p');
+    expect(places.map((p) => [p.repoId, p.inPlace])).toEqual([['trees', false], ['app', true]]);
+  });
+
+  it('is stranded only while on with no usable place', () => {
+    expect(queueStranded(cfg(true), repos, 'p')).toBe(true);
+    expect(queueStranded(cfg(true, ['app', false], ['x', true]), repos, 'p')).toBe(true);
+    expect(queueStranded(cfg(false), repos, 'p')).toBe(false);
+    expect(queueStranded(cfg(true, ['app', true]), repos, 'p')).toBe(false);
   });
 });

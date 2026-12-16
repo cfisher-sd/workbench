@@ -73,7 +73,7 @@ function ProjectPage({ project, target, queue, items, sessions, repos }: { proje
   const at = selected ?? project;
   return (
     <section className="page project-page">
-      <Breadcrumbs items={items} at={at} sessions={sessions} queueOpen={queue} />
+      <Breadcrumbs items={items} at={at} sessions={sessions} repos={repos} queueOpen={queue} />
       <ProjectExplorer project={project} selected={selected && selected.id !== project?.id ? selected : null} items={items} sessions={sessions} repos={repos} queueOpen={queue} />
     </section>
   );
