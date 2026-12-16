@@ -334,8 +334,13 @@ describe('sessions', () => {
     expect(refused.statusCode).toBe(409);
     expect(refused.json().error).toBe('SNAP-12’s Claude still runs in cube2, though it left. Close it first.');
     await closeClaude(s.id);
+    // A chat open in the checkout (a project's chat runs where its code is) doesn't keep it.
+    const chat = (await call('POST', '/api/agents/chats', { folder: host, question: 'Where does it stand?' })).json();
+    await until(() => built.agents.get(chat.id).terminal === true);
     expect((await next()).statusCode).toBe(200);
     await built.agents.settled();
+    await call('POST', `/api/agents/sessions/${chat.id}/close`);
+    await until(() => built.agents.get(chat.id).terminal === false);
   });
 
   it('keeps a checkout’s own branch for an agent there when it says so, one at a time', async () => {

@@ -372,7 +372,8 @@ export class AgentService {
     const there = realPath(place.path);
     return this.deps.terms.live().flatMap(({ id, meta }) => {
       const s = this.sessions.find((x) => x.id === id);
-      if (!s) return [];
+      // Only agents: a chat runs where the code is by design (a project's or thread's chat in its code home).
+      if (!s || s.kind !== 'agent') return [];
       // One started before terminals kept their folder: a parked agent's ran where it was parked from.
       const cwd = meta.cwd ?? (s.parked ? this.repo(s.repoId).path : s.worktree);
       return realPath(cwd) === there ? [s] : [];
