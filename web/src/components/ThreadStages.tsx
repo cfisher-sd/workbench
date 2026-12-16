@@ -20,7 +20,7 @@ import { LinkChips } from './LinkChips.tsx';
  * A thread or initiative in its stages, each holding what that stage produces: concept its description,
  * then an initiative's children (unfolded); exploration its artifacts (web links included) and files,
  * newest first; work its Jira tickets (work items, each with its own agent). Exploration and execution are hidden until opened: Explore
- * opens exploration, and Work opens execution (exploration with it), with or without exploring first. The stage it's in starts unfolded; an initiative with
+ * opens exploration, and Work opens execution (exploration with it), with or without exploring first; either leaves the Concept unfolded. The stage it's in starts unfolded; an initiative with
  * nothing of its own yet is a Parent, shown on its children.
  */
 export function ThreadStages({ item, items, sessions, onError, openFile }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
@@ -49,6 +49,13 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
   const open = item.status === 'open';
   // How far it's opened: Exploration shows from 1, Execution from 2 (Explore opens 1, Work 2).
   const reached = stage === 'execution' ? 2 : stage === 'exploration' ? 1 : 0;
+  // Explore or Work pressed here: the stages remount on the new stage, and the Concept stays unfolded
+  // rather than folding away (this state lives above that remount).
+  const [conceptKept, setConceptKept] = useState<string | null>(null);
+  const openStage = (reachedNow: 'exploration' | 'execution') => {
+    setConceptKept(item.id);
+    void act(api.updateItem(item.id, { reached: reachedNow }));
+  };
 
   return (
     <div className="stages" key={stage}>
@@ -56,7 +63,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
         stage="concept"
         current={stage}
         count={item.notes.trim() ? null : 0}
-        open={stage === 'parent'}
+        open={stage === 'parent' || conceptKept === item.id}
         action={
           <HeaderAdd label="Add a section" onClick={() => setAddingSection(true)} />
         }
@@ -147,7 +154,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
       {open && reached < 2 && (
         <div className="stage-next">
           {reached === 0 && (
-            <button type="button" className="btn small" title="Open its exploration: artifacts, notes and files" onClick={() => void act(api.updateItem(item.id, { reached: 'exploration' }))}>
+            <button type="button" className="btn small" title="Open its exploration: artifacts, notes and files" onClick={() => openStage('exploration')}>
               Explore
             </button>
           )}
@@ -155,7 +162,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
             type="button"
             className="btn small"
             title={own ? 'Open its Work: the work items that carry it out' : 'Open its Work: the Jira tickets that carry it out'}
-            onClick={() => void act(api.updateItem(item.id, { reached: 'execution' }))}
+            onClick={() => openStage('execution')}
           >
             Work
           </button>

@@ -291,7 +291,7 @@ files, so it doesn't move a thread along.
     included, **+** on its header adding one in a dialog, and its files, newest first, a markdown file by its first
     heading with its name and when it changed under it) and **Work** (its work items, below) stay hidden
     until you open them: **Explore** opens exploration and **Work** opens work (and exploration with
-    it), so a thread can go straight from its concept to work without exploring it first. How far it's opened is kept as `stage:` (`exploration` or
+    it), so a thread can go straight from its concept to work without exploring it first; either leaves the concept unfolded, as it was. How far it's opened is kept as `stage:` (`exploration` or
     `execution`) in its `about.md`. A stage also shows by itself once it has what it holds: a chat, an
     artifact or a file opens exploration, a ticket opens work. A description alone doesn't: that's the
     concept.
