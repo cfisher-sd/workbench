@@ -117,8 +117,13 @@ describe('items API', () => {
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
     const t = (await call('POST', '/api/items', { kind: 'thread', title: 'T', parentId: proj.id })).json();
     expect(t.reached).toBeNull();
-    expect((await call('PUT', `/api/items/${t.id}`, { reached: 'execution' })).statusCode).toBe(400);
     expect((await call('PUT', `/api/items/${t.id}`, { reached: 'exploration' })).json().reached).toBe('exploration');
+    expect((await call('PUT', `/api/items/${t.id}`, { reached: 'execution' })).json().reached).toBe('execution');
+  });
+
+  it('opens a thread’s work without exploring it first', async () => {
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
+    const t = (await call('POST', '/api/items', { kind: 'thread', title: 'T', parentId: proj.id })).json();
     expect((await call('PUT', `/api/items/${t.id}`, { reached: 'execution' })).json().reached).toBe('execution');
   });
 

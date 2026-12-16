@@ -289,7 +289,6 @@ export class ItemStore {
       if (!reached) throw new ItemError(400, 'Open exploration or execution.');
       if (next.kind !== 'thread' && next.kind !== 'initiative') throw new ItemError(400, 'Only a thread or initiative has stages to open.');
       const now = lifecycleOf(item);
-      if (reached === 'execution' && now === 'concept') throw new ItemError(400, 'Explore it before you work on it.');
       if (now === 'execution' || (now === 'exploration' && reached === 'exploration')) throw new ItemError(400, 'It’s already there.');
       next.reached = reached;
       log.push(reached === 'exploration' ? 'Opened exploration' : 'Opened work');
@@ -473,7 +472,7 @@ export class ItemStore {
     return this.get(id);
   }
 
-  /** Its Work stage opened, without asking for exploration first: it has a ticket now. */
+  /** Its Work stage opened: it has a ticket now. */
   private async openWork(id: string): Promise<void> {
     const item = this.get(id);
     if (item.reached === 'execution') return;

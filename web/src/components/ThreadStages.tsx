@@ -20,7 +20,7 @@ import { LinkChips } from './LinkChips.tsx';
  * A thread or initiative in its stages, each holding what that stage produces: concept its description,
  * then an initiative's children (unfolded); exploration its artifacts (web links included) and files,
  * newest first; work its Jira tickets (work items, each with its own agent). Exploration and execution are hidden until opened: Explore
- * opens exploration, and then Work opens execution. The stage it's in starts unfolded; an initiative with
+ * opens exploration, and Work opens execution (exploration with it), with or without exploring first. The stage it's in starts unfolded; an initiative with
  * nothing of its own yet is a Parent, shown on its children.
  */
 export function ThreadStages({ item, items, sessions, onError, openFile }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
@@ -47,7 +47,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
   // Exploration's or Execution's +: a dialog for a web link or a Jira ticket.
   const [addingLink, setAddingLink] = useState<'web' | 'jira' | null>(null);
   const open = item.status === 'open';
-  // How far it's opened: Exploration shows from 1, Execution from 2 (Explore, then Work).
+  // How far it's opened: Exploration shows from 1, Execution from 2 (Explore opens 1, Work 2).
   const reached = stage === 'execution' ? 2 : stage === 'exploration' ? 1 : 0;
 
   return (
@@ -154,13 +154,11 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
           <button
             type="button"
             className="btn small"
-            disabled={reached === 0}
-            title={reached === 0 ? 'Explore it first' : own ? 'Open its Work: the work items that carry it out' : 'Open its Work: the Jira tickets that carry it out'}
+            title={own ? 'Open its Work: the work items that carry it out' : 'Open its Work: the Jira tickets that carry it out'}
             onClick={() => void act(api.updateItem(item.id, { reached: 'execution' }))}
           >
             Work
           </button>
-          {reached === 0 && <span className="muted small">Explore it before you work on it.</span>}
         </div>
       )}
       {addingLink && (
