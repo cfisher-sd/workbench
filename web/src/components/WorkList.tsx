@@ -25,7 +25,8 @@ const AGENT_LABEL: Record<ChatLight, string> = {
  * put them in your order. Each card shows the ticket's summary, then its type (a Bug's in red), key, status and assignee (and its
  * PR), with a dot for what its agent is doing; pressing one opens it, with its own agent. Go marks one not yet
  * started ready to go (and, pressed again on a ready one, takes it back) without opening it. × takes it off
- * (the ticket stays in Jira).
+ * (the ticket stays in Jira). While there's only one, it's shown as one panel instead (see WorkSolo); a
+ * second brings the buckets.
  */
 export function WorkList({ item, items, sessions, onError }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void }) {
   const tickets = useContext(JiraTickets);
@@ -44,6 +45,23 @@ export function WorkList({ item, items, sessions, onError }: { item: Item; items
     setOver(null);
     if (delta !== 0) void reportTo(onError)(api.moveItem(dragging.id, delta));
   };
+
+  const confirm = removing && (
+    <ConfirmDialog title={`Take ${keyOf(removing)} off “${item.title}”?`} yes="Take it off" close={() => setRemoving(null)} confirm={() => reportTo(onError)(api.deleteItem(removing.id))}>
+      <p className="muted small">{hasTicket(removing) ? 'The ticket stays in Jira; the agent session, if it has one, stays on the Agents tab.' : 'It’s deleted; the agent session, if it has one, stays on the Agents tab.'}</p>
+    </ConfirmDialog>
+  );
+
+  // Only one: it's the thread's work, shown as one panel; a second brings the buckets.
+  if (work.length === 1) {
+    const w = work[0]!;
+    return (
+      <>
+        <WorkSolo w={w} items={items} bucket={bucketOf(w)} session={workSession(sessions, w.id)} onError={onError} remove={() => setRemoving(w)} />
+        {confirm}
+      </>
+    );
+  }
 
   return (
     <div className="work-buckets">
@@ -93,11 +111,7 @@ export function WorkList({ item, items, sessions, onError }: { item: Item; items
           </section>
         );
       })}
-      {removing && (
-        <ConfirmDialog title={`Take ${keyOf(removing)} off “${item.title}”?`} yes="Take it off" close={() => setRemoving(null)} confirm={() => reportTo(onError)(api.deleteItem(removing.id))}>
-          <p className="muted small">{hasTicket(removing) ? 'The ticket stays in Jira; the agent session, if it has one, stays on the Agents tab.' : 'It’s deleted; the agent session, if it has one, stays on the Agents tab.'}</p>
-        </ConfirmDialog>
-      )}
+      {confirm}
     </div>
   );
 }
@@ -113,6 +127,80 @@ const OWN_STAGE = { todo: 'To do', ready: 'Ready to go', doing: 'In progress', b
 export function keyOf(w: Item): string {
   const l = w.links.find((x) => x.type === 'jira');
   return l?.type === 'jira' ? l.key : w.title;
+}
+
+/** What a work item's card (or a lone work item's panel) shows, worked out once for both. */
+function useCardFacts(w: Item, items: readonly Item[], bucket: WorkBucket, session: Session | null) {
+  const key = keyOf(w);
+  const ticket = useContext(JiraTickets)[key];
+  const known = ticket && !ticket.missing ? ticket : null;
+  const light = session ? chatLight(session) : null;
+  const own = !hasTicket(w);
+  const draft = own && isDraft(items, w);
+  const ready = w.status === 'open' && w.stage === 'ready' && !session;
+  // Go marks one not yet started ready to go (the work queue may start its agent); pressed again, it isn't.
+  const canGo = w.status === 'open' && !draft && !session && (bucket === 'todo' || bucket === 'ready');
+  const where = draft
+    ? ['Draft: no ticket yet', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ')
+    : own
+      ? [w.status === 'open' ? OWN_STAGE[w.stage] : 'Done', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ')
+      : [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
+  return { key, known, light, own, draft, ready, canGo, where };
+}
+
+/** Go (or Ready, pressed to take it back) on a work item not yet started. */
+function GoButton({ w, ready, onError }: { w: Item; ready: boolean; onError: (m: string | null) => void }) {
+  return (
+    <button
+      type="button"
+      className={`work-go${ready ? ' is-on' : ''}`}
+      aria-pressed={ready}
+      title={ready ? 'Ready to go: the work queue may start its agent. Press to take it back to To do' : 'Go: its brief is set, so mark it ready to go and the work queue may start its agent'}
+      onClick={() => void reportTo(onError)(api.updateItem(w.id, { stage: ready ? 'todo' : 'ready' }))}
+    >
+      {ready ? 'Ready' : 'Go'}
+    </button>
+  );
+}
+
+/**
+ * A thread's only work item, as one panel in place of a bucket of one: where it stands (its bucket, and
+ * what its agent is doing, in words), its title, ticket line and the start of its brief, with Open, Go and ×.
+ */
+function WorkSolo({ w, items, bucket, session, onError, remove }: { w: Item; items: readonly Item[]; bucket: WorkBucket; session: Session | null; onError: (m: string | null) => void; remove: () => void }) {
+  const { key, known, light, own, draft, ready, canGo, where } = useCardFacts(w, items, bucket, session);
+  const brief = w.notes.trim();
+  const status = draft ? 'Draft' : (WORK_BUCKETS.find((b) => b.bucket === bucket)?.title ?? '');
+  return (
+    <div className={`work-solo bucket-${bucket}${w.status !== 'open' ? ' is-done' : ''}${draft ? ' is-draft' : ''}${ready ? ' is-ready' : ''}`}>
+      <div className="work-solo-head">
+        <span className="work-solo-status">{status}</span>
+        {light && (
+          <span className="work-solo-agent">
+            <span className={`chat-dot light-${light}`} aria-hidden="true" />
+            {AGENT_LABEL[light]}
+          </span>
+        )}
+        <button type="button" className="check-remove work-remove" aria-label={own ? `Delete ${w.title}` : `Take ${key} off`} title={own ? 'Delete it' : 'Take it off (the ticket stays in Jira)'} onClick={remove}>
+          ×
+        </button>
+      </div>
+      <button type="button" className="work-open" onClick={() => showItem(w.id)} title="Open it, with the agent">
+        <span className="work-title">{known?.summary ?? w.title}</span>
+        <span className="artifact-where">
+          {known && <TicketType type={known.issueType} />}
+          {where}
+        </span>
+      </button>
+      {brief && <p className="work-solo-brief">{brief}</p>}
+      <div className="work-solo-actions">
+        <button type="button" className="btn small primary" onClick={() => showItem(w.id)} title="Open it in the inspector, with its agent beside it">
+          {session ? 'Open its agent' : 'Open it'}
+        </button>
+        {canGo && <GoButton w={w} ready={ready} onError={onError} />}
+      </div>
+    </div>
+  );
 }
 
 function WorkCard({
@@ -142,20 +230,7 @@ function WorkCard({
   onDragOver: (e: DragEvent<HTMLLIElement>) => void;
   onDrop: (e: DragEvent<HTMLLIElement>) => void;
 }) {
-  const key = keyOf(w);
-  const ticket = useContext(JiraTickets)[key];
-  const known = ticket && !ticket.missing ? ticket : null;
-  const light = session ? chatLight(session) : null;
-  const own = !hasTicket(w);
-  const draft = own && isDraft(items, w);
-  const ready = w.status === 'open' && w.stage === 'ready' && !session;
-  // Go marks one not yet started ready to go (the work queue may start its agent); pressed again, it isn't.
-  const canGo = w.status === 'open' && !draft && !session && (bucket === 'todo' || bucket === 'ready');
-  const where = draft
-    ? ['Draft: no ticket yet', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ')
-    : own
-      ? [w.status === 'open' ? OWN_STAGE[w.stage] : 'Done', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ')
-      : [key, known ? known.status : ticket?.missing ? 'not found in Jira' : '', known ? (known.assignee ?? 'unassigned') : '', session?.pr ? `PR #${session.pr.number}` : ''].filter(Boolean).join(' · ');
+  const { key, known, light, own, draft, ready, canGo, where } = useCardFacts(w, items, bucket, session);
   return (
     <li
       className={`work-card${w.status !== 'open' ? ' is-done' : ''}${draft ? ' is-draft' : ''}${ready ? ' is-ready' : ''}${dragging ? ' dragging' : ''}${line ? ` drop-${line}` : ''}`}
@@ -176,17 +251,7 @@ function WorkCard({
           {where}
         </span>
       </button>
-      {canGo && (
-        <button
-          type="button"
-          className={`work-go${ready ? ' is-on' : ''}`}
-          aria-pressed={ready}
-          title={ready ? 'Ready to go: the work queue may start its agent. Press to take it back to To do' : 'Go: its brief is set, so mark it ready to go and the work queue may start its agent'}
-          onClick={() => void reportTo(onError)(api.updateItem(w.id, { stage: ready ? 'todo' : 'ready' }))}
-        >
-          {ready ? 'Ready' : 'Go'}
-        </button>
-      )}
+      {canGo && <GoButton w={w} ready={ready} onError={onError} />}
       {light && <span className={`chat-dot light-${light}`} role="img" aria-label={AGENT_LABEL[light]} title={AGENT_LABEL[light]} />}
       <button type="button" className="check-remove work-remove" aria-label={own ? `Delete ${w.title}` : `Take ${key} off`} title={own ? 'Delete it' : 'Take it off (the ticket stays in Jira)'} onClick={remove}>
         ×

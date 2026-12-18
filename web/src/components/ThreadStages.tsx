@@ -20,7 +20,7 @@ import { DefineWork } from './DefineWork.tsx';
 /**
  * A thread or initiative in its stages, each holding what that stage produces: concept its description,
  * then an initiative's children (unfolded); Documentation (the exploration stage) its artifacts (web links
- * included) and files, newest first, always there; work its Jira tickets (work items, each with its own agent).
+ * included) and files, newest first, always there; work its Jira tickets (work items, each with its own agent): one alone as a single panel, two or more as cards in buckets.
  * While an open one has no work items, Work is a single Define the work (see DefineWork). The stage it's in starts unfolded; an initiative with
  * nothing of its own yet is a Parent, shown on its children.
  */
@@ -113,7 +113,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
       {open && work.length === 0 && <DefineWork key={item.id} item={item} own={own} onError={onError} />}
 
       {working && !(open && work.length === 0) && (
-        <Stage stage="execution" current={stage} count={work.length} action={<HeaderAdd label={own ? 'Add a work item' : 'Add a Jira ticket'} onClick={() => (own ? setAddingWork(true) : setAddingLink('jira'))} />}>
+        <Stage stage="execution" current={stage} count={work.length === 1 ? null : work.length} action={<HeaderAdd label={own ? 'Add a work item' : 'Add a Jira ticket'} onClick={() => (own ? setAddingWork(true) : setAddingLink('jira'))} />}>
           <WorkList item={item} items={items} sessions={sessions} onError={onError} />
           {work.length === 0 && <p className="muted small">{own ? 'The work items that carry it out, each with its own agent: + on this header adds one.' : 'The Jira tickets that carry it out, each with its own agent: + on this header adds one.'}</p>}
           {addingWork && open && (

@@ -317,7 +317,7 @@ files, so it doesn't move a thread along.
     then its type as an icon (a **Bug** is a red bug; its name on hover; as in the inspector and the Jira inbox), key · status ·
     assignee (and its PR), with a dot for what its agent is doing, and lifts when you
     point at it; **Go** on a To do card marks it ready to go without opening it (a Ready to go card's
-    **Ready** takes it back); × takes one off (the ticket stays in Jira). Pressing one opens it in the inspector (the
+    **Ready** takes it back); × takes one off (the ticket stays in Jira). While a thread has only one work item there are no buckets: Work is that one as a single panel, saying where it stands (its bucket's name and colour down its edge, and what its agent is doing, in words), its summary and ticket line, the start of its brief, and **Open it** (**Open its agent** once it has one), **Go** and ×; a second work item brings the buckets back. Pressing one opens it in the inspector (the
     breadcrumbs end in its key; Escape goes back to the thread): its ticket, a note for the agent, and the
     agent's branch and PR. While the ticket is in review (a status naming review or PR, such as Ready For
     Review or In PR) or in QA, a panel under the ticket links its pull requests: found on GitHub with `gh`
