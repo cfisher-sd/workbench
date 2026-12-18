@@ -128,10 +128,17 @@ export class AgentService {
     now?: () => Date;
     /** How long Claude gets to end after a hang-up before it's told to quit, and again after that. */
     hangupMs?: number;
+    /** Wraps a switch Workbench makes in a checkout itself, so it isn't taken for one of yours (EnvironmentService.ownSwitch). */
+    ownSwitch?: <T>(dir: string, work: () => Promise<T>) => Promise<T>;
   };
 
   constructor(deps: AgentService['deps']) {
     this.deps = deps;
+  }
+
+  /** A switch of Workbench's own in the checkout at `dir` (see deps.ownSwitch). */
+  private own<T>(dir: string, work: () => Promise<T>): Promise<T> {
+    return this.deps.ownSwitch ? this.deps.ownSwitch(dir, work) : work();
   }
 
   private get hangupMs(): number {
@@ -239,7 +246,7 @@ export class AgentService {
     const making = stay
       ? this.deps.git.git(place!.path, ['branch', '--show-current']).then((b) => void (b.trim() && this.patch(session.id, { branch: b.trim() })))
       : place
-      ? this.deps.git.workIn(place.path, branch, { base: place.base || repo.base }, step)
+      ? this.own(place.path, () => this.deps.git.workIn(place.path, branch, { base: place.base || repo.base }, step))
       : this.deps.git.addWorktree(repo, branch, session.worktree, dirs, step).then(async () => {
           // The factory's setup (npm ci, say), so its tests run there.
           if (!repo.setup) return;
@@ -415,9 +422,9 @@ export class AgentService {
     let r: { previous: string; stashed: string | null };
     if (sameRepo) {
       await this.gitCall(this.deps.git.dropWorktree(host.path, from));
-      r = await this.gitCall(this.deps.git.workIn(place.path, s.branch, {}, () => undefined));
+      r = await this.gitCall(this.own(place.path, () => this.deps.git.workIn(place.path, s.branch, {}, () => undefined)));
     } else {
-      r = await this.gitCall(this.deps.git.workIn(place.path, s.branch, { source: from }, () => undefined));
+      r = await this.gitCall(this.own(place.path, () => this.deps.git.workIn(place.path, s.branch, { source: from }, () => undefined)));
       await this.gitCall(this.deps.git.dropWorktree(host.path, from));
     }
     this.moveConversation(s, place.path);
@@ -431,7 +438,7 @@ export class AgentService {
     this.checkoutFree(place, s.id);
     const host = this.repo(s.repoId);
     const sameRepo = realPath(host.path) === realPath(place.path) || (await this.gitCall(this.deps.git.sameRepo(host.path, place.path)));
-    const r = await this.gitCall(this.deps.git.workIn(place.path, s.branch, sameRepo ? {} : { source: host.path }, () => undefined));
+    const r = await this.gitCall(this.own(place.path, () => this.deps.git.workIn(place.path, s.branch, sameRepo ? {} : { source: host.path }, () => undefined)));
     this.moveConversation(s, place.path);
     const session = this.patch(s.id, { worktree: place.path, repoId: place.id, inPlace: true, parked: false, dirs: [] });
     return { session, ...r };
@@ -484,6 +491,22 @@ export class AgentService {
     return freed;
   }
 
+  /**
+   * You switched its checkout off its branch by hand: its Claude closed if it's running (conversation
+   * saved), then the checkout freed as for a done agent, with `note` on it. Nothing in the checkout changes.
+   */
+  async leave(id: string, note: string): Promise<Session> {
+    const s = this.get(id);
+    if (s.kind !== 'agent' || !s.inPlace) return s;
+    if (this.deps.terms.has(id)) await this.hangUp(id);
+    return this.patch(this.release(this.get(id)).id, { activityNote: note });
+  }
+
+  /** Whether the session's Claude is running now. */
+  running(id: string): boolean {
+    return this.deps.terms.has(id);
+  }
+
   /** The agents with a worktree of the checkout now. */
   worktreesOf(repoId: string): Session[] {
     const checkout = this.deps.settings().repos.find((r) => r.id === repoId)?.path;
@@ -507,7 +530,7 @@ export class AgentService {
     const step = (note: string) => void this.patch(id, { note });
     const job = (async () => {
       // The checkout it left may still have its branch out: let go of it (no files change there).
-      await this.deps.git.release(repo.path, s.branch);
+      await this.own(repo.path, () => this.deps.git.release(repo.path, s.branch));
       await this.deps.git.addWorktree(repo, s.branch, s.worktree, s.dirs, step, { existing: true });
     })()
       .then(

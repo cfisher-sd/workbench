@@ -864,7 +864,34 @@ footers are one height):
   agent working there has ended its turn, then restarts only if the commit, uncommitted changes or new
   files (outside the Unity project) differ from what the server was started on, so build output, logs
   and a file saved unchanged don't. The card says when it last did and why. One started in Rider or
-  elsewhere isn't Workbench's to restart: the card says so when an agent takes the checkout.
+  elsewhere isn't Workbench's to restart: the card says so when an agent takes the checkout. Switching
+  the checkout's branch yourself doesn't restart it: that asks first (below).
+- **Switching a checkout's branch yourself** (in a terminal, Rider or Fork, outside Workbench): Workbench
+  watches each checkout's `.git/HEAD`, and once it has been still a couple of seconds (so a rebase, or
+  a checkout and straight back, doesn't count) and it's on another branch or commit, that's a switch.
+  Workbench's own switches (an agent starting or moving in, Resume letting go of a branch, **Switch
+  back**) never count. Git lets uncommitted edits that don't collide come along to the new branch, so
+  an agent's half-done work can now sit on yours, and an agent mid-turn would carry on editing and
+  committing there. So, when the checkout is now off the branch of the agent working in it (not in a
+  checkout whose agents stay on its own branch, like a web app's):
+  - **Its Claude closed:** it's released as a done agent is (branch, commits, PR and conversation kept;
+    Resume makes it a worktree).
+  - **Idle** (its turn ended): its Claude is closed (conversation saved) and it's released, without asking:
+    the switch was deliberate.
+  - **Working, or waiting on an approval:** nothing's closed or released. The prompt turns red, and offers
+    **Park it** (closed and released as soon as its turn ends) and **Switch back** (the checkout back
+    where it was; refused, changing nothing, if git won't).
+
+  An agent released this way gets a note ("Left cube2: you switched it to main"), naming any uncommitted
+  files that came along; they're in the checkout's lingering changes as usual. Switching onto a parked
+  agent's branch, with no agent in the checkout, offers **Move it back in here**. A server running when
+  you switched is still on the old branch's code: **Restart on <branch>** restarts it (as an agent taking
+  the checkout does, after its turn ends), **Leave it** keeps it, and its card says "Running <old
+  branch>'s code" until it restarts or you switch back. One started in Rider or elsewhere gets the same
+  notice, saying to restart it there. It's all one prompt on the checkout's card (on the Environments
+  tab, and where the card shows in an inspector), with a desktop notification; switching back before
+  answering clears it, and **Dismiss** puts it away. A later switch before you answer updates it (from
+  where it started to where it is now). Worktrees aren't watched: agents switch their own branches there.
 - **Server:** whether the local server is running from that checkout, and who started it (here, in
   Rider, or elsewhere), with its pid and how long it's been up. **Run server** builds and runs it with
   one of Rider's run configurations from the repo (`Backend/.run/*.run.xml`: CubeService.Local, Shop

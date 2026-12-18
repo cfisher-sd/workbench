@@ -22,6 +22,7 @@ import { TicketNotes } from './ticketNotes.ts';
 import { WorkQueue } from './workQueue.ts';
 import { ticketStage } from '../../shared/work.ts';
 import type { Lingering } from '../../shared/lingering.ts';
+import { agentOnSwitch, leftNote, SWITCH_ANSWERS, switchNotice, type SwitchAgent } from '../../shared/branchSwitch.ts';
 import { ProposalError, ProposalService } from './proposals.ts';
 import { PlanError, PlanService } from './plan.ts';
 import { WrapUpError, WrapUpService } from './wrapups.ts';
@@ -99,6 +100,8 @@ export interface AppOptions {
   claudeBin?: string;
   /** How long a checkout's files must be quiet before its server restarts for them (tests shorten it). */
   settleMs?: number;
+  /** How long a checkout's HEAD must be still before a switch by hand counts (tests shorten it). */
+  headSettleMs?: number;
   /** Where Claude Code keeps conversations (~/.claude/projects); tests use their own. */
   claudeProjects?: string;
   /** What runs sd-code-review: tests use a stand-in. */
@@ -173,6 +176,12 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   let freeDoneCheckouts: () => void = () => undefined;
   // Restarts a checkout's server when an agent takes it; set once the environments are up.
   let noticeClaims: (sessions: readonly Session[]) => void = () => undefined;
+  // A checkout switched by hand (see shared/branchSwitch.ts): its prompt hears of sessions changing and
+  // turns ending, and Workbench's own switches go through it. Set once the environments are up.
+  let switchSessions: (sessions: readonly Session[]) => void = () => undefined;
+  let switchTurnEnded: (s: Session) => void = () => undefined;
+  let ownSwitch: <T>(dir: string, work: () => Promise<T>) => Promise<T> = (_dir, work) => work();
+  let watchCheckouts: () => void = () => undefined;
   jira = new JiraService({
     db,
     settings: () => settings.get(),
@@ -335,10 +344,15 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       prsToTickets(sessions);
       freeDoneCheckouts();
       noticeClaims(sessions);
+      switchSessions(sessions);
       kickQueue();
     },
     // A turn's clarifications go to its ticket as one comment.
-    turnEnded: (s) => void ticketNotes.post(s.id),
+    turnEnded: (s) => {
+      void ticketNotes.post(s.id);
+      switchTurnEnded(s);
+    },
+    ownSwitch: (dir, work) => ownSwitch(dir, work),
   });
   agents.load();
   // Each project's environments, in its folder: Workbench's checkouts come from them.
@@ -351,6 +365,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   /** The checkouts may have changed (a project's environments.md, or a project renamed or dropped): pages hear. */
   function envsChanged(): void {
     if (!envStore.changed()) return;
+    watchCheckouts();
     hub.publish({ type: 'settings', settings: settings.get() });
     queueChanged();
   }
@@ -508,6 +523,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     // Each agent's worktree, while it has one: an environment of its own, to run its server or tests in.
     worktrees: () => agents.list().flatMap((s) => (s.status === 'ready' && s.worktree && holdsWorktree(s, s.repoId, settings.get().agents.repos.find((r) => r.id === s.repoId)?.path) ? [{ id: s.id, name: s.ticket ?? s.title, path: s.worktree, repoId: s.repoId }] : [])),
     settleMs: opts.settleMs,
+    headSettleMs: opts.headSettleMs,
   });
   // A restart for changes waits while the agent working in that checkout is mid-turn.
   environments.busy = (envId) => agents.list().some((s) => s.kind === 'agent' && s.inPlace && s.repoId === envId && s.terminal && s.activity === 'working');
@@ -527,6 +543,63 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   };
   // Those holding a checkout already aren't new claims.
   for (const s of agents.list()) if (s.kind === 'agent' && s.inPlace && s.status === 'ready') claims.set(s.id, s.repoId);
+  // A checkout switched by hand: the agent holding it, if it's now off its branch (shared/branchSwitch.ts).
+  ownSwitch = (dir, work) => environments.ownSwitch(dir, work);
+  const holderOf = (envId: string) => agents.list().find((s) => s.kind === 'agent' && s.inPlace && s.status === 'ready' && s.repoId === envId) ?? null;
+  const parkedOn = (envId: string, branch: string) => agents.list().find((s) => s.kind === 'agent' && s.parked && s.status === 'ready' && s.repoId === envId && s.branch === branch) ?? null;
+  const uncommitted = (dir: string) => git.git(dir, ['diff', 'HEAD', '--name-only'], 2 * 60_000).then((t) => t.split('\n').filter(Boolean), () => [] as string[]);
+  environments.onSwitch = async (env, _from, to) => {
+    let agent: SwitchAgent | null = null;
+    const s = holderOf(env.id);
+    if (s) {
+      const name = s.ticket ?? s.title;
+      const act = agentOnSwitch({ stays: env.agentBranch === 'current', branch: s.branch, to, claudeOpen: agents.running(s.id), activity: s.activity });
+      if (act !== 'none') {
+        const files = await uncommitted(env.path);
+        if (act === 'warn') agent = { sessionId: s.id, name, outcome: 'busy', files };
+        else {
+          try {
+            await agents.leave(s.id, leftNote(env.name, to, files));
+            agent = { sessionId: s.id, name, outcome: act === 'release' ? 'released' : 'closed-and-released', files };
+          } catch {
+            // Its Claude wouldn't close: it's still there, so it's warned about instead.
+            agent = { sessionId: s.id, name, outcome: 'busy', files };
+          }
+        }
+      }
+    }
+    // The checkout is free (or just freed) and you switched onto a parked agent's branch: offer it back in.
+    const back = !holderOf(env.id) ? parkedOn(env.id, to) : null;
+    return { agent, moveBack: back ? { sessionId: back.id, name: back.ticket ?? back.title } : null };
+  };
+  environments.switchNoticed = (env, sw) => {
+    const n = switchNotice(env.name, sw);
+    void (opts.notify ?? (async () => {}))({ title: n.title, body: n.body || 'Its card on the Environments tab says more.' }).catch(() => undefined);
+  };
+  /** Park it, pressed for a busy agent: done once its turn ends (now, if it already has), while the checkout is still off its branch. */
+  const parkWhenDone = async (envId: string): Promise<void> => {
+    const sw = environments.switchOf(envId);
+    const a = sw?.agent;
+    if (!sw || a?.outcome !== 'park-when-done') return;
+    const s = agents.list().find((x) => x.id === a.sessionId);
+    if (!s || !s.inPlace || s.repoId !== envId) return;
+    if (agents.running(s.id) && (s.activity === 'working' || s.activity === 'needs-you')) return;
+    const env = settings.get().agents.repos.find((r) => r.id === envId);
+    const on = (await git.git(s.worktree, ['branch', '--show-current']).catch(() => '')).trim();
+    if (!env || on === s.branch) return;
+    try {
+      await agents.leave(s.id, leftNote(env.name, sw.to, a.files));
+      environments.setSwitchAgent(envId, { ...a, outcome: 'closed-and-released' });
+    } catch (err) {
+      app.log.warn({ err }, 'Could not park an agent after a branch switch');
+    }
+  };
+  switchTurnEnded = (s) => {
+    if (s.kind === 'agent' && s.inPlace) void parkWhenDone(s.repoId);
+  };
+  switchSessions = (sessions) => environments.sessionsChanged((id) => sessions.some((x) => x.id === id && x.parked));
+  watchCheckouts = () => environments.watchAll();
+  watchCheckouts();
   app.addHook('onClose', async () => environments.close());
   // One handler for every terminal's end: a server run's, or a session's.
   terms.onExit((id, code) => (EnvironmentService.isTerm(id) ? environments.ended(id, code) : agents.ended(id, code)));
@@ -1159,6 +1232,24 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   app.post<{ Params: { id: string }; Body: { config?: unknown } }>('/api/environments/:id/server', async (req, reply) => {
     if (typeof req.body?.config !== 'string') return reply.code(400).send({ error: 'Which run configuration?' });
     return environments.start(req.params.id, req.body.config);
+  });
+  // A switch made by hand: answer its prompt (the server's Restart or Leave it, Park it, Switch back), or dismiss it.
+  app.post<{ Params: { id: string }; Body: { answer?: unknown } }>('/api/environments/:id/switch', async (req, reply) => {
+    const answer = req.body?.answer;
+    if (typeof answer !== 'string' || !(SWITCH_ANSWERS as readonly string[]).includes(answer)) return reply.code(400).send({ error: `Answer one of ${SWITCH_ANSWERS.join(', ')}.` });
+    const id = req.params.id;
+    if (answer === 'switch-back') {
+      await environments.switchBack(id);
+      return { switched: null };
+    }
+    if (answer === 'park') {
+      const sw = environments.switchOf(id);
+      if (!sw?.agent || (sw.agent.outcome !== 'busy' && sw.agent.outcome !== 'park-when-done')) return reply.code(400).send({ error: 'No agent there is waiting to be parked.' });
+      environments.setSwitchAgent(id, { ...sw.agent, outcome: 'park-when-done' });
+      await parkWhenDone(id);
+      return { switched: environments.switchOf(id) };
+    }
+    return { switched: environments.answerSwitch(id, answer as 'restart' | 'leave' | 'dismiss') };
   });
   app.post<{ Params: { id: string } }>('/api/environments/:id/server/stop', async (req) => {
     await environments.stop(req.params.id);

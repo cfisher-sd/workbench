@@ -1,6 +1,7 @@
 import { LingeringPanel } from '../components/Lingering.tsx';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { EnvironmentInfo, ServerProcess, ServerRun, TestRun } from '../../../shared/environments.ts';
+import { agentLine, serverLine, switchHeadline, type BranchSwitch } from '../../../shared/branchSwitch.ts';
 import { api } from '../api.ts';
 import { ConfirmDialog } from '../components/ItemDialogs.tsx';
 
@@ -145,6 +146,8 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
         {env.changes ? <span className="muted"> · {env.changes} changed file{env.changes === 1 ? '' : 's'}</span> : null}
       </p>
 
+      {env.switched && <SwitchPrompt env={env} sw={env.switched} act={act} />}
+
       {/* Left by Unity, mostly: a web app's checkout is where you work yourself, so its changes are yours. */}
       {env.kind === 'unity' && !env.worktree && <LingeringPanel envId={env.id} envName={env.name} changes={env.changes} />}
 
@@ -163,6 +166,11 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
               'Not running'
             )}
           </p>
+          {env.staleServer && (
+            <p className="small env-stale">
+              Running <code>{env.staleServer}</code>’s code: {env.name} was switched to <code>{env.branch}</code> since it started. It stays that way until it restarts or you switch back.
+            </p>
+          )}
           {env.autoRestart && (
             <p className={`small env-auto${env.autoRestart.error ? ' error-text' : ' muted'}`}>
               {env.autoRestart.error
@@ -170,7 +178,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
                 : `Restarted by itself ${since(env.autoRestart.at)} ago because ${env.autoRestart.why}.`}
             </p>
           )}
-          {!compact && !env.worktree && <p className="small muted env-auto">When Workbench runs it, it restarts by itself when an agent takes {env.name}, and when its code or content changes (once the agent there finishes its turn).</p>}
+          {!compact && !env.worktree && <p className="small muted env-auto">When Workbench runs it, it restarts by itself when an agent takes {env.name}, and when its code or content changes (once the agent there finishes its turn). Switching its branch yourself asks first.</p>}
           <div className="env-actions">
             {running ? (
               <button type="button" className="btn small danger-quiet" disabled={busy !== null} onClick={() => void doing('stop', () => api.stopServer(env.id))} title={env.server?.by === 'rider' ? 'Stops the server Rider is running, so you can run it here or again in Rider' : 'Stops the server'}>
@@ -274,6 +282,89 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
         </ConfirmDialog>
       )}
     </article>
+  );
+}
+
+/**
+ * The one prompt about a branch switched by hand: what happened to the agent there (loud while it's still
+ * working on your branch), the server still on the old code, and a parked agent to move back in.
+ */
+function SwitchPrompt({ env, sw, act }: { env: EnvironmentInfo; sw: BranchSwitch; act: (p: Promise<unknown>) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const go = async (p: () => Promise<unknown>) => {
+    setBusy(true);
+    await act(p());
+    setBusy(false);
+  };
+  const answer = (a: Parameters<typeof api.answerSwitch>[1]) => void go(() => api.answerSwitch(env.id, a));
+  const a = sw.agent;
+  const loud = a?.outcome === 'busy';
+  return (
+    <section className={`switch-prompt${loud ? ' loud' : ''}`} aria-live="polite">
+      <header className="switch-head">
+        <h3>{switchHeadline(env.name, sw)}</h3>
+        <button type="button" className="btn small" disabled={busy} title="Put this away. Nothing changes." onClick={() => answer('dismiss')}>
+          Dismiss
+        </button>
+      </header>
+      {a && (
+        <div className="switch-part">
+          <p>{agentLine(a, env.name)}</p>
+          {a.files.length > 0 && (
+            <p className="small muted">
+              Came along: {a.files.slice(0, 8).join(', ')}
+              {a.files.length > 8 ? `, and ${a.files.length - 8} more` : ''}
+            </p>
+          )}
+          <div className="env-actions">
+            {a.outcome === 'busy' && (
+              <button type="button" className="btn small primary" disabled={busy} title="Its Claude is closed (conversation saved) and it leaves the checkout as soon as its turn ends" onClick={() => answer('park')}>
+                Park it
+              </button>
+            )}
+            {(a.outcome === 'busy' || a.outcome === 'park-when-done') && (
+              <button type="button" className="btn small" disabled={busy} title={`Puts ${env.name} back on ${sw.from}`} onClick={() => answer('switch-back')}>
+                Switch back
+              </button>
+            )}
+            {(a.outcome === 'released' || a.outcome === 'closed-and-released') && (
+              <button type="button" className="btn small" disabled={busy} title="A worktree is made on its branch, then its Claude carries on there" onClick={() => void go(() => api.startClaude(a.sessionId))}>
+                Resume in a worktree
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {sw.server && (
+        <div className="switch-part">
+          <p>{serverLine(sw.server, sw.from, sw.to)}</p>
+          {sw.server.answer === null && (
+            <div className="env-actions">
+              {sw.server.by === 'workbench' && (
+                <button type="button" className="btn small primary" disabled={busy} title="Restarts it as an agent taking the checkout does, once the agent there has finished its turn" onClick={() => answer('restart')}>
+                  Restart on {sw.to}
+                </button>
+              )}
+              <button type="button" className="btn small" disabled={busy} onClick={() => answer('leave')}>
+                Leave it
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {sw.moveBack && (
+        <div className="switch-part">
+          <p>
+            {sw.moveBack.name}’s agent is parked on <code>{sw.to}</code>.
+          </p>
+          <div className="env-actions">
+            <button type="button" className="btn small primary" disabled={busy} onClick={() => void go(() => api.moveIn(sw.moveBack!.sessionId, env.id))}>
+              Move it back in here
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

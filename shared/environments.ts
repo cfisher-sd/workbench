@@ -2,6 +2,8 @@
 // configurations Rider keeps in the repo, and Unity. Pure parts: reading those run configurations and
 // the env files they name, and what the Environments tab shows.
 
+import type { BranchSwitch } from './branchSwitch.ts';
+
 /** A Rider .NET project run configuration (`Backend/.run/*.run.xml`), with $PROJECT_DIR$ filled in. */
 export interface RunConfig {
   name: string;
@@ -138,6 +140,13 @@ export interface EnvironmentInfo {
    * couldn't (started in Rider, say).
    */
   autoRestart: { at: string; why: string; error: string | null } | null;
+  /**
+   * The branch whose code its running server runs, when the checkout has since been switched off it by
+   * hand (and the server not restarted); null otherwise.
+   */
+  staleServer: string | null;
+  /** Its branch was switched by hand: the one prompt about it (see shared/branchSwitch.ts); null when there's none. */
+  switched: BranchSwitch | null;
   /** A worktree an agent works in: the checkout it's a worktree of, and the agent's session; null for a checkout. */
   worktree: { of: string; sessionId: string } | null;
   /** How its tests run (the project's command, or `dotnet test` of the server solution), and the last run here; null when it has none. */

@@ -6,11 +6,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import { envKind, type Repo } from '../../shared/agents.ts';
+import { nextSwitch, serverOnSwitch, staleCode, worthAsking, type BranchSwitch, type SwitchAgent } from '../../shared/branchSwitch.ts';
 import { lingerKind, type DiscardedPatch, type LingeringFile } from '../../shared/lingering.ts';
 import { elapsedSeconds, parseEnvFile, parseRunConfig, testCommand, type EnvironmentInfo, type RunConfig, type ServerProcess, type ServerRun, type TestRun } from '../../shared/environments.ts';
 import type { Db } from './db.ts';
 import { cleanEnv, run as runCmd, type Runner } from './exec.ts';
-import type { Git } from './git.ts';
+import { realPath, type Git } from './git.ts';
 import type { Listener, Terminals } from './term.ts';
 import { runningEditor } from './unity.ts';
 
@@ -44,6 +45,8 @@ interface Deps {
   graceMs?: number;
   /** How long a checkout's files must be quiet before its server restarts for them. */
   settleMs?: number;
+  /** How long a checkout's HEAD must be still before a switch counts (a rebase, or a checkout and back, doesn't). */
+  headSettleMs?: number;
 }
 
 /** Folders whose changes never restart a server: git's, builds', editors', and the Unity client's (passed in). */
@@ -86,6 +89,24 @@ export class EnvironmentService {
   private readonly testRuns = new Map<string, TestRun>();
   /** Set by the app: an agent working in the checkout is mid-turn, so a restart waits for its turn to end. */
   busy: (envId: string) => boolean = () => false;
+
+  // A branch switched by hand (see shared/branchSwitch.ts).
+  /** The branch (or detached commit) each checkout was last seen on. */
+  private readonly heads = new Map<string, string>();
+  /** Checkouts Workbench is switching itself just now (see ownSwitch): their HEAD moving isn't you. */
+  private readonly holds = new Map<string, number>();
+  private readonly headTimers = new Map<string, NodeJS.Timeout>();
+  private readonly headWatchers = new Map<string, FSWatcher>();
+  private readonly checking = new Set<string>();
+  private closed = false;
+  /** Each checkout's prompt about a switch, until it's answered, dismissed or switched back. */
+  private readonly switches = new Map<string, BranchSwitch>();
+  /** The server running from each checkout (its pid; `pending` while a run here builds) and the branch it was started on. */
+  private readonly serverCode = new Map<string, { key: string; branch: string }>();
+  /** Set by the app: deals with the agent holding the checkout, and finds a parked one to move back in. */
+  onSwitch: (env: Repo, from: string, to: string, prev: BranchSwitch | null) => Promise<Pick<BranchSwitch, 'agent' | 'moveBack'>> = async () => ({ agent: null, moveBack: null });
+  /** Set by the app: a switch's prompt is up (the desktop notification). */
+  switchNoticed: (env: Repo, sw: BranchSwitch) => void = () => undefined;
 
   constructor(deps: Deps) {
     this.deps = deps;
@@ -200,9 +221,14 @@ export class EnvironmentService {
   async list(): Promise<EnvironmentInfo[]> {
     this.watchAll();
     const servers = await this.servers();
+    const live = new Set(this.liveRunEnvs());
     return Promise.all(
       this.envs().map(async (e): Promise<EnvironmentInfo> => {
         const g = await this.gitState(e);
+        const proc = servers.find((s) => s.envId === e.id)?.proc ?? null;
+        // A server seen for the first time was started on what's there, unless that's just changing.
+        if (proc && g.branch && !this.headTimers.has(e.id) && !this.holds.has(e.id) && !this.checking.has(e.id)) this.noteServer(e.id, proc, g.branch);
+        else if (!proc && !live.has(e.id)) this.serverCode.delete(e.id);
         const worktree = this.worktreeOf(e);
         // A worktree is never opened in Unity.
         const unityDir = e.unityProject && !worktree ? path.join(e.path, e.unityProject) : null;
@@ -221,9 +247,11 @@ export class EnvironmentService {
           app: e.appUrl ? { url: e.appUrl, up: await answers(e.appUrl) } : null,
           solution: e.serverProject || null,
           configs: this.configs(e).map((c) => c.name),
-          server: servers.find((s) => s.envId === e.id)?.proc ?? null,
+          server: proc,
           runs: this.runs(e.id),
           autoRestart: this.auto.get(e.id) ?? null,
+          staleServer: proc ? staleCode(this.serverCode.get(e.id)?.branch ?? null, g.branch) : null,
+          switched: this.switches.get(e.id) ?? null,
           worktree,
           tests: command ? { command, run: this.testRun(e.id) } : null,
         };
@@ -256,6 +284,7 @@ export class EnvironmentService {
     Object.assign(vars, config.envs, { TERM: 'xterm-256color' });
     this.watchAll();
     this.startedOn.set(env.id, await this.fingerprint(env));
+    this.serverCode.set(env.id, { key: 'pending', branch: (await this.head(env)) ?? '' });
     const id = randomUUID();
     const startedAt = this.now();
     this.deps.db.run('INSERT INTO server_runs (id, env_id, config, started_at) VALUES (?, ?, ?, ?)', id, env.id, config.name, startedAt);
@@ -323,7 +352,7 @@ export class EnvironmentService {
 
   private async fire(envId: string): Promise<void> {
     const p = this.pending.get(envId);
-    if (!p) return;
+    if (!p || this.closed) return;
     if (this.restarting.has(envId) || this.busy(envId)) {
       p.timer = setTimeout(() => void this.fire(envId), this.deps.settleMs ?? 5000);
       p.timer.unref();
@@ -333,6 +362,8 @@ export class EnvironmentService {
     this.restarting.add(envId);
     try {
       await this.restartFor(envId, [...p.whys], p.force);
+    } catch {
+      // Workbench stopped meanwhile (its database closed): nothing to restart now.
     } finally {
       this.restarting.delete(envId);
     }
@@ -349,7 +380,12 @@ export class EnvironmentService {
       if (proc && force) this.auto.set(envId, { at: this.now(), why, error: `it was started ${proc.by === 'rider' ? 'in Rider' : 'outside Workbench'}, so restart it there` });
       return;
     }
-    if (!force && (await this.fingerprint(env)) === this.startedOn.get(envId)) return;
+    if (!force) {
+      // The checkout was switched off the branch it was started on: the switch's prompt asks instead.
+      const code = this.serverCode.get(envId)?.branch;
+      if (code && code !== (await this.head(env))) return;
+      if ((await this.fingerprint(env)) === this.startedOn.get(envId)) return;
+    }
     try {
       await this.stop(envId);
       await this.start(envId, live.config);
@@ -384,10 +420,15 @@ export class EnvironmentService {
     return h.digest('hex');
   }
 
-  /** Watches each checkout with a server for changes to its code or content (see schedule); not agents' worktrees, which change as they work. */
-  private watchAll(): void {
+  /**
+   * Watches each checkout's HEAD for a switch made by hand, and each one with a server for changes to its
+   * code or content (see schedule); not agents' worktrees, which change as they work.
+   */
+  watchAll(): void {
     for (const env of this.envs()) {
-      if (env.id.startsWith(WT_PREFIX) || !env.serverProject || this.watchers.has(env.id) || !existsSync(env.path)) continue;
+      if (env.id.startsWith(WT_PREFIX) || !existsSync(env.path)) continue;
+      if (!this.headWatchers.has(env.id)) this.watchHead(env);
+      if (!env.serverProject || this.watchers.has(env.id)) continue;
       try {
         const w = watch(env.path, { recursive: true }, (_event, file) => {
           if (file && !ignored(String(file), env.unityProject)) this.schedule(env.id, 'its code or content changed');
@@ -406,10 +447,212 @@ export class EnvironmentService {
     }
   }
 
+  /** The branch the checkout is on, or its commit (short) when detached; null if git can't say. */
+  private async head(env: Repo): Promise<string | null> {
+    const g = this.deps.git;
+    const branch = await g.git(env.path, ['branch', '--show-current']).then((s) => s.trim(), () => null);
+    if (branch !== '') return branch;
+    return g.git(env.path, ['rev-parse', '--short', 'HEAD']).then((s) => s.trim() || null, () => null);
+  }
+
+  private async commit(env: Repo): Promise<string | null> {
+    return this.deps.git.git(env.path, ['rev-parse', 'HEAD']).then((s) => s.trim() || null, () => null);
+  }
+
+  /** The checkout's git folder: `.git`, or where a `.git` file points. */
+  private gitDir(env: Repo): string | null {
+    const dotGit = path.join(env.path, '.git');
+    try {
+      if (statSync(dotGit).isDirectory()) return dotGit;
+      const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
+      return m ? path.resolve(env.path, m[1]!.trim()) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Git writes HEAD by renaming HEAD.lock over it, so its folder is watched, not the file. */
+  private watchHead(env: Repo): void {
+    const dir = this.gitDir(env);
+    if (!dir) return;
+    try {
+      const w = watch(dir, (_event, file) => {
+        if (!file || String(file) === 'HEAD' || String(file) === 'HEAD.lock') this.headMoved(env.id);
+      });
+      w.on('error', () => {
+        w.close();
+        this.headWatchers.delete(env.id);
+      });
+      w.unref();
+      this.headWatchers.set(env.id, w);
+      void this.head(env).then((h) => void (h && !this.heads.has(env.id) && this.heads.set(env.id, h)));
+    } catch {
+      // Can't watch it: a switch there goes unnoticed.
+    }
+  }
+
+  private headMoved(envId: string): void {
+    const had = this.headTimers.get(envId);
+    if (had) clearTimeout(had);
+    const t = setTimeout(() => {
+      this.headTimers.delete(envId);
+      void this.checkHead(envId);
+    }, this.deps.headSettleMs ?? 2000);
+    t.unref();
+    this.headTimers.set(envId, t);
+  }
+
+  /** The checkout's HEAD has been still a moment: a switch if it's on something else now, and Workbench didn't do it. */
+  private async checkHead(envId: string): Promise<void> {
+    const env = this.closed ? undefined : this.deps.repos().find((r) => r.id === envId);
+    // Workbench's own switch: when it's done, what it set is taken as where the checkout is.
+    if (!env || this.holds.has(envId)) return;
+    const dir = this.gitDir(env);
+    // Mid-rebase, or still looking at the last move: look again in a moment.
+    if (this.checking.has(envId) || (dir && (existsSync(path.join(dir, 'rebase-merge')) || existsSync(path.join(dir, 'rebase-apply'))))) return this.headMoved(envId);
+    this.checking.add(envId);
+    try {
+      const now = await this.head(env);
+      if (!now || this.holds.has(envId)) return;
+      const was = this.heads.get(envId);
+      this.heads.set(envId, now);
+      if (!was || was === now) return;
+      this.gitCache.delete(envId);
+      await this.switched(env, was, now);
+    } finally {
+      this.checking.delete(envId);
+    }
+  }
+
+  /** You switched the checkout from `was` to `now`: its prompt, made or brought up to date (or cleared, switched back). */
+  private async switched(env: Repo, was: string, now: string): Promise<void> {
+    const prev = this.switches.get(env.id) ?? null;
+    // Switched back where its prompt started: that prompt goes (a parked agent there may still be offered back in).
+    const back = nextSwitch(prev, was, now) === null;
+    const move = nextSwitch(prev, was, now) ?? { from: was, to: now };
+    const proc = (await this.servers()).find((s) => s.envId === env.id)?.proc ?? null;
+    // One not seen before was started on what was there.
+    const code = proc ? this.noteServer(env.id, proc, was) : null;
+    let parts: Pick<BranchSwitch, 'agent' | 'moveBack'> = { agent: null, moveBack: null };
+    try {
+      parts = await this.onSwitch(env, was, now, prev);
+    } catch {
+      // The agent stays as it was; the server's part still asks.
+    }
+    const sw: BranchSwitch = { at: this.now(), from: move.from, to: now, server: serverOnSwitch(proc, code, move.from, now), agent: parts.agent ?? (back ? null : (prev?.agent ?? null)), moveBack: parts.moveBack };
+    if (!worthAsking(sw)) {
+      this.switches.delete(env.id);
+      return;
+    }
+    this.switches.set(env.id, sw);
+    this.switchNoticed(env, sw);
+  }
+
+  /** The branch the checkout's running server was started on, noting it as `branch` if this server is new. */
+  private noteServer(envId: string, proc: ServerProcess, branch: string): string {
+    const key = `pid:${proc.pid}`;
+    const had = this.serverCode.get(envId);
+    // One Workbench just started: its branch was noted as it started.
+    if (had?.key === 'pending') this.serverCode.set(envId, { key, branch: had.branch });
+    else if (had?.key !== key) this.serverCode.set(envId, { key, branch });
+    return this.serverCode.get(envId)!.branch;
+  }
+
+  /**
+   * Runs `work`, a switch Workbench makes itself in the checkout at `dir` (an agent starting or moving
+   * in, Resume letting go of a branch): its HEAD moving meanwhile isn't a switch of yours. A prompt
+   * about an earlier switch of yours goes (things have moved on); a server's code stays known as
+   * current when the commit didn't change (detached where the branch was).
+   */
+  async ownSwitch<T>(dir: string, work: () => Promise<T>): Promise<T> {
+    const there = realPath(dir);
+    const envs = this.deps.repos().filter((r) => realPath(r.path) === there);
+    const before = await Promise.all(envs.map(async (e) => ({ head: await this.head(e), commit: await this.commit(e) })));
+    for (const e of envs) this.holds.set(e.id, (this.holds.get(e.id) ?? 0) + 1);
+    try {
+      return await work();
+    } finally {
+      for (const [i, e] of envs.entries()) {
+        const now = await this.head(e);
+        if (now) this.heads.set(e.id, now);
+        this.gitCache.delete(e.id);
+        const was = before[i]!;
+        if (now && now !== was.head) {
+          this.switches.delete(e.id);
+          const code = this.serverCode.get(e.id);
+          if (code && code.branch === was.head && (await this.commit(e)) === was.commit) this.serverCode.set(e.id, { ...code, branch: now });
+        }
+        const n = (this.holds.get(e.id) ?? 1) - 1;
+        if (n > 0) this.holds.set(e.id, n);
+        else this.holds.delete(e.id);
+      }
+    }
+  }
+
+  /** The checkout's switch prompt, if one is up. */
+  switchOf(envId: string): BranchSwitch | null {
+    return this.switches.get(envId) ?? null;
+  }
+
+  /** The agent's part of the checkout's prompt changed (Park it pressed, or it was parked once its turn ended). */
+  setSwitchAgent(envId: string, agent: SwitchAgent): void {
+    const sw = this.switches.get(envId);
+    if (sw) this.switches.set(envId, { ...sw, agent });
+  }
+
+  /** Sessions changed: a parked agent offered back in that's no longer parked isn't offered any more. */
+  sessionsChanged(parked: (sessionId: string) => boolean): void {
+    for (const [id, sw] of this.switches) {
+      if (!sw.moveBack || parked(sw.moveBack.sessionId)) continue;
+      const next = { ...sw, moveBack: null };
+      if (worthAsking(next)) this.switches.set(id, next);
+      else this.switches.delete(id);
+    }
+  }
+
+  /** Your answer about the server (Restart on <branch>, through the restart path; or Leave it), or Dismiss for the whole prompt. */
+  answerSwitch(envId: string, answer: 'restart' | 'leave' | 'dismiss'): BranchSwitch | null {
+    const env = this.env(envId);
+    const sw = this.switches.get(env.id);
+    if (!sw) throw new EnvError(404, `Nothing to answer: ${env.name}’s switch was dismissed or switched back.`);
+    if (answer === 'dismiss') {
+      this.switches.delete(env.id);
+      return null;
+    }
+    if (!sw.server) throw new EnvError(400, `No server was running in ${env.name} when you switched.`);
+    if (answer === 'restart') {
+      if (sw.server.by !== 'workbench') throw new EnvError(400, `It was started ${sw.server.by === 'rider' ? 'in Rider' : 'outside Workbench'}: restart it there.`);
+      this.schedule(env.id, `you switched it to ${sw.to}`, { force: true });
+    }
+    const next = { ...sw, server: { ...sw.server, answer } };
+    this.switches.set(env.id, next);
+    return next;
+  }
+
+  /** Switch back: the checkout back where the prompt started (refused, changing nothing, if git won't), and the prompt gone. */
+  async switchBack(envId: string): Promise<void> {
+    const env = this.env(envId);
+    const sw = this.switches.get(env.id);
+    if (!sw) throw new EnvError(404, `Nothing to switch back: ${env.name}’s switch was dismissed or switched back.`);
+    const g = this.deps.git;
+    const isBranch = await g.git(env.path, ['show-ref', '--verify', '--quiet', `refs/heads/${sw.from}`]).then(() => true, () => false);
+    try {
+      await this.ownSwitch(env.path, () => g.git(env.path, isBranch ? ['switch', sw.from] : ['switch', '--detach', sw.from], 30 * 60_000));
+    } catch (err) {
+      throw new EnvError(409, `Couldn’t switch ${env.name} back to ${sw.from}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    this.switches.delete(env.id);
+  }
+
   /** Workbench is stopping: no more watching or restarting. */
   close(): void {
+    this.closed = true;
     for (const w of this.watchers.values()) w.close();
     this.watchers.clear();
+    for (const w of this.headWatchers.values()) w.close();
+    this.headWatchers.clear();
+    for (const t of this.headTimers.values()) clearTimeout(t);
+    this.headTimers.clear();
     for (const p of this.pending.values()) if (p.timer) clearTimeout(p.timer);
     this.pending.clear();
   }

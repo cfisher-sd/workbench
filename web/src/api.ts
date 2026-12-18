@@ -1,3 +1,4 @@
+import type { BranchSwitch, SwitchAnswer } from '../../shared/branchSwitch.ts';
 import type { ServerStatus } from '../../shared/serverStatus.ts';
 import type { Environment, ProjectEnvironments } from '../../shared/projectEnvs.ts';
 import type { DiscardedPatch, Lingering } from '../../shared/lingering.ts';
@@ -106,6 +107,7 @@ export const api = {
   runTests: (id: string) => request<TestRun>('POST', `/api/environments/${encodeURIComponent(id)}/tests`, {}),
   testOutput: (id: string) => request<{ text: string }>('GET', `/api/environments/${encodeURIComponent(id)}/tests/output`),
   stopTests: (id: string) => request<{ ok: true }>('POST', `/api/environments/${encodeURIComponent(id)}/tests/stop`, {}),
+  answerSwitch: (id: string, answer: SwitchAnswer) => request<{ switched: BranchSwitch | null }>('POST', `/api/environments/${encodeURIComponent(id)}/switch`, { answer }),
   stopServer: (id: string) => request<{ ok: true }>('POST', `/api/environments/${encodeURIComponent(id)}/server/stop`, {}),
   openRider: (id: string) => request<{ app: string }>('POST', `/api/environments/${encodeURIComponent(id)}/rider`, {}),
   openEnvUnity: (id: string) => request<{ version: string; already: boolean }>('POST', `/api/environments/${encodeURIComponent(id)}/unity`, {}),
