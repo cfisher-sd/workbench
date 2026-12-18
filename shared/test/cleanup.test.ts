@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Session, WorktreeInfo } from '../agents.ts';
+import type { PullRequest, Session, WorktreeInfo } from '../agents.ts';
 import { auditCleanup, sessionDone, type CleanupInput } from '../cleanup.ts';
 
 const NOW = new Date('2026-12-17T12:00:00Z');
@@ -10,7 +10,7 @@ const tree = (leaf: string, extra: Partial<WorktreeInfo> = {}): WorktreeInfo => 
   repoId: 'cube2', path: `/code/cube2-worktrees/${leaf}`, branch: `cfish/${leaf}`, head: 'abc', main: false, prunable: false, locked: false, changes: 0, ahead: 1, behind: 0, merged: null, sparse: false, sessionId: null, ...extra,
 });
 const main = tree('', { path: '/code/cube2', branch: 'main', main: true });
-const pr = (state: 'OPEN' | 'MERGED' | 'CLOSED', number = 5) => ({ number, url: '', title: '', state, isDraft: false, checkedAt: '' });
+const pr = (state: 'OPEN' | 'MERGED' | 'CLOSED', number = 5) => ({ number, url: '', title: '', state, draft: false, checkedAt: '' }) as PullRequest;
 
 function audit(sessions: Session[], worktrees: WorktreeInfo[], extra: Partial<CleanupInput> = {}) {
   return auditCleanup({ sessions, repos: [repo], worktrees: [{ repoId: 'cube2', error: null, worktrees: [main, ...worktrees] }], ticket: () => undefined, item: () => undefined, inUse: [], now: NOW, ...extra });
