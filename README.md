@@ -297,7 +297,9 @@ files, so it doesn't move a thread along.
     **Start agent**. What you type is kept as you type (in this browser, per thread), so **Not now** or
     going elsewhere and coming back finds it, with the form open; **Clear** empties it. In a Jira project
     with no ticket yet, **No ticket yet? Keep it as a draft** makes it a draft work item instead, whose
-    inspector creates the ticket. There's no Explore or Work button. How far it's opened is kept as `stage:` (`exploration` or
+    inspector creates the ticket. In a project with no Jira, **Quick start work** sits beside it and skips
+    the form: the concept itself (its title, and its description as the brief) becomes the work item, ready
+    to go, and opens. There's no Explore or Work button. How far it's opened is kept as `stage:` (`exploration` or
     `execution`) in its `about.md`. A stage also shows by itself once it has what it holds: a chat, an
     artifact or a file puts it in documentation, a ticket opens work. A description alone doesn't: that's the
     concept.

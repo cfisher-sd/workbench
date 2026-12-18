@@ -1236,6 +1236,9 @@ img.item-icon.icon-own { object-fit: cover; border-radius: 22%; }
 .define-work { padding: 14px 16px; }
 .define-work-open { width: 100%; padding: 18px; border: 1.5px dashed var(--line); border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; transition: border-color 0.12s, color 0.12s; }
 .define-work-open:hover { border-color: var(--brass-dim); color: var(--brass); }
+.define-work-pair { display: flex; gap: 10px; }
+.define-work-pair .define-work-open { flex: 1; }
+.define-work-open:disabled { opacity: 0.6; cursor: default; }
 .define-work-form { margin: 8px 16px 14px; padding: 12px 14px; border: 1.5px dashed var(--brass-dim); border-radius: 10px; }
 .define-work-head { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--brass); }
 .define-work-form .field { margin: 8px 0; }

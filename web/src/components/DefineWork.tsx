@@ -26,6 +26,8 @@ function load(id: string): Typed {
  * form for its first work item (what to do and a brief, plus its Jira ticket where the project uses
  * Jira, which it then needs). **Okay, start work** makes it, ready to go (entering it is enough to get
  * going), and opens it. What you type is kept as you type, so leaving it and coming back finds it there.
+ * With no Jira involved, **Quick start work** beside it skips the form: the concept (its title and
+ * description) becomes the work item, ready to go, and opens.
  */
 export function DefineWork({ item, own, onError }: { item: Item; own: boolean; onError: (m: string | null) => void }) {
   const [typed, setTyped] = useState<Typed>(() => load(item.id));
@@ -76,12 +78,30 @@ export function DefineWork({ item, own, onError }: { item: Item; own: boolean; o
     }
   };
 
+  // No Jira: the concept itself is the work. Its title and description become the work item's, ready to go.
+  const quickStart = async () => {
+    setBusy(true);
+    try {
+      done(await api.defineWork(item.id, { title: item.title, brief: item.notes, ticket: '' }));
+      onError(null);
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!open) {
     return (
-      <div className="define-work">
+      <div className={`define-work${own ? ' define-work-pair' : ''}`}>
         <button type="button" className="define-work-open" onClick={() => setOpen(true)} title={own ? 'Say what the work is, and its agent can start' : 'Say what the work is and give its Jira ticket, and its agent can start'}>
           Define the work
         </button>
+        {own && (
+          <button type="button" className="define-work-open define-work-quick" disabled={busy} onClick={() => void quickStart()} title={`Start work on the concept as it is: a work item “${item.title}”, briefed with its description, ready to go`}>
+            {busy ? 'Starting…' : 'Quick start work'}
+          </button>
+        )}
       </div>
     );
   }
