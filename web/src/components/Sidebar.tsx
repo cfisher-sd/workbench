@@ -7,6 +7,7 @@ import type { TabId } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 import { go, type Route } from '../route.ts';
 import { MeetingNotice } from './MeetingNotice.tsx';
+import { projectIconUrl } from './ItemIcon.tsx';
 import type { Item } from '../../../shared/items.ts';
 import { projectFocus, projectList } from '../../../shared/projects.ts';
 
@@ -102,7 +103,7 @@ export function Sidebar({ tabs, lights, route, live, now, warning, hideWarning, 
   );
 }
 
-/** Each open project under the Projects tab, its colour beside it: press one to open it. */
+/** Each open project under the Projects tab, its icon (or a dot) beside it: press one to open it. */
 function ProjectLinks({ projects, shown }: { projects: readonly Item[]; shown: string | null }) {
   if (projects.length === 0) return null;
   return (
@@ -116,7 +117,7 @@ function ProjectLinks({ projects, shown }: { projects: readonly Item[]; shown: s
             title={p.title}
             onClick={() => go({ kind: 'tab', tab: 'projects', focus: p.id })}
           >
-            <span className="tab-project-dot" aria-hidden="true" />
+            {p.setup?.icon ? <img className="tab-project-icon" src={projectIconUrl(p)} alt="" aria-hidden="true" width={16} height={16} /> : <span className="tab-project-dot" aria-hidden="true" />}
             <span className="tab-project-name">{p.title}</span>
           </button>
         </li>
