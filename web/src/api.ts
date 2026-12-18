@@ -85,6 +85,7 @@ export const api = {
   placeItem: (id: string, beside: string, after: boolean) => request<Item[]>('POST', `/api/items/${encodeURIComponent(id)}/place`, { beside, after }),
   moveItem: (id: string, delta: number) => request<Item[]>('POST', `/api/items/${encodeURIComponent(id)}/move`, { delta }),
   deleteItem: (id: string) => request<{ ok: true }>('DELETE', `/api/items/${encodeURIComponent(id)}`),
+  defineWork: (id: string, d: { title: string; brief: string; ticket: string }) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/define-work`, d),
   addLink: (id: string, link: LinkDraft) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/links`, link),
   removeArtifact: (id: string, file: string) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/artifacts/remove`, { file }),
   removeLink: (id: string, linkId: string) => request<Item>('DELETE', `/api/items/${encodeURIComponent(id)}/links/${encodeURIComponent(linkId)}`),

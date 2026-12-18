@@ -32,6 +32,8 @@ import {
   type ItemKind,
   cleanSetup,
   defaultSetup,
+  ownTickets,
+  parseJiraRef,
 } from '../../shared/items.ts';
 import { withStableId } from '../../shared/projectFiles.ts';
 import { ARTIFACTS_DIR, artifactRecord, titleFromUrl } from '../../shared/artifacts.ts';
@@ -470,6 +472,36 @@ export class ItemStore {
     await this.add({ kind: 'task', title: link.key, titleSource: link.key, parentId: id, links: [{ type: 'jira', key: link.key, url: link.url }] });
     await this.openWork(id);
     return this.get(id);
+  }
+
+  /**
+   * The work defined from a thread's or initiative's empty Work: one work item, made ready to go at once
+   * (entering it is enough to get going). In a Jira project it needs its ticket (key or link), and its
+   * title follows the ticket unless one is given; in a project that tracks its own work it needs a title.
+   * Its parent's Work opens. Returns the work item.
+   */
+  async defineWork(id: string, input: { title?: unknown; brief?: unknown; ticket?: unknown }): Promise<Item> {
+    const on = this.get(id);
+    if (on.kind !== 'thread' && on.kind !== 'initiative') throw new ItemError(400, 'Work is defined on a thread or initiative.');
+    if (on.status !== 'open') throw new ItemError(400, `“${on.title}” is closed.`);
+    const own = ownTickets(this.items, on);
+    const title = cleanTitle(input.title);
+    const text = typeof input.ticket === 'string' ? input.ticket.trim() : '';
+    const ref = own ? null : text ? parseJiraRef(text) : null;
+    if (!own && !ref) throw new ItemError(400, text ? 'That isn’t a Jira key (SNAP-123) or a Jira link.' : 'It needs its Jira ticket: a key (SNAP-123) or a link.');
+    if (own && !title) throw new ItemError(400, 'Say what the work is.');
+    if (ref && this.workOf(id).some((w) => w.links.some((l) => l.type === 'jira' && l.key === ref.key))) throw new ItemError(409, `${ref.key} is already one of its work items.`);
+    const w = await this.add({
+      kind: 'task',
+      title: title || ref!.key,
+      titleSource: title ? null : ref!.key,
+      notes: cleanNotes(input.brief),
+      parentId: id,
+      workItem: true,
+      links: ref ? [{ type: 'jira', key: ref.key, url: ref.url }] : [],
+    });
+    await this.openWork(id);
+    return this.update(w.id, { stage: 'ready' });
   }
 
   /** Its Work stage opened: it has a ticket now. */

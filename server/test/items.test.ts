@@ -139,6 +139,27 @@ describe('items API', () => {
     expect((await call('POST', `/api/items/${proj.id}/links`, { type: 'jira', key: 'SNAP-6' })).json().links).toHaveLength(1);
   });
 
+  it('defines a thread’s work: in a Jira project only with its ticket, ready to go at once', async () => {
+    const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
+    const t = (await call('POST', '/api/items', { kind: 'thread', title: 'T', parentId: proj.id })).json();
+    const define = (body: object) => call('POST', `/api/items/${t.id}/define-work`, body);
+    // No ticket, or not a ticket: refused, and nothing made.
+    expect((await define({ title: 'Do it', brief: 'How' })).statusCode).toBe(400);
+    expect((await define({ title: 'Do it', ticket: 'soon' })).statusCode).toBe(400);
+    expect(built.items.workOf(t.id)).toHaveLength(0);
+    const w = (await define({ title: '', brief: 'The brief', ticket: 'https://x.atlassian.net/browse/SNAP-7' })).json();
+    expect(w).toMatchObject({ kind: 'task', title: 'SNAP-7', titleSource: 'SNAP-7', notes: 'The brief', parentId: t.id, stage: 'ready', workItem: true });
+    expect(w.links).toMatchObject([{ type: 'jira', key: 'SNAP-7', url: 'https://x.atlassian.net/browse/SNAP-7' }]);
+    expect(built.items.get(t.id).reached).toBe('execution');
+    expect((await define({ ticket: 'snap-7' })).statusCode).toBe(409);
+    // Where the project tracks its own work: a title is enough.
+    await call('PUT', `/api/items/${proj.id}`, { setup: { tickets: 'none' } });
+    const u = (await call('POST', '/api/items', { kind: 'thread', title: 'U', parentId: proj.id })).json();
+    expect((await call('POST', `/api/items/${u.id}/define-work`, { title: ' ' })).statusCode).toBe(400);
+    const own = (await call('POST', `/api/items/${u.id}/define-work`, { title: 'Footers', brief: 'Make them' })).json();
+    expect(own).toMatchObject({ title: 'Footers', titleSource: null, notes: 'Make them', stage: 'ready', links: [] });
+  });
+
   it('moves tickets linked straight on a thread to work items when it starts', async () => {
     const proj = (await call('POST', '/api/items', { kind: 'project', title: 'P' })).json();
     const t = (await call('POST', '/api/items', { kind: 'thread', title: 'T', parentId: proj.id })).json();

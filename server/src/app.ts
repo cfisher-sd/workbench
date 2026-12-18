@@ -853,6 +853,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (was !== updated.status) freeDoneCheckouts();
     return updated;
   });
+  // Define the work: a thread's (or initiative's) first work item, its ticket too in a Jira project, ready to go.
+  app.post<{ Params: { id: string }; Body: { title?: unknown; brief?: unknown; ticket?: unknown } }>('/api/items/:id/define-work', async (req) => items.defineWork(req.params.id, req.body ?? {}));
   app.post<{ Params: { id: string }; Body: { beside?: unknown; after?: unknown } }>('/api/items/:id/place', async (req, reply) => {
     const { beside, after } = req.body ?? {};
     if (typeof beside !== 'string' || typeof after !== 'boolean') return reply.code(400).send({ error: 'Need beside (an item id) and after (true or false).' });

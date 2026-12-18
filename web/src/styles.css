@@ -1230,3 +1230,15 @@ img.item-icon.icon-own { object-fit: cover; border-radius: 22%; }
 .queue-switch { cursor: pointer; }
 .queue-places p, .queue-inspect .plain-list p { margin: 2px 0 0; }
 .queue-ready { padding-left: 1.4em; list-style: decimal; }
+/* Work with no work items yet: one press, Define the work, opens the form for the first (kept as you type). */
+.define-work { padding: 14px 16px; }
+.define-work-open { width: 100%; padding: 18px; border: 1.5px dashed var(--line); border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; transition: border-color 0.12s, color 0.12s; }
+.define-work-open:hover { border-color: var(--brass-dim); color: var(--brass); }
+.define-work-form { margin: 8px 16px 14px; padding: 12px 14px; border: 1.5px dashed var(--brass-dim); border-radius: 10px; }
+.define-work-head { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--brass); }
+.define-work-form .field { margin: 8px 0; }
+.define-work-form .field input, .define-work-form textarea { width: 100%; box-sizing: border-box; }
+.define-work-form input[aria-invalid='true'] { border-color: var(--red); }
+.define-work-form .row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.define-work-draft { margin-left: auto; }
+.define-work-form p { margin: 6px 0 0; }

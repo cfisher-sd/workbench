@@ -289,8 +289,15 @@ files, so it doesn't move a thread along.
     when you leave its box. An initiative's **Children** come next (always unfolded,
     in violet and marked when it's a parent, with the add box). **Documentation** (the exploration stage: its artifacts, web links
     included, **+** on its header adding one in a dialog, and its files, newest first, a markdown file by its first
-    heading with its name and when it changed under it) is always there; **Work** (its work items, below) stays hidden
-    until **Work** opens it, which leaves the concept unfolded, as it was. There's no Explore button. How far it's opened is kept as `stage:` (`exploration` or
+    heading with its name and when it changed under it) is always there; **Work** (its work items, below) is, while an open one has none, a single dashed
+    **Define the work**. Pressing it opens a form for the first work item: what the work is, a brief for
+    its agent and, in a Jira project, its Jira ticket (a key or link), which it needs before **Okay, start
+    work** lights (the line can be left blank to follow the ticket's summary). Starting makes the work item
+    ready to go (entering it is enough to get going: the work queue may start its agent) and opens it, with
+    **Start agent**. What you type is kept as you type (in this browser, per thread), so **Not now** or
+    going elsewhere and coming back finds it, with the form open; **Clear** empties it. In a Jira project
+    with no ticket yet, **No ticket yet? Keep it as a draft** makes it a draft work item instead, whose
+    inspector creates the ticket. There's no Explore or Work button. How far it's opened is kept as `stage:` (`exploration` or
     `execution`) in its `about.md`. A stage also shows by itself once it has what it holds: a chat, an
     artifact or a file puts it in documentation, a ticket opens work. A description alone doesn't: that's the
     concept.
@@ -410,7 +417,7 @@ files, so it doesn't move a thread along.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
 - **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
   **Documentation** (a chat or session about it, an artifact, or any other file in its folder; `exploration` in its files) and **Work**
-  (its Jira tickets): reached by having what the stage holds, and Work also with its Work button. **Chat** on a thread (or project or initiative) runs Claude in
+  (its Jira tickets): reached by having what the stage holds (its first work item, defined with **Define the work** or written by its chat). **Chat** on a thread (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown and to record any artifact it publishes, which moves it into exploration.
 - **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge: **Projects › the project ›
   each initiative (and thread) down to what's selected**. Press one to go there; Escape goes up one. Right-click a project, initiative or thread crumb for **Rename…**.

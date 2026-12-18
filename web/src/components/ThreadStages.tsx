@@ -15,12 +15,13 @@ import { LinkDialog } from './ItemDialogs.tsx';
 import { ArtifactList } from './ArtifactList.tsx';
 import { FileRows } from './FileRows.tsx';
 import { LinkChips } from './LinkChips.tsx';
+import { DefineWork } from './DefineWork.tsx';
 
 /**
  * A thread or initiative in its stages, each holding what that stage produces: concept its description,
  * then an initiative's children (unfolded); Documentation (the exploration stage) its artifacts (web links
- * included) and files, newest first, always there; work its Jira tickets (work items, each with its own agent),
- * hidden until Work opens it, which leaves the Concept unfolded. The stage it's in starts unfolded; an initiative with
+ * included) and files, newest first, always there; work its Jira tickets (work items, each with its own agent).
+ * While an open one has no work items, Work is a single Define the work (see DefineWork). The stage it's in starts unfolded; an initiative with
  * nothing of its own yet is a Parent, shown on its children.
  */
 export function ThreadStages({ item, items, sessions, onError, openFile }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
@@ -47,23 +48,15 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
   // Documentation's or Work's +: a dialog for a web link or a Jira ticket.
   const [addingLink, setAddingLink] = useState<'web' | 'jira' | null>(null);
   const open = item.status === 'open';
-  // How far it's opened: Work shows once it's in execution (Work opens it).
+  // How far it's opened: Work shows once it's in execution (its first work item opens it).
   const working = stage === 'execution';
-  // Work pressed here: the stages remount on the new stage, and the Concept stays unfolded
-  // rather than folding away (this state lives above that remount).
-  const [conceptKept, setConceptKept] = useState<string | null>(null);
-  const openWork = () => {
-    setConceptKept(item.id);
-    void act(api.updateItem(item.id, { reached: 'execution' }));
-  };
-
   return (
     <div className="stages" key={stage}>
       <Stage
         stage="concept"
         current={stage}
         count={item.notes.trim() ? null : 0}
-        open={stage === 'parent' || conceptKept === item.id}
+        open={stage === 'parent'}
         action={
           <HeaderAdd label="Add a section" onClick={() => setAddingSection(true)} />
         }
@@ -116,11 +109,14 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
         {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add with + on this header.</p>}
       </Stage>
 
-      {working && (
+      {/* No work items yet: one press defines the work (and its ticket, in a Jira project). */}
+      {open && work.length === 0 && <DefineWork key={item.id} item={item} own={own} onError={onError} />}
+
+      {working && !(open && work.length === 0) && (
         <Stage stage="execution" current={stage} count={work.length} action={<HeaderAdd label={own ? 'Add a work item' : 'Add a Jira ticket'} onClick={() => (own ? setAddingWork(true) : setAddingLink('jira'))} />}>
           <WorkList item={item} items={items} sessions={sessions} onError={onError} />
           {work.length === 0 && <p className="muted small">{own ? 'The work items that carry it out, each with its own agent: + on this header adds one.' : 'The Jira tickets that carry it out, each with its own agent: + on this header adds one.'}</p>}
-          {(own ? addingWork || work.length === 0 : addingWork) && open && (
+          {addingWork && open && (
             <form
               className="work-add"
               onSubmit={(e) => {
@@ -128,7 +124,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
                 addWork();
               }}
             >
-              <input autoFocus={addingWork} value={workTitle} placeholder={own ? 'A work item: what to do' : 'A draft work item: what to do (its ticket comes later)'} aria-label="New work item" onChange={(e) => setWorkTitle(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setAddingWork(false)} />
+              <input autoFocus value={workTitle} placeholder={own ? 'A work item: what to do' : 'A draft work item: what to do (its ticket comes later)'} aria-label="New work item" onChange={(e) => setWorkTitle(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setAddingWork(false)} />
               <button type="submit" className="btn small" disabled={!workTitle.trim()}>
                 Add
               </button>
@@ -150,18 +146,6 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
         </Stage>
       )}
 
-      {open && !working && (
-        <div className="stage-next">
-          <button
-            type="button"
-            className="btn small"
-            title={own ? 'Open its Work: the work items that carry it out' : 'Open its Work: the Jira tickets that carry it out'}
-            onClick={openWork}
-          >
-            Work
-          </button>
-        </div>
-      )}
       {addingLink && (
         <LinkDialog
           title={addingLink === 'jira' ? 'Add a Jira ticket' : 'Add a link'}
