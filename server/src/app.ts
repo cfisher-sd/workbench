@@ -9,7 +9,7 @@ import { staleSince, type ServerStatus } from '../../shared/serverStatus.ts';
 import { appDir } from './paths.ts';
 import { cleanSite, PROJECT_KEY, reviewTransition, startTransition, TICKET_KEY, ticketDefaults, ticketUrl } from '../../shared/jira.ts';
 import { homeOf, suggestPlacements, type Suggestion } from '../../shared/jiraSort.ts';
-import { isDraft, isWorkItem, lifecycleOf, localDay, ownTickets, pathOf, projectOf, workItemsOf, type Item } from '../../shared/items.ts';
+import { defaultSetup, ICON_MAX, isDraft, isWorkItem, lifecycleOf, localDay, ownTickets, pathOf, projectOf, workItemsOf, type Item } from '../../shared/items.ts';
 import type { TabSignal } from '../../shared/lights.ts';
 import { isTabId } from '../../shared/tabs.ts';
 import { chatPrompt, chatRules, chatTitle, defaultChatFolder, hasOwnChat, holdsWorktree, inPlaceRules, ownChat, prDraft, sessionPrompt, type ChatContext, type PullRequest, type Repo, type Session } from '../../shared/agents.ts';
@@ -899,6 +899,38 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     if (b.op === 'rename' && placed && typeof b.text === 'string') return items.editTaskList(req.params.id, { op: 'rename', line, expect, text: b.text });
     if (b.op === 'remove' && placed) return items.editTaskList(req.params.id, { op: 'remove', line, expect });
     return reply.code(400).send({ error: 'Say what to do: add (text), tick (line, expect, done), rename (line, expect, text) or remove (line, expect).' });
+  });
+  // A project's icon: the image its about.md names, from the top of its folder.
+  app.get<{ Params: { id: string } }>('/api/items/:id/icon', async (req, reply) => {
+    const item = items.get(req.params.id);
+    const icon = item.kind === 'project' && item.path && item.setup?.icon ? items.tree.readIcon(item.path, item.setup.icon) : null;
+    if (!icon) return reply.code(404).send({ error: 'It has no icon.' });
+    // An SVG shown as an image runs no script, but opened on its own it could: never let it.
+    return reply
+      .header('Content-Type', icon.type)
+      .header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Cache-Control', 'no-cache')
+      .send(icon.bytes);
+  });
+  // A new icon for a project: an image's bytes, as application/octet-stream, kept as icon.<ext> in its folder.
+  app.post<{ Params: { id: string } }>('/api/items/:id/icon', { bodyLimit: ICON_MAX }, async (req, reply) => {
+    const item = items.get(req.params.id);
+    if (item.kind !== 'project' || !item.path) return reply.code(400).send({ error: 'Only a project has an icon.' });
+    if (!Buffer.isBuffer(req.body)) return reply.code(400).send({ error: 'Send the image’s bytes as application/octet-stream.' });
+    if (req.body.length > ICON_MAX) return reply.code(413).send({ error: 'That image is too big for an icon (2 MB at most).' });
+    const ext = imageType(req.body);
+    if (!ext) return reply.code(400).send({ error: 'That isn’t a PNG, JPEG, GIF, WebP or SVG image.' });
+    const name = items.tree.writeIcon(item.path, ext, req.body);
+    return items.update(item.id, { setup: { ...(item.setup ?? defaultSetup()), icon: name } });
+  });
+  // A project back to the plain box: its icon file removed, and its about.md no longer naming one.
+  app.delete<{ Params: { id: string } }>('/api/items/:id/icon', async (req, reply) => {
+    const item = items.get(req.params.id);
+    if (item.kind !== 'project' || !item.path) return reply.code(400).send({ error: 'Only a project has an icon.' });
+    items.tree.removeIcons(item.path);
+    const { icon: _gone, ...rest } = item.setup ?? defaultSetup();
+    return items.update(item.id, { setup: rest });
   });
   // A project's, initiative's or thread's folder, opened in Finder.
   app.post<{ Params: { id: string } }>('/api/items/:id/reveal', async (req, reply) => {
@@ -2000,4 +2032,15 @@ function signInPage(ok: boolean, message: string): string {
 <body style="font:16px -apple-system,system-ui,sans-serif;background:#1b1714;color:#ece4d8;padding:48px;max-width:640px">
 <h1 style="color:${ok ? '#5fd38a' : '#ff6a5f'}">${ok ? 'Signed in to Google' : 'Google sign-in failed'}</h1>
 <p>${escapeHtml(message)}</p></body>`;
+}
+
+/** An image's type from its first bytes, as the extension to keep it under; null if it isn't one an icon may be. */
+export function imageType(b: Buffer): 'png' | 'jpg' | 'gif' | 'webp' | 'svg' | null {
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b.length >= 6 && /^GIF8[79]a$/.test(b.subarray(0, 6).toString('latin1'))) return 'gif';
+  if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'webp';
+  const head = b.subarray(0, 1024).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) return 'svg';
+  return null;
 }

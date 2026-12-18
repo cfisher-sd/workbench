@@ -30,6 +30,15 @@ describe('project files', () => {
     expect(parseFile(own).fields.setup).toEqual({ tickets: 'none' });
   });
 
+  it('keeps a project’s icon, a plain image file name in its folder', () => {
+    const text = writeFile({ ...base, setup: { tickets: 'jira', icon: 'icon.png' } });
+    expect(text).toMatch(/\nicon: icon.png\n/);
+    expect(parseFile(text).fields.setup).toEqual({ tickets: 'jira', icon: 'icon.png' });
+    for (const bad of ['../x.png', 'sub/icon.png', '.icon.png', 'icon.txt', 'icon']) {
+      expect(parseFile(`---\nid: a\nicon: ${bad}\n---\n`).fields.setup).toEqual({ tickets: 'jira' });
+    }
+  });
+
 
   it('writes an item and reads it back the same', () => {
     const links = [parseLink({ jira: 'SNAP-12' })!, parseLink({ session: 's-1' })!, parseLink({ url: 'https://example.com/doc', label: 'Doc' })!];

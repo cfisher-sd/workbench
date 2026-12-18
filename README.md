@@ -435,7 +435,13 @@ inspector):
 
 ```yaml
 tickets: none          # its work items are its own, not Jira tickets (left out: Jira)
+icon: icon.png         # its icon: an image at the top of its folder (left out: the box)
 ```
+
+A project's **icon** shows wherever its box would: on the Projects page, in breadcrumbs and in its
+inspector. **Icon → Choose an image…** in its Setup takes a PNG, JPEG, GIF, WebP or SVG (2 MB at most),
+writes it into the project's folder as `icon.<ext>` and names it in `about.md`; **Remove** deletes it
+and brings the box back. Any other image file at the top of the folder can be named by hand.
 
 ### Project environments
 

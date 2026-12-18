@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import path from 'node:path';
-import { isFileKind, type FileInfo, type Item, type ItemKind } from '../../shared/items.ts';
+import { cleanIcon, ICON_MAX, ICON_TYPES, isFileKind, type FileInfo, type Item, type ItemKind } from '../../shared/items.ts';
 import { parseTaskList, TASKS_FILE, type TaskLine } from '../../shared/taskList.ts';
 import { ARTIFACTS_DIR, markdownTitle, parseArtifact, type Artifact } from '../../shared/artifacts.ts';
 import { folderName, isItemFile, ITEM_FILE, nameFits, OLD_ITEM_FILES, parseFile, uniqueName, writeFile } from '../../shared/projectFiles.ts';
@@ -330,6 +330,39 @@ export class ProjectTree {
       return { path: inside, size: stat.size, binary, text: binary ? '' : bytes.toString('utf8') };
     } catch {
       return null;
+    }
+  }
+
+  /** A project's icon image, if `name` is a file at the top of its folder and no bigger than ICON_MAX. */
+  readIcon(dir: string, name: string): { bytes: Buffer; type: string } | null {
+    const icon = cleanIcon(name);
+    if (!icon) return null;
+    try {
+      const file = path.join(this.abs(dir), icon);
+      const stat = statSync(file);
+      if (!stat.isFile() || stat.size > ICON_MAX) return null;
+      return { bytes: readFileSync(file), type: ICON_TYPES[icon.slice(icon.lastIndexOf('.') + 1).toLowerCase()]! };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Writes a project's icon as icon.<ext> at the top of its folder, removing any earlier icon.* there. Answers its name. */
+  writeIcon(dir: string, ext: string, bytes: Buffer): string {
+    this.removeIcons(dir);
+    const name = `icon.${ext}`;
+    writeFileSync(path.join(this.abs(dir), name), bytes);
+    return name;
+  }
+
+  /** Removes the icon.* images Workbench wrote at the top of a folder. */
+  removeIcons(dir: string): void {
+    try {
+      for (const d of readdirSync(this.abs(dir), { withFileTypes: true })) {
+        if (d.isFile() && /^icon\.[a-z]+$/i.test(d.name) && cleanIcon(d.name)) rmSync(path.join(this.abs(dir), d.name), { force: true });
+      }
+    } catch {
+      // No folder: nothing to remove.
     }
   }
 

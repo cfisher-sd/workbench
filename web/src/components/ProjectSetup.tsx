@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ItemIcon } from './ItemIcon.tsx';
 import type { Environment } from '../../../shared/projectEnvs.ts';
 import { ProjectEnvironmentsDialog } from './ProjectEnvironments.tsx';
 import { EnvironmentPanels } from './EnvironmentInspector.tsx';
@@ -24,6 +25,10 @@ export function ProjectSetupPanel({ item, items, sessions, repos, onError, openE
   }, [item.id, item.updatedAt, editing]);
   const setup: ProjectSetup = item.setup ?? defaultSetup();
   const save = (next: ProjectSetup) => void reportTo(onError)(api.updateItem(item.id, { setup: next }));
+  const pick = useRef<HTMLInputElement>(null);
+  const setIcon = (file: File | undefined) => {
+    if (file) void reportTo(onError)(api.setProjectIcon(item.id, file));
+  };
   return (
     <>
       <section className="inspect-section project-setup">
@@ -36,6 +41,19 @@ export function ProjectSetupPanel({ item, items, sessions, repos, onError, openE
           <label className="check">
             <input type="radio" name={`tickets-${item.id}`} checked={setup.tickets === 'none'} onChange={() => save({ ...setup, tickets: 'none' })} /> Its own, no Jira
           </label>
+        </div>
+        <div className="setup-row project-icon-row">
+          <span className="muted small">Icon</span>
+          <ItemIcon item={item} size={28} />
+          <input ref={pick} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden onChange={(e) => { setIcon(e.target.files?.[0]); e.target.value = ''; }} />
+          <button type="button" className="btn small" onClick={() => pick.current?.click()}>
+            {setup.icon ? 'Change…' : 'Choose an image…'}
+          </button>
+          {setup.icon && (
+            <button type="button" className="btn small danger-quiet" onClick={() => void reportTo(onError)(api.removeProjectIcon(item.id))}>
+              Remove
+            </button>
+          )}
         </div>
         {editing && <ProjectEnvironmentsDialog project={item} close={() => setEditing(false)} />}
       </section>

@@ -40,6 +40,46 @@ describe('items API', () => {
     expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === wb.id).setup).toEqual({ tickets: 'none' });
   });
 
+  it('keeps a project’s icon as an image in its folder, named in its about.md', async () => {
+    const wb = (await call('POST', '/api/items', { kind: 'project', title: 'Workbench' })).json();
+    const root = (await call('GET', '/api/health')).json().projectsDir as string;
+    const upload = (bytes: Buffer, id = wb.id) => built.app.inject({ method: 'POST', url: `/api/items/${id}/icon`, headers: { ...headers, 'content-type': 'application/octet-stream' }, payload: bytes });
+    expect((await call('GET', `/api/items/${wb.id}/icon`)).statusCode).toBe(404);
+
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('rest')]);
+    const set = (await upload(png)).json();
+    expect(set.setup).toEqual({ tickets: 'jira', icon: 'icon.png' });
+    expect(readFileSync(path.join(root, 'Workbench', 'about.md'), 'utf8')).toMatch(/\nicon: icon.png\n/);
+    const got = await call('GET', `/api/items/${wb.id}/icon`);
+    expect(got.headers['content-type']).toBe('image/png');
+    expect(got.rawPayload.equals(png)).toBe(true);
+
+    // A new one replaces it; the setup's other choices are kept.
+    await call('PUT', `/api/items/${wb.id}`, { setup: { ...set.setup, tickets: 'none' } });
+    const svg = (await upload(Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).json();
+    expect(svg.setup).toEqual({ tickets: 'none', icon: 'icon.svg' });
+    expect(existsSync(path.join(root, 'Workbench', 'icon.png'))).toBe(false);
+    const shown = await call('GET', `/api/items/${wb.id}/icon`);
+    expect(shown.headers['content-type']).toBe('image/svg+xml');
+    expect(shown.headers['content-security-policy']).toMatch(/default-src 'none'/);
+
+    // Not an image, or not a project: refused.
+    expect((await upload(Buffer.from('hello'))).statusCode).toBe(400);
+    const thread = (await call('POST', '/api/items', { kind: 'thread', title: 'Footers', parentId: wb.id })).json();
+    expect((await upload(png, thread.id)).statusCode).toBe(400);
+    // A name with a folder in it never reaches the file system.
+    expect((await call('PUT', `/api/items/${wb.id}`, { setup: { tickets: 'none', icon: '../secret.png' } })).json().setup).toEqual({ tickets: 'none' });
+
+    // Kept across restarts; removed, it's the box again.
+    await call('PUT', `/api/items/${wb.id}`, { setup: { tickets: 'none', icon: 'icon.svg' } });
+    await built.app.close();
+    built = await make();
+    expect((await call('GET', '/api/items')).json().find((i: { id: string }) => i.id === wb.id).setup).toEqual({ tickets: 'none', icon: 'icon.svg' });
+    expect((await call('DELETE', `/api/items/${wb.id}/icon`)).json().setup).toEqual({ tickets: 'none' });
+    expect(existsSync(path.join(root, 'Workbench', 'icon.svg'))).toBe(false);
+    expect(readFileSync(path.join(root, 'Workbench', 'about.md'), 'utf8')).not.toMatch(/icon:/);
+  });
+
   it('builds an initiative with tasks, links tickets, and keeps it across restarts', async () => {
     const shop = (await call('POST', '/api/items', { kind: 'project', title: 'Shop revamp' })).json();
     const task = (await call('POST', '/api/items', { kind: 'task', title: 'Fix prices', parentId: shop.id, due: '2026-12-10' })).json();

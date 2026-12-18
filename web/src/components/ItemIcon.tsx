@@ -1,12 +1,20 @@
 import type { Item, ItemStage } from '../../../shared/items.ts';
 import { stageOf } from '../../../shared/items.ts';
 
+/** Where a project's own icon is served; the time it changed keeps a new one from showing the old. */
+export function projectIconUrl(item: Pick<Item, 'id' | 'updatedAt'>): string {
+  return `/api/items/${encodeURIComponent(item.id)}/icon?v=${encodeURIComponent(item.updatedAt)}`;
+}
+
 /**
- * A project's icon is a box; a thread's or initiative's a needle and thread in its
+ * A project's icon is its own image if it has one (see ProjectSetup.icon), else a box; a thread's or initiative's a needle and thread in its
  * stage's colour (an initiative is a thread that holds others; Parent has a colour of its own).
  */
-export function ItemIcon({ item, size = 16 }: { item: Pick<Item, 'id' | 'kind' | 'links' | 'notes' | 'files'>; size?: number }) {
+export function ItemIcon({ item, size = 16 }: { item: Pick<Item, 'id' | 'kind' | 'links' | 'notes' | 'files'> & Partial<Pick<Item, 'setup' | 'updatedAt'>>; size?: number }) {
   if (item.kind === 'task') return null;
+  if (item.kind === 'project' && item.setup?.icon) {
+    return <img className="item-icon icon-project icon-own" src={projectIconUrl({ id: item.id, updatedAt: item.updatedAt ?? '' })} width={size} height={size} alt="" aria-hidden="true" />;
+  }
   const stage: ItemStage | null = item.kind === 'project' ? null : stageOf(item);
   return (
     <svg

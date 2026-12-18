@@ -212,6 +212,32 @@ export interface Item {
  */
 export interface ProjectSetup {
   tickets: 'jira' | 'none';
+  /**
+   * Its icon, shown in place of the box: an image file at the top of its folder (`icon: icon.png` in its
+   * about.md), set by uploading one on its page. Left out for none.
+   */
+  icon?: string;
+}
+
+/** The image types a project's icon may be, by extension. */
+export const ICON_TYPES: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+};
+/** The biggest icon image accepted. */
+export const ICON_MAX = 2 * 1024 * 1024;
+
+/** An icon file name: a plain file name (no folders, not hidden) with an image extension; null if it isn't one. */
+export function cleanIcon(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const name = v.trim();
+  if (name.length > 100 || !/^[\w][\w .-]*$/.test(name)) return null;
+  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  return name.includes('.') && ICON_TYPES[ext] ? name : null;
 }
 
 export function defaultSetup(): ProjectSetup {
@@ -220,7 +246,8 @@ export function defaultSetup(): ProjectSetup {
 
 export function cleanSetup(v: unknown): ProjectSetup {
   const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  return { tickets: r.tickets === 'none' ? 'none' : 'jira' };
+  const icon = cleanIcon(r.icon);
+  return { tickets: r.tickets === 'none' ? 'none' : 'jira', ...(icon ? { icon } : {}) };
 }
 
 /** The project an item sits in (itself, for a project); null if it's in none. */

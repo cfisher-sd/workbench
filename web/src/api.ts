@@ -72,6 +72,13 @@ export const api = {
   addItem: (d: ItemDraft) => request<Item>('POST', '/api/items', d),
   itemFile: (id: string, path: string) => request<{ path: string; size: number; binary: boolean; text: string }>('GET', `/api/items/${encodeURIComponent(id)}/file?path=${encodeURIComponent(path)}`),
   revealItem: (id: string) => request<{ path: string }>('POST', `/api/items/${encodeURIComponent(id)}/reveal`),
+  setProjectIcon: async (id: string, file: Blob): Promise<Item> => {
+    const res = await fetch(`/api/items/${encodeURIComponent(id)}/icon`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+    const data = (await res.json().catch(() => ({}))) as Item & { error?: string };
+    if (!res.ok) throw new Error(data.error ?? `Setting the icon failed (${res.status})`);
+    return data;
+  },
+  removeProjectIcon: (id: string) => request<Item>('DELETE', `/api/items/${encodeURIComponent(id)}/icon`),
   updateItem: (id: string, p: ItemPatch) => request<Item>('PUT', `/api/items/${encodeURIComponent(id)}`, p),
   openItemChat: (id: string) => request<Session>('POST', `/api/items/${encodeURIComponent(id)}/chat`, {}),
   editTaskList: (id: string, edit: TaskEdit) => request<Item>('POST', `/api/items/${encodeURIComponent(id)}/task-list`, edit),
