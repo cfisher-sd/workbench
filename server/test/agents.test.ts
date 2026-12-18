@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -924,5 +924,48 @@ describe('push and open a pull request from the ticket', () => {
     expect(jira.moves).toEqual(['41']);
     expect(git(path.join(dir, 'origin'), 'log', '-1', '--format=%s', s.branch).trim()).toBe('More');
     expect(readFileSync(path.join(dir, 'gh-log'), 'utf8').match(/pr create/g)).toHaveLength(1);
+  });
+});
+
+describe('cleaning out old environments', () => {
+  it('audits dead agents and worktrees, and cleans only the ticked ones that are still safe', async () => {
+    const done = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Done' })).json();
+    await built.agents.settled();
+    const trees = `${host}-worktrees`;
+    // As git names them (the temp folder is behind a symlink on a Mac).
+    const real = (p: string) => path.join(realpathSync(path.dirname(p)), path.basename(p));
+    // Made by hand in the factory's folder: one merged, one with work, one whose folder went.
+    git(host, 'worktree', 'add', '-q', '-b', 'cfish/merged', path.join(trees, 'merged'), 'origin/main');
+    git(host, 'worktree', 'add', '-q', '-b', 'cfish/unmerged', path.join(trees, 'unmerged'), 'origin/main');
+    writeFileSync(path.join(trees, 'unmerged', 'README.md'), 'work\n');
+    git(path.join(trees, 'unmerged'), 'commit', '-qam', 'work');
+    git(host, 'worktree', 'add', '-q', '-b', 'cfish/gone', path.join(trees, 'gone'), 'origin/main');
+    rmSync(path.join(trees, 'gone'), { recursive: true, force: true });
+    // One of yours elsewhere is never listed.
+    git(host, 'worktree', 'add', '-q', '-b', 'cfish/mine', path.join(dir, 'mine'), 'origin/main');
+
+    const audit = (await call('GET', '/api/cleanup')).json();
+    const by = (key: string) => audit.entries.find((e: { key: string }) => e.key === key);
+    // Its branch has nothing beyond main, but Claude is working: left alone.
+    expect(by(`session:${done.id}`)).toMatchObject({ action: 'finish', blocked: 'Claude is working', suggested: false });
+    expect(by(`worktree:cube2:${real(path.join(trees, 'merged'))}`)).toMatchObject({ action: 'remove-worktree', suggested: true, blocked: null });
+    expect(by(`worktree:cube2:${real(path.join(trees, 'unmerged'))}`)).toMatchObject({ suggested: false, why: 'no session works here; 1 commit not merged' });
+    expect(by('prune:cube2')).toMatchObject({ action: 'prune', suggested: true });
+    expect(audit.entries.some((e: { path: string | null }) => e.path === real(path.join(dir, 'mine')))).toBe(false);
+
+    await closeClaude(done.id);
+    const ticked = (await call('GET', '/api/cleanup')).json().entries.filter((e: { suggested: boolean }) => e.suggested).map((e: { key: string }) => e.key);
+    expect(ticked).toContain(`session:${done.id}`);
+    const res = (await call('POST', '/api/cleanup', { keys: [...ticked, 'session:nope'] })).json();
+    expect(res.results.filter((r: { ok: boolean }) => r.ok)).toHaveLength(ticked.length);
+    expect(res.results.find((r: { key: string }) => r.key === 'session:nope')).toMatchObject({ ok: false, note: 'It isn’t listed any more.' });
+    expect((await call('GET', '/api/agents')).json()).toEqual([]);
+    expect(existsSync(done.worktree)).toBe(false);
+    expect(existsSync(path.join(trees, 'merged'))).toBe(false);
+    expect(git(host, 'branch', '--list', 'cfish/merged', 'cfish/done').trim()).toBe('');
+    // What wasn't ticked stays, and is still listed.
+    expect(existsSync(path.join(trees, 'unmerged'))).toBe(true);
+    expect(res.audit.entries.map((e: { key: string }) => e.key)).toEqual([`worktree:cube2:${real(path.join(trees, 'unmerged'))}`]);
+    expect((await call('POST', '/api/cleanup', { keys: 'all' })).statusCode).toBe(400);
   });
 });

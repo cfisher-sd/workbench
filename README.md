@@ -719,6 +719,26 @@ session** on the Agents tab.
   filters to merged, clean ones with no session; **Prune** tidies worktrees whose folder is gone.
   Removing always asks first, never touches a checkout itself, a locked worktree or one with changes,
   and deletes a branch only if it's merged.
+- **Clean up** (on the Agents tab, and **Clean out old environments** on the Environments tab) audits
+  what looks dead and cleans out what you tick in one go. Agents that are done keep their worktree, and
+  so their place under the factory's limit, until they're finished: that's what stops new work starting
+  (the work queue waits on a factory at its limit). The audit first checks open pull requests on GitHub,
+  then lists, by checkout (`shared/cleanup.ts`):
+  - **Agents that are done**, ticked: PR merged, ticket done, work item done, or a branch with nothing
+    beyond the base (or whose remote branch was deleted), unless a PR is still open. **Finish** closes
+    Claude if it's idle (the conversation is saved), forgets the session and removes its worktree, and its
+    branch if merged; an agent in a checkout is only forgotten (the checkout stays as it is), and a parked
+    one, with no folder, too.
+  - **Agents that may be done**, not ticked: PR closed without merging, ticket in QA, or untouched for two
+    weeks (still open). The branch stays unless it's merged.
+  - **Sessions with nothing left**, ticked: failed to start, or their worktree folder is gone.
+  - **Worktrees in a factory's folder with no session** (made by hand or by an agent): ticked when merged,
+    listed (not ticked) with commits that aren't merged, whose branch stays. Worktrees elsewhere are yours
+    and never listed, nor a local PR review's. **Prune** for worktrees whose folder is gone.
+
+  Nothing with uncommitted changes, a locked worktree, or an agent whose Claude is working or waiting on
+  you is touched: it's listed with why. What you tick is judged again when you press **Clean out**, and
+  each says whether it was cleaned. Run **Fetch** on the Worktrees list first to see squash merges.
 
 ## Assistant
 

@@ -1244,3 +1244,5 @@ img.item-icon.icon-own { object-fit: cover; border-radius: 22%; }
 .define-work-form .row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .define-work-draft { margin-left: auto; }
 .define-work-form p { margin: 6px 0 0; }
+.cleanup h3 { margin: 10px 0 0; }
+.cleanup-results { margin: 6px 0; padding-left: 18px; }

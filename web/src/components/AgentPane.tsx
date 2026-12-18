@@ -384,7 +384,7 @@ function StartChoices({ item, repos, project, sessions, busy, error, last, start
                     r.kind === 'unity' ? 'Never opened in Unity, so its agent doesn’t use the Unity tools. Move it to a checkout to check its work there.' : 'Its app isn’t served from here. Its branch comes back by merging, when it’s done.',
                     full ? (
                       <strong className="warn-text">
-                        {held} of {r.worktreeLimit} worktrees in use, its limit. Remove one that’s done first.
+                        {held} of {r.worktreeLimit} worktrees in use, its limit. Clean out the done ones first (Clean up, on the Agents tab).
                       </strong>
                     ) : (
                       `${held} of ${r.worktreeLimit} worktrees in use, made under ${r.worktreeRoot || `${r.name}-worktrees`}. Your ${r.name} checkout isn’t touched.`

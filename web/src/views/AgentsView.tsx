@@ -7,6 +7,7 @@ import { go } from '../route.ts';
 import { ago } from '../time.ts';
 import { ChangesPanel, PrChip } from '../components/ChangesPanel.tsx';
 import { WorkQueuePanel } from '../components/WorkQueue.tsx';
+import { CleanUp } from '../components/CleanUp.tsx';
 // xterm.js is big: loaded only when a session's page opens.
 const TerminalPane = lazy(() => import('../components/TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
 
@@ -36,6 +37,7 @@ export function AgentsView({ sessions, settings, items, focus }: Props) {
     return f;
   });
   const [view, setView] = useState<'sessions' | 'worktrees'>('sessions');
+  const [cleaning, setCleaning] = useState(false);
   const starting = focus?.startsWith('new') ? focus : null;
   const agentSessions = sessions.filter((x) => x.kind === 'agent');
   const now = Date.now();
@@ -48,6 +50,11 @@ export function AgentsView({ sessions, settings, items, focus }: Props) {
         <h1>Agents</h1>
         {!starting && (
           <div className="row-actions">
+            {repos.length > 0 && (
+              <button type="button" className="btn small" title="Find dead agents and worktrees (PR merged, ticket done, folder gone) and clean them out" onClick={() => setCleaning(true)}>
+                Clean up…
+              </button>
+            )}
             {repos.length > 0 && (
               <button type="button" className="btn primary small" onClick={() => go({ kind: 'tab', tab: 'agents', focus: 'new' })}>
                 New session
@@ -65,6 +72,7 @@ export function AgentsView({ sessions, settings, items, focus }: Props) {
         </div>
       )}
       {starting && repos.length > 0 && <NewSession key={starting} focus={starting} repos={repos} items={items} />}
+      {!starting && cleaning && <CleanUp repos={repos} onClose={() => setCleaning(false)} />}
       {!starting && <WorkQueuePanel items={items} sessions={sessions} settings={settings} />}
       <div className="subtabs" role="tablist">
         {(['sessions', 'worktrees'] as const).map((v) => (

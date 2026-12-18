@@ -10,6 +10,7 @@ import type { Settings } from '../../shared/settings.ts';
 import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.ts';
 import type { TaskEdit } from '../../shared/taskList.ts';
 import type { BranchChanges, PullRequest, Session, WorktreeInfo } from '../../shared/agents.ts';
+import type { CleanupAudit } from '../../shared/cleanup.ts';
 import type { Clarification } from '../../shared/ticketNotes.ts';
 import type { ReviewState } from '../../shared/reviews.ts';
 import type { SlackState } from '../../shared/slack.ts';
@@ -187,6 +188,8 @@ export const api = {
   finishSession: (id: string) => request<{ ok: true; note: string | null }>('POST', `/api/agents/sessions/${encodeURIComponent(id)}/finish`, {}),
   worktrees: () => request<{ repoId: string; error: string | null; worktrees: WorktreeInfo[] }[]>('GET', '/api/agents/worktrees'),
   removeWorktree: (repoId: string, path: string, deleteBranch: boolean) => request<{ ok: true; note: string | null }>('POST', '/api/agents/worktrees/remove', { repoId, path, deleteBranch }),
+  cleanup: () => request<CleanupAudit>('GET', '/api/cleanup'),
+  cleanOut: (keys: string[]) => request<{ results: { key: string; title: string; ok: boolean; note: string | null }[]; audit: CleanupAudit }>('POST', '/api/cleanup', { keys }),
   pruneRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/prune`, {}),
   fetchRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/fetch`, {}),
   projectEnvironments: (id: string) => request<ProjectEnvironments>('GET', `/api/projects/${encodeURIComponent(id)}/environments`),

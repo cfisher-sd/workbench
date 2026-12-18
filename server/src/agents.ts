@@ -517,7 +517,7 @@ export class AgentService {
   private worktreeRoom(repo: Repo): void {
     const held = this.worktreesOf(repo.id);
     if (repo.worktreeLimit > 0 && held.length >= repo.worktreeLimit) {
-      throw new AgentError(409, `${repo.factoryName || `${repo.name}’s worktrees`} already has ${held.length} (its limit). Remove one that’s done, or raise the limit in the project’s environments.`);
+      throw new AgentError(409, `${repo.factoryName || `${repo.name}’s worktrees`} already has ${held.length} (its limit). Clean out the done ones (Clean up, on the Agents tab), or raise the limit in the project’s environments.`);
     }
   }
 

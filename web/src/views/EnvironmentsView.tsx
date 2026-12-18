@@ -4,6 +4,7 @@ import type { EnvironmentInfo, ServerProcess, ServerRun, TestRun } from '../../.
 import { agentLine, serverLine, switchHeadline, type BranchSwitch } from '../../../shared/branchSwitch.ts';
 import { api } from '../api.ts';
 import { ConfirmDialog } from '../components/ItemDialogs.tsx';
+import { CleanUp } from '../components/CleanUp.tsx';
 
 const TerminalPane = lazy(() => import('../components/TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
 
@@ -15,11 +16,20 @@ const TerminalPane = lazy(() => import('../components/TerminalPane.tsx').then((m
  */
 export function EnvironmentsView() {
   const { envs, error, act } = useEnvironments();
+  const [cleaning, setCleaning] = useState(false);
 
   return (
     <section className="page environments-page">
-      <h1>Environments</h1>
+      <div className="page-head">
+        <h1>Environments</h1>
+        <div className="row-actions">
+          <button type="button" className="btn small" title="Find dead agents and worktrees (PR merged, ticket done, folder gone) and clean them out" onClick={() => setCleaning(true)}>
+            Clean out old environments…
+          </button>
+        </div>
+      </div>
       <p className="muted lead">Your projects’ checkouts, as places to run things, a server and Unity or a web app. Each project sets its own in its Setup.</p>
+      {cleaning && <CleanUp onClose={() => setCleaning(false)} />}
       {error && <p className="error">{error}</p>}
       {envs === null ? (
         <p className="muted">Looking…</p>

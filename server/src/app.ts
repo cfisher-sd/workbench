@@ -56,6 +56,7 @@ import type { SoundPlayer } from './sound.ts';
 import { LightsService } from './lights.ts';
 import { checkSecrets, type SecretStore } from './secrets.ts';
 import { registerGuards } from './security.ts';
+import { auditCleanup, factoryFolder, type CleanupAudit } from '../../shared/cleanup.ts';
 import { SettingsStore } from './settings.ts';
 
 export const VERSION = '0.1.0';
@@ -1947,6 +1948,53 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     const { repoId, path: dest, deleteBranch } = req.body ?? {};
     if (typeof repoId !== 'string' || typeof dest !== 'string') return reply.code(400).send({ error: 'Need a repo and a worktree path.' });
     return { ok: true, ...(await agents.removeWorktree(repoId, dest, deleteBranch === true)) };
+  });
+  // ---------- Clean up: an audit of dead agents and worktrees, and cleaning out the ones you tick ----------
+  const cleanupAudit = async (): Promise<CleanupAudit> =>
+    auditCleanup({
+      // Paths as git gives them (symlinks resolved), so they compare.
+      sessions: agents.list().map((s) => ({ ...s, worktree: s.kind === 'agent' ? realPath(s.worktree) : s.worktree })),
+      repos: settings.get().agents.repos.map((r) => ({ ...r, path: realPath(r.path), worktreeRoot: realPath(factoryFolder(r)) })),
+      worktrees: await agents.worktrees(),
+      ticket: (key) => jiraSvc.get().tickets[key],
+      item: (id) => items.list().find((i) => i.id === id),
+      inUse: (prReviews?.get() ?? []).map((r) => realPath(r.worktree)),
+      now: new Date(),
+    });
+  app.get('/api/cleanup', async () => {
+    // Pull requests merged since the last check count.
+    await agents.refreshOpenPrs();
+    return cleanupAudit();
+  });
+  app.post<{ Body: { keys?: unknown } }>('/api/cleanup', async (req, reply) => {
+    const keys = req.body?.keys;
+    if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string')) return reply.code(400).send({ error: 'Which ones? Send their keys.' });
+    // Judged afresh: only what's still listed, and not stopped, is cleaned.
+    const audit = await cleanupAudit();
+    const results: { key: string; title: string; ok: boolean; note: string | null }[] = [];
+    for (const key of new Set(keys as string[])) {
+      const e = audit.entries.find((x) => x.key === key);
+      if (!e) {
+        results.push({ key, title: key, ok: false, note: 'It isn’t listed any more.' });
+        continue;
+      }
+      if (e.blocked) {
+        results.push({ key, title: e.title, ok: false, note: `Left: ${e.blocked}.` });
+        continue;
+      }
+      try {
+        let note: string | null = null;
+        if (e.action === 'finish' && e.sessionId) note = (await agents.finish(e.sessionId)).note;
+        else if (e.action === 'forget' && e.sessionId) note = (await agents.remove(e.sessionId, { worktree: false, branch: false })).note;
+        else if (e.action === 'remove-worktree' && e.path) note = (await agents.removeWorktree(e.repoId, e.path, true)).note;
+        else if (e.action === 'prune') await agents.prune(e.repoId);
+        if (e.sessionId) await unlinkSession(e.sessionId);
+        results.push({ key, title: e.title, ok: true, note });
+      } catch (err) {
+        results.push({ key, title: e.title, ok: false, note: (err as Error).message });
+      }
+    }
+    return { results, audit: await cleanupAudit() };
   });
   app.post<{ Params: { id: string } }>('/api/agents/repos/:id/prune', async (req) => {
     await agents.prune(req.params.id);
