@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ownTickets, stageOf, STAGE_TITLES, workItemsOf, type Item, type ItemStage, type LinkDraft } from '../../../shared/items.ts';
-import type { Session } from '../../../shared/agents.ts';
+import type { Repo, Session } from '../../../shared/agents.ts';
 import { WorkList } from './WorkList.tsx';
 import { folderChildren } from '../../../shared/projects.ts';
 import { showItem } from '../route.ts';
@@ -20,11 +20,11 @@ import { DefineWork } from './DefineWork.tsx';
 /**
  * A thread or initiative in its stages, each holding what that stage produces: concept its description,
  * then an initiative's children (unfolded); Documentation (the exploration stage) its artifacts (web links
- * included) and files, newest first, always there; work its Jira tickets (work items, each with its own agent): one alone as a single panel, two or more as cards in buckets.
+ * included) and files, newest first, always there; work its Jira tickets (work items, each with its own agent): one alone shown whole, as its own inspector shows it, with a button to add another; two or more as cards in buckets.
  * While an open one has no work items, Work is a single Define the work (see DefineWork). The stage it's in starts unfolded; an initiative with
  * nothing of its own yet is a Parent, shown on its children.
  */
-export function ThreadStages({ item, items, sessions, onError, openFile }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
+export function ThreadStages({ item, items, sessions, repos = [], onError, openFile }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; repos?: readonly Repo[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
   const stage = stageOf(item);
   const kids = folderChildren(items, item.id);
   const act = reportTo(onError);
@@ -36,6 +36,9 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
   // A project that tracks its own work: work items are its own, named here, not Jira tickets.
   const own = ownTickets(items, item);
   const [addingWork, setAddingWork] = useState(false);
+  // A lone work item fills Work; its Add another work item shows how to add one (a Jira project's choices).
+  const solo = work.length === 1;
+  const [choosing, setChoosing] = useState(false);
   const [workTitle, setWorkTitle] = useState('');
   const addWork = () => {
     const title = workTitle.trim();
@@ -114,7 +117,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
 
       {working && !(open && work.length === 0) && (
         <Stage stage="execution" current={stage} count={work.length === 1 ? null : work.length} action={<HeaderAdd label={own ? 'Add a work item' : 'Add a Jira ticket'} onClick={() => (own ? setAddingWork(true) : setAddingLink('jira'))} />}>
-          <WorkList item={item} items={items} sessions={sessions} onError={onError} />
+          <WorkList item={item} items={items} sessions={sessions} repos={repos} onError={onError} addAnother={open && !addingWork && !creating && !(choosing && !own) ? () => (own ? setAddingWork(true) : setChoosing(true)) : undefined} />
           {work.length === 0 && <p className="muted small">{own ? 'The work items that carry it out, each with its own agent: + on this header adds one.' : 'The Jira tickets that carry it out, each with its own agent: + on this header adds one.'}</p>}
           {addingWork && open && (
             <form
@@ -130,7 +133,7 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
               </button>
             </form>
           )}
-          {!own && open && !creating && (
+          {!own && open && !creating && (!solo || choosing) && (
             <div className="row-actions">
               <button type="button" className="btn small" title="Make a Jira ticket for it and link it" onClick={() => setCreating(true)}>
                 Create ticket
@@ -138,6 +141,11 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
               {!addingWork && (
                 <button type="button" className="btn small" title="Write a work item now and create its ticket later (its chat can draft them too)" onClick={() => setAddingWork(true)}>
                   Draft a work item
+                </button>
+              )}
+              {solo && (
+                <button type="button" className="btn small" title="Link a ticket that's already in Jira" onClick={() => setAddingLink('jira')}>
+                  Add a Jira ticket
                 </button>
               )}
             </div>

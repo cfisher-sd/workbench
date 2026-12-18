@@ -80,7 +80,7 @@ export function Inspector({ item, items, sessions, repos = [], onError, openFile
         <>
           {/* Tasks first: reminders belong to no one stage. An initiative looks like a thread, its children above its stages. */}
           <TaskList item={item} onError={onError} />
-          <ThreadStages item={item} items={items} sessions={sessions} onError={onError} openFile={openFile} />
+          <ThreadStages item={item} items={items} sessions={sessions} repos={repos} onError={onError} openFile={openFile} />
         </>
       )}
 

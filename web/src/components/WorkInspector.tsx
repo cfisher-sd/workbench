@@ -98,14 +98,15 @@ function ReadyToggle({ item, started, onError }: { item: Item; started: boolean;
   );
 }
 
-export function WorkInspector({ item, items, thread, session, repos, onError }: { item: Item; items: readonly Item[]; thread: Item | null; session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void }) {
+/** `inline`: shown in its thread's Work (its only work item) rather than on its own in the inspector. */
+export function WorkInspector({ item, items, thread, session, repos, onError, inline = false }: { item: Item; items: readonly Item[]; thread: Item | null; session: Session | null; repos: readonly Repo[]; onError: (m: string | null) => void; inline?: boolean }) {
   const key = keyOf(item);
   const ticket = useTicket(key);
   const link = item.links.find((l) => l.type === 'jira');
   const url = ticket?.url ?? (link?.type === 'jira' ? link.url : null);
   const stage = ticket && !ticket.missing ? ticketStage(ticket) : null;
   return (
-    <div className="inspect work-inspect">
+    <div className={inline ? 'work-inspect work-inline' : 'inspect work-inspect'}>
       {!link && isDraft(items, item) ? (
         <DraftWork item={item} thread={thread} />
       ) : !link ? (

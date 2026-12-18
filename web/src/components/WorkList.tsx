@@ -1,7 +1,7 @@
 import { TicketType } from './TicketType.tsx';
 import { useContext, useState, type DragEvent } from 'react';
 import { chatLight, type ChatLight } from '../../../shared/chatLights.ts';
-import { workSession, type Session } from '../../../shared/agents.ts';
+import { workSession, type Repo, type Session } from '../../../shared/agents.ts';
 import { isDraft, workItemsOf, type Item } from '../../../shared/items.ts';
 import { WORK_BUCKETS, workBucket, workMoveDelta, type WorkBucket } from '../../../shared/work.ts';
 import { api } from '../api.ts';
@@ -9,6 +9,7 @@ import { JiraTickets } from '../jiraContext.ts';
 import { showItem } from '../route.ts';
 import { reportTo } from '../useAction.ts';
 import { ConfirmDialog } from './ItemDialogs.tsx';
+import { WorkInspector } from './WorkInspector.tsx';
 
 const AGENT_LABEL: Record<ChatLight, string> = {
   'needs-you': 'The agent needs you',
@@ -25,10 +26,25 @@ const AGENT_LABEL: Record<ChatLight, string> = {
  * put them in your order. Each card shows the ticket's summary, then its type (a Bug's in red), key, status and assignee (and its
  * PR), with a dot for what its agent is doing; pressing one opens it, with its own agent. Go marks one not yet
  * started ready to go (and, pressed again on a ready one, takes it back) without opening it. × takes it off
- * (the ticket stays in Jira). While there's only one, it's shown as one panel instead (see WorkSolo); a
- * second brings the buckets.
+ * (the ticket stays in Jira). While there's only one, the thread's Work is that work item itself, everything
+ * its own inspector shows, in one panel (see WorkSolo), with a button to add another; a second brings the buckets.
  */
-export function WorkList({ item, items, sessions, onError }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void }) {
+export function WorkList({
+  item,
+  items,
+  sessions,
+  repos,
+  onError,
+  addAnother,
+}: {
+  item: Item;
+  items: readonly Item[];
+  sessions: readonly Session[];
+  repos: readonly Repo[];
+  onError: (m: string | null) => void;
+  /** Starts adding a second work item, from the lone one's panel; none while it can't take more (closed). */
+  addAnother?: (() => void) | undefined;
+}) {
   const tickets = useContext(JiraTickets);
   const work = workItemsOf(items, item.id);
   const [removing, setRemoving] = useState<Item | null>(null);
@@ -52,12 +68,12 @@ export function WorkList({ item, items, sessions, onError }: { item: Item; items
     </ConfirmDialog>
   );
 
-  // Only one: it's the thread's work, shown as one panel; a second brings the buckets.
+  // Only one: it's the thread's work, shown whole as one panel; a second brings the buckets.
   if (work.length === 1) {
     const w = work[0]!;
     return (
       <>
-        <WorkSolo w={w} items={items} bucket={bucketOf(w)} session={workSession(sessions, w.id)} onError={onError} remove={() => setRemoving(w)} />
+        <WorkSolo w={w} items={items} bucket={bucketOf(w)} session={workSession(sessions, w.id)} repos={repos} onError={onError} remove={() => setRemoving(w)} addAnother={addAnother} />
         {confirm}
       </>
     );
@@ -164,41 +180,61 @@ function GoButton({ w, ready, onError }: { w: Item; ready: boolean; onError: (m:
 }
 
 /**
- * A thread's only work item, as one panel in place of a bucket of one: where it stands (its bucket, and
- * what its agent is doing, in words), its title, ticket line and the start of its brief, with Open, Go and ×.
+ * A thread's only work item, as one panel in place of a bucket of one, and as much as its own inspector:
+ * a head saying where it stands (its bucket, its colour down the panel's edge, and what its agent is doing,
+ * in words), Open (its agent, beside it) and ×; then everything the work item's inspector shows (its ticket
+ * or where it stands, pull requests, clarifications, the brief to edit, its agent's branch, PR and Push);
+ * then a button to add another work item, which brings the buckets back.
  */
-function WorkSolo({ w, items, bucket, session, onError, remove }: { w: Item; items: readonly Item[]; bucket: WorkBucket; session: Session | null; onError: (m: string | null) => void; remove: () => void }) {
-  const { key, known, light, own, draft, ready, canGo, where } = useCardFacts(w, items, bucket, session);
-  const brief = w.notes.trim();
-  const status = draft ? 'Draft' : (WORK_BUCKETS.find((b) => b.bucket === bucket)?.title ?? '');
+function WorkSolo({
+  w,
+  items,
+  bucket,
+  session,
+  repos,
+  onError,
+  remove,
+  addAnother,
+}: {
+  w: Item;
+  items: readonly Item[];
+  bucket: WorkBucket;
+  session: Session | null;
+  repos: readonly Repo[];
+  onError: (m: string | null) => void;
+  remove: () => void;
+  addAnother?: (() => void) | undefined;
+}) {
+  const { key, light, own, draft, ready } = useCardFacts(w, items, bucket, session);
+  const status = draft ? 'Draft' : ready ? 'Ready to go' : (WORK_BUCKETS.find((b) => b.bucket === bucket)?.title ?? '');
   return (
-    <div className={`work-solo bucket-${bucket}${w.status !== 'open' ? ' is-done' : ''}${draft ? ' is-draft' : ''}${ready ? ' is-ready' : ''}`}>
+    <div className={`work-solo bucket-${bucket}${w.status !== 'open' ? ' is-done' : ''}${draft ? ' is-draft' : ''}${ready ? ' is-ready' : ''}`} aria-label={`Work item: ${w.title}`}>
       <div className="work-solo-head">
-        <span className="work-solo-status">{status}</span>
-        {light && (
+        <span className="work-solo-status">{own || draft ? 'Work item' : key} · {status}</span>
+        {light ? (
           <span className="work-solo-agent">
             <span className={`chat-dot light-${light}`} aria-hidden="true" />
             {AGENT_LABEL[light]}
           </span>
+        ) : (
+          <span className="work-solo-agent">No agent yet</span>
         )}
+        <button type="button" className="btn small work-solo-open" onClick={() => showItem(w.id)} title={session ? 'Open it with its agent beside it' : 'Open it with its agent’s panel beside it, to start the agent'}>
+          {session ? 'Open its agent' : 'Open it'}
+        </button>
         <button type="button" className="check-remove work-remove" aria-label={own ? `Delete ${w.title}` : `Take ${key} off`} title={own ? 'Delete it' : 'Take it off (the ticket stays in Jira)'} onClick={remove}>
           ×
         </button>
       </div>
-      <button type="button" className="work-open" onClick={() => showItem(w.id)} title="Open it, with the agent">
-        <span className="work-title">{known?.summary ?? w.title}</span>
-        <span className="artifact-where">
-          {known && <TicketType type={known.issueType} />}
-          {where}
-        </span>
-      </button>
-      {brief && <p className="work-solo-brief">{brief}</p>}
-      <div className="work-solo-actions">
-        <button type="button" className="btn small primary" onClick={() => showItem(w.id)} title="Open it in the inspector, with its agent beside it">
-          {session ? 'Open its agent' : 'Open it'}
-        </button>
-        {canGo && <GoButton w={w} ready={ready} onError={onError} />}
-      </div>
+      {/* No thread: it's in its thread already, so the "one of the work items of" lines would only repeat it. */}
+      <WorkInspector item={w} items={items} thread={null} session={session} repos={repos} onError={onError} inline />
+      {addAnother && (
+        <div className="work-solo-foot">
+          <button type="button" className="btn small work-add-another" onClick={addAnother} title="Add a second work item: Work then shows them as cards in buckets">
+            + Add another work item
+          </button>
+        </div>
+      )}
     </div>
   );
 }
