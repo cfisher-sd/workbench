@@ -939,6 +939,21 @@ footers are one height):
   **Open in Rider** opens the solution. Recent runs from here are listed with how long they ran.
 - **Unity:** whether the editor has the project open; **Open in Unity** opens it in the version it asks
   for, or brings it forward.
+- **Clean up…** (in each card's footer) cleans up that one environment by hand, as **Clean out old
+  environments** does for all of them (`shared/envCleanup.ts`). It first says what it will do: stop its
+  tests and server; in an agent's worktree, finish the agent (Claude closed, conversation saved; the
+  worktree removed, the branch deleted if merged, else kept; the session forgotten); in a checkout, the
+  agent there leaves: forgotten if it's surely done (PR merged, ticket or work item done), else parked
+  (branch, commits, PR and conversation kept). The checkout itself, its branch and its lingering changes
+  stay as they are. It pushes back when the environment is still in use:
+  - **Refused** until dealt with: an agent's Claude working, or waiting on you (an approval or question);
+    uncommitted changes in an agent's worktree (removing it would lose them), or an agent's own work left
+    uncommitted in a checkout (as Park); an agent still being set up.
+  - **Asks first** (**Clean up anyway**): its Claude open even if idle (its last turn may have asked you
+    something), a pull request still open, commits not merged or never pushed, its server or tests
+    running, and a checkout's own changed files (which stay).
+
+  What it asked about is judged again when you press it: anything new since asks again.
 
 The tab looks again every few seconds while it's open, so a server started or stopped in Rider shows.
 Agent worktrees aren't environments yet.

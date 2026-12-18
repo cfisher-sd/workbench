@@ -969,3 +969,50 @@ describe('cleaning out old environments', () => {
     expect((await call('POST', '/api/cleanup', { keys: 'all' })).statusCode).toBe(400);
   });
 });
+
+describe('cleaning up one environment', () => {
+  it('finishes a worktree’s agent, but not while Claude is working or its work is uncommitted', async () => {
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Tidy' })).json();
+    await built.agents.settled();
+    const env = `wt-${s.id}`;
+    const check = async () => (await call('GET', `/api/environments/${env}/cleanup`)).json();
+    expect((await check()).stops).toEqual(['“Tidy”’s Claude is working. Let it finish its turn, or stop it.']);
+    expect((await call('POST', `/api/environments/${env}/cleanup`, { anyway: true })).statusCode).toBe(409);
+
+    await closeClaude(s.id);
+    writeFileSync(path.join(s.worktree, 'Backend', 'a.cs'), 'half done\n');
+    expect((await check()).stops[0]).toMatch(/1 uncommitted change \(Backend\/a.cs\)/);
+    git(s.worktree, 'commit', '-q', '-am', 'tidy');
+    // Committed but never pushed nor merged: it asks first.
+    const asks = (await check()).asks;
+    expect(asks.join(' ')).toMatch(/1 commit not merged/);
+    expect(asks.join(' ')).toMatch(/was never pushed/);
+    const refused = await call('POST', `/api/environments/${env}/cleanup`, {});
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error).toMatch(/^Clean it up anyway\?/);
+    expect(existsSync(s.worktree)).toBe(true);
+
+    const done = (await call('POST', `/api/environments/${env}/cleanup`, { anyway: true })).json();
+    expect(done.notes).toEqual([`Kept ${s.branch}: it has commits that aren’t merged.`]);
+    expect(existsSync(s.worktree)).toBe(false);
+    expect((await call('GET', '/api/agents')).json()).toEqual([]);
+    expect(git(host, 'branch', '--list', s.branch).trim()).toBe(s.branch);
+  });
+
+  it('frees a checkout: an agent not done is parked, its changes left alone; nothing there, nothing to do', async () => {
+    expect((await call('GET', '/api/environments/cube2/cleanup')).json()).toEqual({ does: [], stops: [], asks: [] });
+    expect((await call('POST', '/api/environments/cube2/cleanup', {})).statusCode).toBe(400);
+    const s = (await call('POST', '/api/agents/sessions', { repoId: 'cube2', title: 'Caret', ticket: 'SNAP-7', inPlace: 'cube2' })).json();
+    await built.agents.settled();
+    await closeClaude(s.id);
+    writeFileSync(path.join(host, 'Backend', 'a.cs'), 'half done\n');
+    expect((await call('GET', '/api/environments/cube2/cleanup')).json().stops[0]).toMatch(/SNAP-7’s agent has 1 uncommitted change in cube2/);
+    git(host, 'commit', '-q', '-am', 'caret');
+    const c = (await call('GET', '/api/environments/cube2/cleanup')).json();
+    expect(c.stops).toEqual([]);
+    expect(c.does[0]).toMatch(/SNAP-7’s agent leaves cube2: it’s parked/);
+    expect((await call('POST', '/api/environments/cube2/cleanup', { anyway: true })).statusCode).toBe(200);
+    expect(built.agents.get(s.id)).toMatchObject({ parked: true, inPlace: false });
+    expect(git(host, 'branch', '--show-current').trim()).toBe(s.branch);
+  });
+});

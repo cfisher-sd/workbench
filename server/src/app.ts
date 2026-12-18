@@ -56,7 +56,8 @@ import type { SoundPlayer } from './sound.ts';
 import { LightsService } from './lights.ts';
 import { checkSecrets, type SecretStore } from './secrets.ts';
 import { registerGuards } from './security.ts';
-import { auditCleanup, factoryFolder, type CleanupAudit } from '../../shared/cleanup.ts';
+import { auditCleanup, factoryFolder, sessionDone, type CleanupAudit } from '../../shared/cleanup.ts';
+import { envCleanup, type EnvCleanupAgent, type EnvCleanupCheck } from '../../shared/envCleanup.ts';
 import { SettingsStore } from './settings.ts';
 
 export const VERSION = '0.1.0';
@@ -1995,6 +1996,74 @@ export async function buildApp(opts: AppOptions): Promise<App> {
       }
     }
     return { results, audit: await cleanupAudit() };
+  });
+  // ---------- Clean up one environment, from its card: refused while it's in use, asks when it may be ----------
+  const envCleanupOf = async (envId: string): Promise<{ check: EnvCleanupCheck; sessions: { id: string; finish: boolean }[]; server: boolean; tests: boolean }> => {
+    const env = (await environments.list()).find((e) => e.id === envId);
+    if (!env) throw new EnvError(404, 'No such environment.');
+    const there = env.worktree
+      ? agents.list().filter((s) => s.id === env.worktree!.sessionId)
+      : agents.list().filter((s) => s.kind === 'agent' && s.inPlace && s.repoId === env.id && s.status !== 'failed');
+    const read = async <T,>(p: () => Promise<T>): Promise<T | null> => {
+      try {
+        return await p();
+      } catch {
+        return null;
+      }
+    };
+    const found: EnvCleanupAgent[] = await Promise.all(
+      there.map(async (s) => {
+        const ready = s.status === 'ready';
+        const changes = ready ? await read(() => agents.changes(s.id)) : null;
+        const uncommitted = ready ? await read(() => agents.uncommitted(s.id)) : null;
+        const done = sessionDone(s, {
+          ticket: s.ticket ? jiraSvc.get().tickets[s.ticket] : undefined,
+          item: s.itemId ? items.list().find((i) => i.id === s.itemId) : undefined,
+          worktree: changes && changes.ahead === 0 ? { merged: 'in-base', changes: changes.uncommitted } : null,
+        });
+        return { session: s, done, uncommitted, ahead: changes?.ahead ?? null, unpushed: changes ? (changes.remote ? changes.remote.ahead : 'never') : null };
+      }),
+    );
+    const serverStarting = env.runs.some((r) => r.live);
+    const tests = env.tests?.run?.live === true;
+    const check = envCleanup({ name: env.name, kind: env.worktree ? 'worktree' : 'checkout', changes: env.changes, server: env.server, serverStarting, testsRunning: tests, agents: found });
+    // In a checkout, only an agent that's surely done is forgotten; the rest are parked.
+    const sessions = found.map((a) => ({ id: a.session.id, finish: env.worktree !== null || a.done?.sure === true }));
+    return { check, sessions, server: env.server !== null || serverStarting, tests };
+  };
+  app.get<{ Params: { id: string } }>('/api/environments/:id/cleanup', async (req) => (await envCleanupOf(req.params.id)).check);
+  app.post<{ Params: { id: string }; Body: { anyway?: unknown } }>('/api/environments/:id/cleanup', async (req, reply) => {
+    const id = req.params.id;
+    // Judged afresh: what's in use now stops it, and what asks needs `anyway`.
+    const plan = await envCleanupOf(id);
+    if (plan.check.does.length === 0) return reply.code(400).send({ error: 'There’s nothing to clean up here.', check: plan.check });
+    if (plan.check.stops.length > 0) return reply.code(409).send({ error: `It’s still in use: ${plan.check.stops.join(' ')}`, check: plan.check });
+    if (plan.check.asks.length > 0 && req.body?.anyway !== true) return reply.code(409).send({ error: `Clean it up anyway? ${plan.check.asks.join(' ')}`, check: plan.check });
+    const notes: string[] = [];
+    if (plan.tests) {
+      try {
+        environments.stopTests(id);
+      } catch {
+        // Ended by itself meanwhile.
+      }
+    }
+    if (plan.server) {
+      try {
+        await environments.stop(id);
+      } catch {
+        // Ended by itself meanwhile.
+      }
+    }
+    for (const s of plan.sessions) {
+      if (s.finish) {
+        const { note } = await agents.finish(s.id);
+        await unlinkSession(s.id);
+        if (note) notes.push(note);
+      } else {
+        await agents.park(s.id, { closeClaude: true });
+      }
+    }
+    return { ok: true, notes };
   });
   app.post<{ Params: { id: string } }>('/api/agents/repos/:id/prune', async (req) => {
     await agents.prune(req.params.id);

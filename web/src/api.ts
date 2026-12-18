@@ -11,6 +11,7 @@ import type { Item, ItemDraft, ItemPatch, LinkDraft } from '../../shared/items.t
 import type { TaskEdit } from '../../shared/taskList.ts';
 import type { BranchChanges, PullRequest, Session, WorktreeInfo } from '../../shared/agents.ts';
 import type { CleanupAudit } from '../../shared/cleanup.ts';
+import type { EnvCleanupCheck } from '../../shared/envCleanup.ts';
 import type { Clarification } from '../../shared/ticketNotes.ts';
 import type { ReviewState } from '../../shared/reviews.ts';
 import type { SlackState } from '../../shared/slack.ts';
@@ -190,6 +191,8 @@ export const api = {
   removeWorktree: (repoId: string, path: string, deleteBranch: boolean) => request<{ ok: true; note: string | null }>('POST', '/api/agents/worktrees/remove', { repoId, path, deleteBranch }),
   cleanup: () => request<CleanupAudit>('GET', '/api/cleanup'),
   cleanOut: (keys: string[]) => request<{ results: { key: string; title: string; ok: boolean; note: string | null }[]; audit: CleanupAudit }>('POST', '/api/cleanup', { keys }),
+  envCleanup: (id: string) => request<EnvCleanupCheck>('GET', `/api/environments/${encodeURIComponent(id)}/cleanup`),
+  cleanUpEnv: (id: string, anyway: boolean) => request<{ ok: true; notes: string[] }>('POST', `/api/environments/${encodeURIComponent(id)}/cleanup`, { anyway }),
   pruneRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/prune`, {}),
   fetchRepo: (id: string) => request<{ ok: true }>('POST', `/api/agents/repos/${encodeURIComponent(id)}/fetch`, {}),
   projectEnvironments: (id: string) => request<ProjectEnvironments>('GET', `/api/projects/${encodeURIComponent(id)}/environments`),

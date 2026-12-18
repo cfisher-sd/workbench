@@ -3,7 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { EnvironmentInfo, ServerProcess, ServerRun, TestRun } from '../../../shared/environments.ts';
 import { agentLine, serverLine, switchHeadline, type BranchSwitch } from '../../../shared/branchSwitch.ts';
 import { api } from '../api.ts';
-import { ConfirmDialog } from '../components/ItemDialogs.tsx';
+import { ConfirmDialog, Dialog } from '../components/ItemDialogs.tsx';
+import type { EnvCleanupCheck } from '../../../shared/envCleanup.ts';
 import { CleanUp } from '../components/CleanUp.tsx';
 
 const TerminalPane = lazy(() => import('../components/TerminalPane.tsx').then((m) => ({ default: m.TerminalPane })));
@@ -115,6 +116,7 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
   const chosen = env.configs.includes(config) ? config : (env.configs[0] ?? '');
   const [busy, setBusy] = useState<string | null>(null);
   const [swap, setSwap] = useState<EnvironmentInfo | null>(null);
+  const [cleaning, setCleaning] = useState(false);
   const live = env.runs.find((r) => r.live) ?? null;
   const [showLog, setShowLog] = useState(!compact);
   const [logOf, setLogOf] = useState<string | null>(null);
@@ -268,12 +270,18 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
 
       <footer className="pane-foot">
         <span aria-hidden="true">Environment</span>
-        {close && (
-          <button type="button" className="btn small" title="Hide it here. Nothing stops: its server and Unity keep running." onClick={close}>
-            Hide
+        <span className="row-actions">
+          <button type="button" className="btn small" title={env.worktree ? 'Finish its agent and remove the worktree, if nothing still uses it' : `Free ${env.name}: its agent leaves, its server and tests stop, if nothing still uses it`} onClick={() => setCleaning(true)}>
+            Clean up…
           </button>
-        )}
+          {close && (
+            <button type="button" className="btn small" title="Hide it here. Nothing stops: its server and Unity keep running." onClick={close}>
+              Hide
+            </button>
+          )}
+        </span>
       </footer>
+      {cleaning && <CleanUpEnv env={env} act={act} close={() => setCleaning(false)} />}
       {swap && (
         <ConfirmDialog
           title={`Stop ${swap.name}’s server and run ${env.name}’s?`}
@@ -292,6 +300,87 @@ export function EnvCard({ env, all, act, compact = false, branch, close }: { env
         </ConfirmDialog>
       )}
     </article>
+  );
+}
+
+/**
+ * Cleaning up one environment: what it does, then what stops it (in use: Claude working or waiting on
+ * you, uncommitted work) or asks first (Claude open, work not merged or pushed, a server or tests running).
+ */
+function CleanUpEnv({ env, act, close }: { env: EnvironmentInfo; act: (p: Promise<unknown>) => Promise<void>; close: () => void }) {
+  const [check, setCheck] = useState<EnvCleanupCheck | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState<string[] | null>(null);
+  const look = useCallback(() => {
+    setError(null);
+    api.envCleanup(env.id).then(setCheck, (e: Error) => setError(e.message));
+  }, [env.id]);
+  useEffect(look, [look]);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      // Only what you were shown is waved through: anything new since asks again.
+      const r = await api.cleanUpEnv(env.id, (check?.asks.length ?? 0) > 0);
+      await act(Promise.resolve());
+      if (r.notes.length === 0) return close();
+      setNotes(r.notes);
+    } catch (e) {
+      setError((e as Error).message);
+      look();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const nothing = check !== null && check.does.length === 0;
+  const stopped = check !== null && check.stops.length > 0;
+  return (
+    <Dialog title={`Clean up ${env.name}?`} role="alertdialog" close={close}>
+      {notes ? (
+        <>
+          <p>Cleaned up.</p>
+          <ul className="small">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+        </>
+      ) : check === null ? (
+        !error && <p className="muted">Looking at what’s there…</p>
+      ) : nothing ? (
+        <p className="muted">Nothing to clean up here: no agent, and no server or tests running.{check.asks.length > 0 ? ` ${check.asks.join(' ')}` : ''}</p>
+      ) : (
+        <>
+          <ul className="small">{check.does.map((d) => <li key={d}>{d}</li>)}</ul>
+          {stopped && (
+            <div className="env-cleanup-stops">
+              <p><strong>It’s still in use:</strong></p>
+              <ul className="small error-text">{check.stops.map((d) => <li key={d}>{d}</li>)}</ul>
+            </div>
+          )}
+          {!stopped && check.asks.length > 0 && (
+            <div className="env-cleanup-asks">
+              <p><strong>Before you do:</strong></p>
+              <ul className="small">{check.asks.map((d) => <li key={d}>{d}</li>)}</ul>
+            </div>
+          )}
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="btn" autoFocus onClick={close}>
+          {notes || nothing ? 'Close' : 'Cancel'}
+        </button>
+        {!notes && check && !nothing && (
+          stopped ? (
+            <button type="button" className="btn" disabled={busy} onClick={look}>
+              Look again
+            </button>
+          ) : (
+            <button type="button" className="btn danger" disabled={busy} onClick={() => void go()}>
+              {busy ? 'Cleaning up…' : check.asks.length > 0 ? 'Clean up anyway' : 'Clean up'}
+            </button>
+          )
+        )}
+      </div>
+    </Dialog>
   );
 }
 

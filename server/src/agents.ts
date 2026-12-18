@@ -453,11 +453,7 @@ export class AgentService {
   async park(id: string, o: { closeClaude?: boolean } = {}): Promise<Session> {
     const s = this.workable(id);
     if (!s.inPlace) throw new AgentError(400, 'It doesn’t work in a checkout.');
-    // Only what may be its work stops it: code, data, or files its branch changed. Unity's own churn
-    // there is the checkout's (stashed when the next agent starts, or thrown away from the list).
-    const repo = this.repo(s.repoId);
-    const touched = new Set((await this.deps.git.git(s.worktree, ['diff', '--name-only', `origin/${repo.base}...HEAD`]).catch(() => '')).split('\n').filter(Boolean));
-    const changed = (await this.gitCall(this.deps.git.dirty(s.worktree))).filter((f) => lingerKind(f, { touched: touched.has(f), unityProject: repo.unityProject }).kind === 'work');
+    const changed = await this.uncommitted(id);
     if (changed.length > 0) {
       throw new AgentError(409, `${s.ticket ?? s.title}’s agent has ${changed.length} uncommitted change${changed.length === 1 ? '' : 's'} in ${this.repo(s.repoId).name} (${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', …' : ''}). Ask it to commit, or drop them, first.`);
     }
@@ -466,6 +462,19 @@ export class AgentService {
       await this.hangUp(id);
     }
     return this.release(s);
+  }
+
+  /**
+   * The uncommitted files that may be the agent's work: all of a worktree's; in a checkout, code, data, or
+   * files its branch changed (Unity's own churn there is the checkout's, stashed when the next agent starts).
+   */
+  async uncommitted(id: string): Promise<string[]> {
+    const s = this.workable(id);
+    const dirty = await this.gitCall(this.deps.git.dirty(s.worktree));
+    if (!s.inPlace) return dirty;
+    const repo = this.repo(s.repoId);
+    const touched = new Set((await this.deps.git.git(s.worktree, ['diff', '--name-only', `origin/${repo.base}...HEAD`]).catch(() => '')).split('\n').filter(Boolean));
+    return dirty.filter((f) => lingerKind(f, { touched: touched.has(f), unityProject: repo.unityProject }).kind === 'work');
   }
 
   /** Its checkout freed (see park), with no checks: for an agent that's done. */
