@@ -57,11 +57,11 @@ export function canHold(parent: ItemKind | null, child: ItemKind): boolean {
 export type Lifecycle = 'concept' | 'exploration' | 'execution';
 export const LIFECYCLES: readonly { stage: Lifecycle; title: string }[] = [
   { stage: 'concept', title: 'Concept' },
-  { stage: 'exploration', title: 'Exploration' },
+  { stage: 'exploration', title: 'Documentation' },
   { stage: 'execution', title: 'Work' },
 ];
 
-/** How far you've opened a thread or initiative: Explore opens exploration, then Work opens execution. */
+/** How far you've opened a thread or initiative: Work opens execution; exploration (shown as Documentation) is reached by having docs. */
 export type Reached = 'exploration' | 'execution';
 export function cleanReached(v: unknown): Reached | null {
   return v === 'exploration' || v === 'execution' ? v : null;
@@ -118,7 +118,7 @@ export function isWorkItem(items: readonly Item[], item: Item): boolean {
 
 /** What a thread or initiative shows as its stage: an initiative with no work of its own yet is a parent. */
 export type ItemStage = Lifecycle | 'parent';
-export const STAGE_TITLES: Readonly<Record<ItemStage, string>> = { parent: 'Parent', concept: 'Concept', exploration: 'Exploration', execution: 'Work' };
+export const STAGE_TITLES: Readonly<Record<ItemStage, string>> = { parent: 'Parent', concept: 'Concept', exploration: 'Documentation', execution: 'Work' };
 
 /**
  * A thread's or initiative's stage. An initiative is a thread that holds others: it has its own stage

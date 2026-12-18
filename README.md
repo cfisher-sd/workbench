@@ -224,10 +224,10 @@ markdown file apiece: frontmatter with `title` and `url`, then a line or two on 
 project's, thread's or initiative's chat publishes a claude.ai artifact, Workbench writes its record itself, from
 the publish tool's answer (through the chat's PostToolUse hook): `artifacts/<title>.md`, once per link,
 retitled if it's republished under a new name. The chat is told to add the line on what it is, to
-record anything it makes elsewhere (a Google Doc, say) itself, and not to keep a copy of the page. Workbench lists them in a thread's **Exploration**, an initiative's **Artifacts** and a project's **Links**, each
-its title (opening its link) and that line. Pointing at Exploration's header shows 📂, which opens the thread's folder in Finder. `artifacts/` is never read as an item, nor are its records
+record anything it makes elsewhere (a Google Doc, say) itself, and not to keep a copy of the page. Workbench lists them in a thread's **Documentation**, an initiative's **Artifacts** and a project's **Links**, each
+its title (opening its link) and that line. Pointing at Documentation's header shows 📂, which opens the thread's folder in Finder. `artifacts/` is never read as an item, nor are its records
 listed as files.
-A web link added to a thread or initiative (**+** on Exploration's header opens a dialog: the link, and
+A web link added to a thread or initiative (**+** on Documentation's header opens a dialog: the link, and
 a name if you like), or to a project (**Add a link** under its Links) becomes one of its artifacts too, named from its address if you gave no name. A
 Jira ticket's link is named by its key, and shows the ticket's summary, with its key, status and
 assignee under it: Workbench fetches tickets that artifacts point at with the others (without linking
@@ -255,7 +255,7 @@ files, so it doesn't move a thread along.
     sub-initiatives and threads (at each level in the order you put them, initiatives and threads
     mixed, kept as `order:` in each `about.md`; nothing moves as you work), and each thread's
     files (▸ unfolds them). Rows carry no icons. At a row's right end, small rounded counts show what's left: grey for
-    unticked tasks, green for work items not done (point at one for what it is), then its agent light. A row's stage (violet parent, grey concept, blue exploration, green work) is
+    unticked tasks, green for work items not done (point at one for what it is), then its agent light. A row's stage (violet parent, grey concept, blue documentation, green work) is
     named when you point at it. An initiative looks like a thread: it is one, holding others.
     Its stage follows the same rules from its own work, and until it has any it's a **Parent** rather
     than a concept. Its needle-and-thread icon, in its stage's colour, shows in the inspector and
@@ -279,21 +279,20 @@ files, so it doesn't move a thread along.
     stays open or closed as you move between items). (Start session, Chat, Wrap up, Mark done and Drop
     stay on the Tasks tab's details, not here.)
     A **thread or initiative** shows its tasks first (a reminder belongs to no one stage), then its
-    stages, each folded to its name and a count except the stage it's in now, which is open and in its
-    colour. **Concept** holds its description, in sections: the first has no name; pointing at Concept's
+    stages, each folded to its name and a count except the stage it's in now, which is open (Concept and
+    Parent in their colour; Documentation and Work plain, uncoloured). **Concept** holds its description, in sections: the first has no name; pointing at Concept's
     header shows **+**, which asks for a name and adds a section (a header and its own text) at the
     end. Pressing a section's header (anywhere but its buttons) folds or unfolds it on its own, and
     Workbench remembers which you folded on each item. Pointing at the header shows ✎ to rename it in place (Enter keeps it, Escape doesn't)
     and a bin to delete it, after asking. In `about.md` each section is a `## Name` heading in the body,
     and the first is the text before any; a chat's `##` headings show up as sections too. Text is saved
     when you leave its box. An initiative's **Children** come next (always unfolded,
-    in violet and marked when it's a parent, with the add box). **Exploration** (its artifacts, web links
+    in violet and marked when it's a parent, with the add box). **Documentation** (the exploration stage: its artifacts, web links
     included, **+** on its header adding one in a dialog, and its files, newest first, a markdown file by its first
-    heading with its name and when it changed under it) and **Work** (its work items, below) stay hidden
-    until you open them: **Explore** opens exploration and **Work** opens work (and exploration with
-    it), so a thread can go straight from its concept to work without exploring it first; either leaves the concept unfolded, as it was. How far it's opened is kept as `stage:` (`exploration` or
+    heading with its name and when it changed under it) is always there; **Work** (its work items, below) stays hidden
+    until **Work** opens it, which leaves the concept unfolded, as it was. There's no Explore button. How far it's opened is kept as `stage:` (`exploration` or
     `execution`) in its `about.md`. A stage also shows by itself once it has what it holds: a chat, an
-    artifact or a file opens exploration, a ticket opens work. A description alone doesn't: that's the
+    artifact or a file puts it in documentation, a ticket opens work. A description alone doesn't: that's the
     concept.
     **Work items** are the Jira tickets that carry a thread or initiative out, as many as it needs, each
     with its own agent. **+** on Work's header asks for a ticket's key or link (or press **Create
@@ -390,7 +389,7 @@ files, so it doesn't move a thread along.
     It reads again when the folder changes.
   - **The agent**, a third panel, comes with a selected project, thread or initiative (with its own divider; the
     inspector's width is kept too, the same for all three). Each has one chat with Claude, in its folder. Until it starts, the
-    panel is a dashed space: **Explore** for a thread (which then moves to exploration), **Plan** for an
+    panel is a dashed space: **Chat** for a thread (which then moves to documentation), **Plan** for an
     initiative, **Talk it over** for a project (about it as a whole: where it stands, what's in it and
     what's next; new work it turns up goes inside the project). From then on it's that chat's terminal, with Close, Resume and ⤢ to open it on
     the Assistant tab, where it's listed like any chat (Esc in the terminal interrupts Claude). Claude is told to save what's worth keeping in
@@ -410,8 +409,8 @@ files, so it doesn't move a thread along.
     colour of the most pressing running chat under it.
   Selecting something puts it in the address, so the breadcrumbs follow it and a link to it works.
 - **Threads** move through three stages, worked out from what they have: **Concept** (just an idea),
-  **Exploration** (a chat or session about it, an artifact, or any other file in its folder) and **Work**
-  (its Jira tickets): opened with Explore and Work, or by having what the stage holds. **Chat** on a thread (or project or initiative) runs Claude in
+  **Documentation** (a chat or session about it, an artifact, or any other file in its folder; `exploration` in its files) and **Work**
+  (its Jira tickets): reached by having what the stage holds, and Work also with its Work button. **Chat** on a thread (or project or initiative) runs Claude in
   its folder, told to save what's worth keeping there as markdown and to record any artifact it publishes, which moves it into exploration.
 - **Breadcrumbs** are the bar at the top of Projects and a project: chevron-shaped tags, the last one (where you are, standing in for the title) running to the right edge: **Projects › the project ›
   each initiative (and thread) down to what's selected**. Press one to go there; Escape goes up one. Right-click a project, initiative or thread crumb for **Rename…**.

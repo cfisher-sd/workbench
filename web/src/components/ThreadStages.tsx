@@ -18,9 +18,9 @@ import { LinkChips } from './LinkChips.tsx';
 
 /**
  * A thread or initiative in its stages, each holding what that stage produces: concept its description,
- * then an initiative's children (unfolded); exploration its artifacts (web links included) and files,
- * newest first; work its Jira tickets (work items, each with its own agent). Exploration and execution are hidden until opened: Explore
- * opens exploration, and Work opens execution (exploration with it), with or without exploring first; either leaves the Concept unfolded. The stage it's in starts unfolded; an initiative with
+ * then an initiative's children (unfolded); Documentation (the exploration stage) its artifacts (web links
+ * included) and files, newest first, always there; work its Jira tickets (work items, each with its own agent),
+ * hidden until Work opens it, which leaves the Concept unfolded. The stage it's in starts unfolded; an initiative with
  * nothing of its own yet is a Parent, shown on its children.
  */
 export function ThreadStages({ item, items, sessions, onError, openFile }: { item: Item; items: readonly Item[]; sessions: readonly Session[]; onError: (m: string | null) => void; openFile: (path: string) => void }) {
@@ -44,17 +44,17 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
   };
   // The Concept header's +: name a new section.
   const [addingSection, setAddingSection] = useState(false);
-  // Exploration's or Execution's +: a dialog for a web link or a Jira ticket.
+  // Documentation's or Work's +: a dialog for a web link or a Jira ticket.
   const [addingLink, setAddingLink] = useState<'web' | 'jira' | null>(null);
   const open = item.status === 'open';
-  // How far it's opened: Exploration shows from 1, Execution from 2 (Explore opens 1, Work 2).
-  const reached = stage === 'execution' ? 2 : stage === 'exploration' ? 1 : 0;
-  // Explore or Work pressed here: the stages remount on the new stage, and the Concept stays unfolded
+  // How far it's opened: Work shows once it's in execution (Work opens it).
+  const working = stage === 'execution';
+  // Work pressed here: the stages remount on the new stage, and the Concept stays unfolded
   // rather than folding away (this state lives above that remount).
   const [conceptKept, setConceptKept] = useState<string | null>(null);
-  const openStage = (reachedNow: 'exploration' | 'execution') => {
+  const openWork = () => {
     setConceptKept(item.id);
-    void act(api.updateItem(item.id, { reached: reachedNow }));
+    void act(api.updateItem(item.id, { reached: 'execution' }));
   };
 
   return (
@@ -94,30 +94,29 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
           )}
         </Stage>
       )}
-      {reached >= 1 && (
-        <Stage
-          stage="exploration"
-          current={stage}
-          count={item.artifacts.length + item.files.length + urls.length}
-          action={
-            <>
-              <HeaderAdd label="Add a link" onClick={() => setAddingLink('web')} />
-              {item.path && (
-                <button type="button" className="node-add stage-action" aria-label={`Open ${item.title}’s folder`} title={`Open its folder in Finder: ${item.path}`} onClick={() => void act(api.revealItem(item.id))}>
-                  <span className="node-add-icon">📂</span>
-                </button>
-              )}
-            </>
-          }
-        >
-          <ArtifactList artifacts={item.artifacts} onRemove={(file) => void act(api.removeArtifact(item.id, file))} />
-          <FileRows item={item} openFile={openFile} />
-          <LinkChips links={urls} onRemove={remove} />
-          {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add with + on this header.</p>}
-        </Stage>
-      )}
 
-      {reached >= 2 && (
+      <Stage
+        stage="exploration"
+        current={stage}
+        count={item.artifacts.length + item.files.length + urls.length}
+        action={
+          <>
+            <HeaderAdd label="Add a link" onClick={() => setAddingLink('web')} />
+            {item.path && (
+              <button type="button" className="node-add stage-action" aria-label={`Open ${item.title}’s folder`} title={`Open its folder in Finder: ${item.path}`} onClick={() => void act(api.revealItem(item.id))}>
+                <span className="node-add-icon">📂</span>
+              </button>
+            )}
+          </>
+        }
+      >
+        <ArtifactList artifacts={item.artifacts} onRemove={(file) => void act(api.removeArtifact(item.id, file))} />
+        <FileRows item={item} openFile={openFile} />
+        <LinkChips links={urls} onRemove={remove} />
+        {item.artifacts.length + item.files.length + urls.length === 0 && <p className="muted small">Artifacts, notes and plans: what its chat makes and records here, or links you add with + on this header.</p>}
+      </Stage>
+
+      {working && (
         <Stage stage="execution" current={stage} count={work.length} action={<HeaderAdd label={own ? 'Add a work item' : 'Add a Jira ticket'} onClick={() => (own ? setAddingWork(true) : setAddingLink('jira'))} />}>
           <WorkList item={item} items={items} sessions={sessions} onError={onError} />
           {work.length === 0 && <p className="muted small">{own ? 'The work items that carry it out, each with its own agent: + on this header adds one.' : 'The Jira tickets that carry it out, each with its own agent: + on this header adds one.'}</p>}
@@ -151,18 +150,13 @@ export function ThreadStages({ item, items, sessions, onError, openFile }: { ite
         </Stage>
       )}
 
-      {open && reached < 2 && (
+      {open && !working && (
         <div className="stage-next">
-          {reached === 0 && (
-            <button type="button" className="btn small" title="Open its exploration: artifacts, notes and files" onClick={() => openStage('exploration')}>
-              Explore
-            </button>
-          )}
           <button
             type="button"
             className="btn small"
             title={own ? 'Open its Work: the work items that carry it out' : 'Open its Work: the Jira tickets that carry it out'}
-            onClick={() => openStage('execution')}
+            onClick={openWork}
           >
             Work
           </button>

@@ -37,7 +37,7 @@ function ExploreIcon({ size = 40 }: { size?: number }) {
 
 /**
  * The third panel, for a thread or initiative: its one chat with Claude, in its folder (a thread's to
- * explore it, an initiative's to plan it). Until then the space is held by a dashed box with Explore or
+ * explore it, an initiative's to plan it). Until then the space is held by a dashed box with Chat or
  * Plan in it; after, it's the chat's terminal, with Close and Resume (Esc in the terminal interrupts Claude).
  */
 export function AgentPane({ item, chat, code = null }: { item: Item; chat: Session | null; code?: string | null }) {
@@ -52,10 +52,10 @@ export function AgentPane({ item, chat, code = null }: { item: Item; chat: Sessi
       <div className="pane agent-pane unexplored">
         <button type="button" className="explore-slot" disabled={busy || item.status !== 'open'} onClick={() => void explore()}>
           {planning || whole ? <PlanIcon /> : <ExploreIcon />}
-          <span className="explore-label">{busy ? 'Starting Claude…' : whole ? 'Talk it over' : planning ? 'Plan' : 'Explore'}</span>
+          <span className="explore-label">{busy ? 'Starting Claude…' : whole ? 'Talk it over' : planning ? 'Plan' : 'Chat'}</span>
           <span className="muted small explore-hint">
             {item.status !== 'open'
-              ? `Reopen the ${item.kind} to ${whole ? 'talk it over' : planning ? 'plan' : 'explore'} it.`
+              ? `Reopen the ${item.kind} to ${whole ? 'talk it over' : planning ? 'plan' : 'chat about'} it.`
               : whole
                 ? `A chat with Claude ${code ? `in your ${code} checkout, with the project’s folder beside it,` : 'in the project’s folder,'} about the project as a whole: where it stands, what’s in it and what’s next. It can add initiatives and threads for you.`
                 : planning

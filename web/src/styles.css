@@ -748,9 +748,12 @@ body.resizing { cursor: col-resize; user-select: none; }
 .stages { margin-top: 12px; border-top: 1px solid var(--line); }
 .stage-section { --c: var(--concept); border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--c) 35%, transparent); }
 .stage-section.stage-parent { --c: var(--parent); }
-.stage-section.stage-exploration { --c: var(--exploration); }
-.stage-section.stage-execution { --c: var(--execution); }
 .stage-section.current { box-shadow: inset 4px 0 0 var(--c); }
+/* Documentation and Work carry no colour: no edge, no tint, plain names. */
+.stage-section.stage-exploration, .stage-section.stage-execution { box-shadow: none; }
+.stage-section.stage-exploration > summary, .stage-section.stage-execution > summary { background: none; }
+.stage-section.stage-exploration > summary:hover, .stage-section.stage-execution > summary:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.stage-section.stage-exploration .stage-name, .stage-section.stage-execution .stage-name { color: var(--text); }
 .stage-section > summary { display: flex; align-items: baseline; gap: 8px; padding: 11px 16px; cursor: pointer; list-style: none; background: color-mix(in srgb, var(--c) 6%, transparent); }
 .stage-section > summary:hover { background: color-mix(in srgb, var(--c) 11%, transparent); }
 .stage-section > summary::-webkit-details-marker { display: none; }
@@ -891,7 +894,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* A description box grows to fit everything in it (rows sets only its least height). */
 textarea.grow { field-sizing: content; min-height: 6lh; resize: none; overflow: hidden; }
-/* Explore, then Work: each opens the next stage of a thread or initiative. */
+/* Work: opens a thread's or initiative's work. */
 .stage-next { display: flex; align-items: center; gap: 8px; padding: 14px 16px; }
 /* A fold chevron: points right when folded, down when open. */
 .chevron { display: block; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.12s; }
